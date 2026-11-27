@@ -121,7 +121,7 @@ test('page changes animate only content and query-only drawers leave the page st
  const {writes,errors}=await prepare(page);await page.goto('/calendar');
  await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
  expect(await page.locator('.route-surface').evaluate(el=>el.getAnimations().length)).toBe(0);
- expect(await page.locator('html').evaluate(el=>getComputedStyle(el).viewTransitionName)).toBe('none');
+ expect(await page.locator('.route-surface').evaluate(el=>getComputedStyle(el).viewTransitionName)).toBe('none');
  const nav=page.getByRole('navigation',{name:info.project.name==='desktop'?'主导航':'移动端导航'});
  await nav.getByRole('link',{name:'我的',exact:true}).click();await expect(page).toHaveURL(/\/profile$/);
  await expect(page.locator('.route-surface')).toHaveAttribute('data-motion-state','open');
@@ -218,33 +218,95 @@ test('fallback navigation continues from its visible position when interrupted',
  expect(writes).toEqual([]); expect(errors).toEqual([]);
 });
 
-test('native page snapshots animate content once while navigation stays live',async({page},info)=>{
- const {writes,errors}=await prepare(page);
- await page.addInitScript(()=>{
-  const start=document.startViewTransition.bind(document);
-  document.startViewTransition=update=>{
-   const transition=start(update);
-   void transition.ready.then(()=>{
-    const animations=document.getAnimations().filter(animation=>(animation.effect as KeyframeEffect)?.pseudoElement?.includes('view-transition'));
-    animations.forEach(animation=>animation.pause());
-    (window as unknown as {snapshots:string[]}).snapshots=animations.map(animation=>(animation.effect as KeyframeEffect).pseudoElement!);
-   }).catch(()=>{});
-   return transition;
-  };
+test('navigation keeps rendering while a lazy destination is loading', async ({ page }, info) => {
+ const { writes, errors } = await prepare(page);
+ let release!: () => void;
+ let requested = false;
+ const pending = new Promise<void>(resolve => { release = resolve; });
+ await page.route(/\/(?:src\/features\/team\/team-page\.tsx|assets\/team-page-[^/]+\.js)(?:\?.*)?$/, async route => {
+  requested = true;
+  await pending;
+  await route.continue();
  });
  await page.goto('/calendar');
+ await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ const nav = page.getByRole('navigation', { name: info.project.name === 'desktop' ? '主导航' : '移动端导航' });
+ try {
+  await nav.getByRole('link', { name: '团队', exact: true }).click();
+  await expect.poll(() => requested).toBe(true);
+  const rendering = await page.evaluate(() => new Promise<{ frames: number; elapsed: number }>(resolve => {
+   const start = performance.now();
+   let frames = 0;
+   let frame = 0;
+   const tick = () => { frames++; frame = requestAnimationFrame(tick); };
+   frame = requestAnimationFrame(tick);
+   setTimeout(() => {
+    cancelAnimationFrame(frame);
+    resolve({ frames, elapsed: performance.now() - start });
+   }, 250);
+  }));
+  await info.attach('rendering-during-route-load', { body: JSON.stringify(rendering), contentType: 'application/json' });
+  expect(rendering.frames, 'Page rendering must continue while a route module is pending').toBeGreaterThan(0);
+  await expect(nav).toBeVisible();
+  // A second destination must remain usable before the first module finishes loading.
+  await nav.getByRole('link', { name: '智能日历', exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar$/);
+ } finally {
+  release();
+ }
+ await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ expect(writes).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('route navigation commits without waiting for a browser snapshot callback', async ({ page }, info) => {
+ const { writes, errors } = await prepare(page);
+ await page.addInitScript(() => {
+  document.startViewTransition = () => ({
+   ready: Promise.resolve(), finished: Promise.resolve(), updateCallbackDone: Promise.resolve(),
+   skipTransition() {},
+  });
+ });
+ await page.goto('/calendar');
+ await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ const selector = info.project.name === 'desktop' ? '.sidebar-navigation' : '.mobile-navigation';
+ const destination = await page.evaluate(selector => {
+  (document.querySelector(`${selector} a[href="/profile"]`) as HTMLAnchorElement).click();
+  return location.pathname;
+ }, selector);
+ expect(destination).toBe('/profile');
+ await expect(page.locator(selector).getByRole('link', { name: '我的', exact: true })).toHaveAttribute('aria-current', 'page');
+ expect(writes).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('page motion animates only content while scrolled navigation stays live',async({page},info)=>{
+ const {writes,errors}=await prepare(page);
+ await page.addInitScript(()=>{
+  const animate=Element.prototype.animate;
+  Element.prototype.animate=function(...args:Parameters<typeof animate>){
+   const animation=animate.apply(this,args);
+   if(this.classList.contains('route-surface'))animation.pause();
+   return animation;
+  };
+ });
+ await page.goto('/calendar?view=day');
  await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
+ await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+ expect(await page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
  const nav=page.getByRole('navigation',{name:info.project.name==='desktop'?'主导航':'移动端导航'});
  await nav.getByRole('link',{name:'我的',exact:true}).click();await expect(page).toHaveURL(/\/profile$/);
- await expect.poll(()=>page.evaluate(()=>(window as unknown as {snapshots:string[]}).snapshots?.length??0)).toBeGreaterThan(0);
- const snapshots=await page.evaluate(()=>(window as unknown as {snapshots:string[]}).snapshots);
- expect(snapshots.every(snapshot=>snapshot.includes('workbench-page'))).toBe(true);
- expect(snapshots.some(snapshot=>snapshot==='::view-transition-new(workbench-page)')).toBe(true);
- expect(await page.locator('.route-surface').evaluate(el=>el.getAnimations().length)).toBe(0);
+ await expect(page.locator('.route-surface')).toHaveAttribute('data-motion-state','opening');
+ expect(await page.locator('.route-surface').evaluate(el=>el.getAnimations().length)).toBe(1);
+ expect(await page.evaluate(()=>document.getAnimations().some(animation=>(animation.effect as KeyframeEffect)?.pseudoElement?.includes('view-transition')))).toBe(false);
  await expect(nav.getByRole('link',{name:'我的',exact:true})).toHaveAttribute('aria-current','page');
- // The navigation has its own live selection motion; let it settle before comparing snapshot coverage.
+ await expect(nav).toBeVisible();
+ expect(await nav.evaluate(el=>{
+  const link=el.querySelector('[aria-current="page"]')!;
+  const rect=link.getBoundingClientRect();
+  return rect.top>=0&&rect.bottom<=innerHeight&&link.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
+ })).toBe(true);
+ // Let the navigation's independent selection motion settle before comparing rendered pixels.
  await expect(nav.getByRole('link',{name:'我的',exact:true}).locator('.nav-active-indicator,.mobile-nav-indicator')).toHaveCSS('transform','none');
- await page.evaluate(()=>document.getAnimations().filter(animation=>(animation.effect as KeyframeEffect)?.pseudoElement?.includes('view-transition')).forEach(animation=>{animation.currentTime=Number(animation.effect!.getTiming().duration)*.5;}));
+ await page.locator('.route-surface').evaluate(el=>el.getAnimations().forEach(animation=>{animation.currentTime=Number(animation.effect!.getTiming().duration)*.5;}));
  const output=path.resolve('../../.appdata/qa/web-motion');await mkdir(output,{recursive:true});
  await page.screenshot({path:path.join(output,`${info.project.name}-page-half.png`)});
  const selected=nav.getByRole('link',{name:'我的',exact:true});
@@ -253,14 +315,14 @@ test('native page snapshots animate content once while navigation stays live',as
   return { link: el.getBoundingClientRect().toJSON(), plate: plate.getBoundingClientRect().toJSON(), style: plate.getAttribute('style'), background: getComputedStyle(el).backgroundColor, nav: getComputedStyle(el.parentElement!).backdropFilter };
  });
  const during=await selected.screenshot({path:path.join(output,`${info.project.name}-nav-during.png`)});
- await page.evaluate(()=>document.getAnimations().filter(animation=>(animation.effect as KeyframeEffect)?.pseudoElement?.includes('view-transition')).forEach(animation=>animation.finish()));
+ await page.locator('.route-surface').evaluate(el=>el.getAnimations().forEach(animation=>animation.finish()));
  await expect(page.locator('.route-surface')).toHaveAttribute('data-motion-state','open');
  const after=await selected.screenshot({path:path.join(output,`${info.project.name}-nav-after.png`)});
  expect(await selected.evaluate(el => {
   const plate = el.querySelector('.nav-active-indicator,.mobile-nav-indicator')!;
   return { link: el.getBoundingClientRect().toJSON(), plate: plate.getBoundingClientRect().toJSON(), style: plate.getAttribute('style'), background: getComputedStyle(el).backgroundColor, nav: getComputedStyle(el.parentElement!).backdropFilter };
  })).toEqual(beforeStyle);
- // Chromium rounds translucent/composited colors by one channel level while snapshots exist.
+ // Chromium may round translucent/composited colors by one channel level during motion.
  // Compare every rendered pixel, allowing only that 1/255 rounding, not an overlay or layout shift.
  const maxChannelDifference = await page.evaluate(async ({ before, after }) => {
   const pixels = async (bytes: number[]) => {
