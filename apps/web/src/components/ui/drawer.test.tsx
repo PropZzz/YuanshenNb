@@ -11,7 +11,7 @@ it("starts motion after a portalled initially-open drawer has mounted",async()=>
  expect(screen.getByRole("dialog").style.transform).toBe("translate3d(0,0,0)");
 });
 it("renders the reference drawer surface and restores the opener after Escape", async () => {
-  function Harness() { const [open,setOpen]=useState(false); return <><button onClick={()=>setOpen(true)}>偏好设置</button><Dialog open={open} onOpenChange={setOpen} title="原版抽屉" {...{variant:"drawer",width:420}}><label>名称<input /></label></Dialog></>; }
+  function Harness() { const [open,setOpen]=useState(false); return <><button type="button" onClick={()=>setOpen(true)}>偏好设置</button><Dialog open={open} onOpenChange={setOpen} title="原版抽屉" {...{variant:"drawer",width:420}}><label>名称<input /></label></Dialog></>; }
   render(<Harness/>);const user=userEvent.setup(),opener=screen.getByRole("button",{name:"偏好设置"});
   await user.click(opener);const dialog=screen.getByRole("dialog",{name:"原版抽屉"});
   expect(dialog.getAttribute("data-surface")).toBe("drawer");
@@ -20,6 +20,6 @@ it("renders the reference drawer surface and restores the opener after Escape", 
   expect(document.activeElement).toBe(opener);
 });
 it("keeps ordinary confirmation dialogs independent from drawer presentation", () => {
- render(<Dialog open onOpenChange={()=>{}} title="确认操作"><button>确认</button></Dialog>);
+ render(<Dialog open onOpenChange={()=>{}} title="确认操作"><button type="button">确认</button></Dialog>);
  expect(screen.getByRole("dialog").getAttribute("data-surface")).toBe("modal");
 });

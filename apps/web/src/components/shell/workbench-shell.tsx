@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGroup, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -17,6 +17,7 @@ import { freshnessLabels, useEnergy } from "@/features/energy/queries";
 import { PreferencesDrawer } from "@/features/settings/preferences-drawer";
 import { useProfileAppearance } from "@/features/settings/profile-appearance";
 import { useAuthStore } from "@/stores/auth-store";
+import { useNetworkStatus } from "@/lib/use-network-status";
 
 const navItems = [
   { to: "/focus", label: "专注", icon: "timer", group: "今天" },
@@ -55,10 +56,13 @@ const commands = [
 export function AppShell({ children, previewLocked = false }: { children: ReactNode; previewLocked?: boolean }) {
   const user = useAuthStore(state => state.user);
   const authenticated = useAuthStore(state => state.status === "authenticated");
+  const guest = useAuthStore(state => state.status === "guest");
+  const cache = useQueryClient();
   const userId = user?.id;
   const timezone = user?.timezone ?? "Asia/Shanghai";
   useProfileAppearance(userId);
-  const location = useLocation(), navigate = useNavigate(), realtime = useRealtime();
+  const location = useLocation(), navigate = useNavigate(), realtime = useRealtime(previewLocked);
+  const online = useNetworkStatus(authenticated && !previewLocked);
   const [params, setParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -69,7 +73,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
 
   const shellRef = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null), previousPath = useRef(location.pathname);
-  const energyDay = previewLocked || !authenticated ? "" : localDate(new Date(), timezone);
+  const energyDay = previewLocked || (!authenticated && !guest) ? "" : localDate(new Date(), timezone);
   const energy = useEnergy(energyDay);
   const { surfaceRef, go } = useRouteMotion();
   const navigationId = useId(), reducedMotion = useReducedMotion();
@@ -144,7 +148,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     queryFn: async () => unwrap(await apiClient.GET("/api/v1/health")),
     retry: 1,
     staleTime: 30_000,
-    enabled: !previewLocked && authenticated,
+    enabled: !previewLocked && (authenticated || guest),
   });
 
   const active = navItems.find(item => item.to === location.pathname);
@@ -217,8 +221,8 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               type="button"
               className="sidebar-account-switch"
               disabled={previewLocked}
-              title="切换账户"
-              aria-label="切换账户"
+              title={guest ? "登录正式账号" : "切换账户"}
+              aria-label={guest ? "登录正式账号" : "切换账户"}
               onClick={() => {
                 setSwitchAccountMode("login");
                 setSwitchAccountOpen(true);
@@ -227,7 +231,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               <span className="avatar" aria-hidden="true">{user?.displayName?.slice(0, 1) || "时"}</span>
               <div>
                 <strong>{previewLocked ? "等待验证" : user?.displayName ?? "工作台账户"}</strong>
-                <small>切换账户</small>
+                <small>{guest ? "登录正式账号" : "切换账户"}</small>
               </div>
               <Symbol name="switch_account" />
             </button>
@@ -239,11 +243,11 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             <div className="topbar-breadcrumb">
               <span className="mobile-wordmark">时序智配</span>
               <div className="desktop-breadcrumb">时序智配 <span>/</span> <strong>{label}</strong></div>
-              <span role="status" className={`connection-pill ${!previewLocked && health.isError ? "is-error" : ""}`}>
-                <i className={`status-dot ${!previewLocked && health.isError ? "is-offline" : ""}`} />
+              <span role="status" className={`connection-pill ${!previewLocked && !guest && (!online || health.isError) ? "is-error" : ""}`}>
+                <i className={`status-dot ${!previewLocked && !guest && (!online || health.isError) ? "is-offline" : ""}`} />
                 {previewLocked
                   ? "等待登录验证"
-                  : health.isPending
+                  : guest ? "游客只读预览" : !online ? "已离线 · 只读缓存" : health.isPending
                     ? "正在连接"
                     : health.isError
                       ? "服务暂不可用"
@@ -295,6 +299,16 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             </div>
           )}
           <main ref={main} id="main-content" tabIndex={-1} className="workbench-content">
+            {!previewLocked && guest && (
+              <div className="guest-preview-banner" role="status">
+                <div><strong>游客预览演示样本</strong><p>当前处于游客预览模式 · 页面展示为本地演示样本，不支持写入服务器</p></div>
+                <div className="guest-preview-actions">
+                  <Button variant="outline" onClick={() => { setSwitchAccountMode("login"); setSwitchAccountOpen(true); }}>登录 / 注册正式账号</Button>
+                  <Button variant="ghost" onClick={() => { cache.clear(); useAuthStore.getState().exitGuestPreview(); navigate("/login", { replace: true }); }}>退出预览</Button>
+                </div>
+              </div>
+            )}
+            {!previewLocked && !guest && !online && <div className="offline-banner" role="status">当前已离线，正在显示只读缓存。未缓存的内容暂不可用，请联网后重新确认并保存修改。</div>}
             <div ref={surfaceRef} className="route-surface">{children}</div>
           </main>
         </div>

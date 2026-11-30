@@ -14,10 +14,14 @@
   .team-map-name strong { display: block; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--rc-primary); }
   .team-map-name > span { display: block; overflow-wrap: anywhere; font-size: 9px; color: var(--rc-on-surface-variant); margin-top: 5px; line-height: 1.6; }
   .team-map-axis { height: 60px; position: relative; color: var(--rc-on-surface-variant); }
-  .team-map-axis time { position: absolute; bottom: 10px; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
-  .team-map-axis time.first { transform: none; padding-left: 4px; }
-  .team-map-axis time.last { transform: translateX(-100%); padding-right: 4px; }
+  .team-map-axis > time, .team-map-axis-btn { position: absolute; bottom: 8px; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
+  .team-map-axis > time.first, .team-map-axis-btn.first { transform: none; padding-left: 4px; }
+  .team-map-axis > time.last, .team-map-axis-btn.last { transform: translateX(-100%); padding-right: 4px; }
+  .team-map-axis-btn { padding: 4px 6px; border-radius: 6px; color: var(--rc-on-surface-variant); transition: background-color 140ms ease, color 140ms ease; }
+  .team-map-axis-btn:hover, .team-map-axis-btn:focus-visible { background: var(--rc-primary-fixed); color: var(--rc-primary); font-weight: 600; }
+  .team-map-legend-hint { margin-left: auto; color: var(--rc-outline); }
   .team-map-track { position: relative; min-height: 54px; background-image: linear-gradient(to right, var(--rc-line) 1px, transparent 1px); }
+  .team-map-track.is-interactive { cursor: pointer; }
   .team-map-slot { position: absolute; container-type: inline-size; height: 36px; min-width: 2px; overflow: hidden; border-radius: 5px; padding: 4px 6px; display: flex; flex-direction: column; justify-content: center; gap: 3px; border: 1px solid transparent; }
   .team-map-slot.busy { background: var(--rc-secondary-fixed); color: var(--rc-on-secondary-fixed); border-color: var(--rc-secondary); }
   .team-map-slot.focus_shield { background: var(--rc-primary-container); color: var(--rc-primary-fixed); border-color: var(--rc-primary); }

@@ -1,0 +1,32 @@
+{
+  "name": "时序智配 · 时间工作台",
+  "short_name": "时序智配",
+  "description": "基于节律与精力预测的智能专注、可撤销日程救援与隐私团队协作工作台",
+  "lang": "zh-CN",
+  "start_url": "/focus",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f8f9",
+  "theme_color": "#f6f8f9",
+  "icons": [
+    {
+      "src": "/brand-logo.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

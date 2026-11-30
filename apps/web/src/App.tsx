@@ -2,7 +2,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useNavigat
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
-import { useAuthStore } from "@/stores/auth-store";
+import { GUEST_PREVIEW_STORAGE_KEY, useAuthStore } from "@/stores/auth-store";
 import { AppShell } from "@/components/shell/workbench-shell";
 import { AuthModal } from "@/features/auth/auth-page";
 import { LockedWorkbenchBackdrop } from "@/features/auth/locked-backdrop";
@@ -32,7 +32,10 @@ function IntegrationsSurface(){const navigate=useNavigate(),[open,setOpen]=useSt
 
 function createQueryClient() { return new QueryClient({
   defaultOptions: {
+    // Reject offline writes immediately; never queue them for silent replay.
+    mutations: { networkMode: "always", retry: false },
     queries: {
+      networkMode: useAuthStore.getState().status === "guest" ? "always" : "online",
       refetchOnWindowFocus: false,
       retry: 1,
     },
@@ -64,7 +67,7 @@ function AuthRouteSurface({ mode }: { mode: "login" | "register" }) {
       <AuthModal
         open
         mode={mode}
-        blocking={status !== "authenticated"}
+        blocking={status !== "authenticated" && status !== "guest"}
         onClose={() => navigate(safeFrom, { replace: true })}
       />
     </>
@@ -72,6 +75,11 @@ function AuthRouteSurface({ mode }: { mode: "login" | "register" }) {
 }
 
 export function App() {
+  useEffect(() => {
+    try {
+      if (useAuthStore.getState().status === "unknown" && sessionStorage.getItem(GUEST_PREVIEW_STORAGE_KEY) === "1") useAuthStore.getState().enterGuestPreview();
+    } catch { /* Storage can be disabled; do not block the login form. */ }
+  }, []);
   const identity = useAuthStore(state => state.user?.id ?? "anonymous");
   const queryClient = useMemo(createQueryClient, [identity]);
   useEffect(() => () => queryClient.clear(), [queryClient]);

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { Drawer } from "@/components/ui/drawer";
 import { InlineError } from "@/components/ui/states";
+import { useToast } from "@/components/ui/toast";
 import { applyThemeToDom, useAuthStore } from "@/stores/auth-store";
 import "./preferences.css";
 
@@ -23,6 +24,8 @@ function UnavailableSwitch({ title, description }: { title: string; description:
 
 export function PreferencesDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const user = useAuthStore(state => state.user), savedTheme = useAuthStore(state => state.themeMode), cache = useQueryClient();
+  const guest = useAuthStore(state => state.status === "guest"), { push } = useToast();
+  const guestAppearanceNotice = "游客模式仅本机临时预览外观，登录后可跨设备保存";
   const [draft, setDraft] = useState(savedTheme);
   useEffect(() => {
     if (!open) return;
@@ -43,10 +46,11 @@ export function PreferencesDrawer({ open, onClose }: { open: boolean; onClose: (
       onClose();
     },
   });
-  function preview(theme: ApiComponents["ThemeMode"]) { setDraft(theme); save.reset(); applyThemeToDom(theme); }
-  function close() { if (save.isPending) return; applyThemeToDom(useAuthStore.getState().themeMode); save.reset(); onClose(); }
+  function preview(theme: ApiComponents["ThemeMode"]) { setDraft(theme); save.reset(); if (guest) useAuthStore.getState().setThemeMode(theme); else applyThemeToDom(theme); }
+  function close() { if (save.isPending) return; applyThemeToDom(useAuthStore.getState().themeMode); save.reset(); if (guest) push({ title: guestAppearanceNotice, tone: "info" }); onClose(); }
   return <Drawer open={open} onOpenChange={next => { if (!next) close(); }} width={420} className="preferences-drawer" title="系统偏好与设置" description="个性化您的工作台外观、语言与系统偏好" footer={<div className="preferences-footer"><Button variant="ghost" disabled={save.isPending} onClick={() => preview("system")}>恢复默认设置</Button><Button variant="secondary" pending={save.isPending} onClick={() => save.mutate()}>保存并应用配置</Button></div>}>
     <div className="preferences-sections">
+      {guest && <p className="preference-note" role="status">{guestAppearanceNotice}</p>}
       <section><h3><Symbol>translate</Symbol>语言与国际化</h3><div className="preference-segment preference-languages"><button type="button" className="selected" disabled><Symbol>check</Symbol>简体中文 (当前)</button><button type="button" disabled aria-label="English" title="当前账户API未提供语言偏好保存">English</button></div><p className="preference-unavailable">语言切换暂未接入账户保存接口。</p></section>
       <section><div className="preference-section-line"><h3><Symbol>notifications_active</Symbol>系统通知与外部提醒</h3><span className="preference-reserved">预留能力</span></div><div className="preference-box"><UnavailableSwitch title="桌面系统推送通知" description="任务即将超时或缓冲即将耗尽时弹出" /><UnavailableSwitch title="浏览器 Web Push 静默同步" description="在后台接收工作台的更新与提醒" /><p className="preference-note"><Symbol>info</Symbol>通知推送尚未接入保存接口，当前不会发送外部提醒。</p></div></section>
       <section><h3><Symbol>palette</Symbol>外观模式与强调色</h3><div className="preference-segment preference-themes" aria-label="外观模式">{themes.map(theme => <button type="button" key={theme.value} className={draft === theme.value ? "selected" : ""} aria-label={theme.title} aria-pressed={draft === theme.value} disabled={save.isPending} onClick={() => preview(theme.value)}><Symbol>{theme.icon}</Symbol>{theme.title}</button>)}</div><div className="preference-palette-label"><span>强调主题色板</span><strong>深青色 (Deep Forest Teal)</strong></div><div className="preference-swatches">{swatches.map((swatch, index) => <button type="button" key={swatch.name} aria-label={swatch.name} title={`${swatch.name} · 当前服务器未提供保存接口`} disabled className={index === 0 ? "selected" : ""} style={{ backgroundColor: swatch.color }}>{index === 0 && <Symbol>check</Symbol>}</button>)}</div><p className="preference-unavailable">主题可预览并保存；强调色暂未提供账户保存接口。</p></section>

@@ -13,7 +13,7 @@ const item:ApiComponents['ScheduleItemDTO']={id:'selection-item',userId:'self',t
 let cache:QueryClient;
 beforeEach(()=>{localStorage.clear();vi.stubGlobal('fetch',vi.fn(async(request:Request)=>{const url=new URL(request.url);return new Response(JSON.stringify(url.pathname.includes('rescue/history')?{snapshots:[]}:url.pathname.includes('/schedule/items')?{items:[item]}:{localDay:'2027-01-31',score:70,dataFreshness:'baseline_only',hourlyCurve:[],focusShields:[]}),{headers:{'Content-Type':'application/json'}});}));});
 afterEach(()=>{cleanup();cache?.clear();vi.unstubAllGlobals();localStorage.clear();});
-function Location(){const location=useLocation(),navigate=useNavigate();return <><output aria-label='日历地址'>{location.search}</output><button onClick={()=>navigate(-1)}>测试返回</button></>;}
+function Location(){const location=useLocation(),navigate=useNavigate();return <><output aria-label='日历地址'>{location.search}</output><button type="button" onClick={()=>navigate(-1)}>测试返回</button></>;}
 function mount(query:string){cache=new QueryClient({defaultOptions:{queries:{retry:false}}});return render(<QueryClientProvider client={cache}><MemoryRouter initialEntries={['/calendar'+query]}><CalendarPage/><Location/></MemoryRouter></QueryClientProvider>);}
 
 it.each(['2027-02-31','0001-01-01','9999-12-31'])('handles an unrenderable calendar date without crashing: %s',value=>{
@@ -129,4 +129,22 @@ it('supports pointer drag-to-create and drag-to-move with 15-minute snapping',()
  fireEvent.pointerMove(eventBtn,{pointerId:2,clientX:40,clientY:150});
  fireEvent.pointerUp(eventBtn,{pointerId:2,clientX:40,clientY:150});
  expect(onMoveOrResize).toHaveBeenCalledWith(item,'2027-01-31T02:30:00.000Z','2027-01-31T03:30:00.000Z');
+});
+
+it('shows off-screen schedule cues above and below the scroll viewport and scrolls on click',async()=>{
+ const lateItem:ApiComponents['ScheduleItemDTO']={...item,id:'late-item',title:'晚间总结',startAt:'2027-01-31T12:00:00Z',endAt:'2027-01-31T13:00:00Z'};
+ render(<TimeMap selectedDay='2027-01-31' days={['2027-01-31']} items={[item,lateItem]} timezone='Asia/Shanghai' showEnergy={false} onEdit={vi.fn()} onCreate={vi.fn()}/>);
+ const scroller=screen.getByLabelText('日程时间地图');
+ const scrollToMock=vi.fn(({top}:{top:number})=>{scroller.scrollTop=top;});
+ Object.defineProperty(scroller,'clientHeight',{value:300,configurable:true});
+ Object.defineProperty(scroller,'scrollTo',{value:scrollToMock,configurable:true});
+ scroller.scrollTop=240;
+ fireEvent.scroll(scroller);
+ const aboveBtn=await screen.findByRole('button',{name:/上方还有 1 项安排/});
+ const belowBtn=screen.getByRole('button',{name:/下方还有 1 项安排/});
+ expect(aboveBtn).toBeTruthy();
+ expect(belowBtn).toBeTruthy();
+ await userEvent.setup().click(aboveBtn);
+ expect(scrollToMock).toHaveBeenCalled();
+ expect(scroller.scrollTop).toBeLessThan(240);
 });

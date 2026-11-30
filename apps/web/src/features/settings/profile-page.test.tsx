@@ -45,7 +45,7 @@ describe("separate original profile surface", () => {
   it("applies atmospheric tone and compact mode locally per account", async () => {
     mount(); await screen.findByRole("heading", { name: "真实用户" }); const event = userEvent.setup();
     await event.click(screen.getByRole("button", { name: "墨玉青绿" }));
-    await event.click(screen.getByRole("checkbox", { name: /超紧凑高密度模式/ }));
+    await event.click(screen.getByRole("checkbox", { name: /紧凑工作台模式/ }));
     expect(document.documentElement.dataset.profileTone).toBe("jade");
     expect(document.documentElement.dataset.profileCompact).toBe("true");
     expect(JSON.parse(localStorage.getItem(`shixu:profile-appearance:${user.id}`)!)).toEqual({ tone: "jade", compact: true });

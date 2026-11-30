@@ -46,7 +46,7 @@
 .legacy-page .legacy-search, .legacy-page .legacy-micro-toolbar > select, .legacy-page .legacy-log-toolbar > select { min-height: 40px; border: 1px solid var(--rc-line); border-radius: 10px; background-color: var(--rc-surface-container-lowest); }
 .legacy-page .legacy-micro-toolbar > select, .legacy-page .legacy-log-toolbar > select { font-size: 12px; }
 .legacy-page .legacy-segmented { border-radius: 12px; background: var(--rc-surface-container-low); }
-.legacy-page .legacy-segmented > button { min-height: 36px; border-radius: 9px; font-size: 12px; }
+.legacy-page .legacy-segmented > button { min-height: 40px; border-radius: 9px; font-size: 12px; }
 .legacy-page .legacy-filter-pills > button { padding: 7px 10px; border-radius: 999px; }
 .legacy-page .legacy-micro-grid { gap: 24px; }
 .legacy-page .legacy-micro-groups.legacy-quadrants { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -86,4 +86,9 @@ html.dark .legacy-page .legacy-goal-recommendation { background: radial-gradient
   .legacy-page .legacy-quadrants .legacy-task-group{padding:13px;}
   .legacy-page .legacy-task-complete{opacity:1;}
   .legacy-page .legacy-goal-recommendation{padding:18px;}
+}
+
+@media (max-width:780px) {
+  .legacy-page button, .legacy-entry-steps .button-icon { min-height:44px; min-width:44px; }
+  .legacy-page .legacy-date-pager > .button-icon, .legacy-gatt .legacy-section-heading .button, .legacy-page .legacy-segmented > button, .legacy-system-cards .button { min-height:44px; }
 }

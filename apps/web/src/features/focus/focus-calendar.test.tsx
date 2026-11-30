@@ -25,7 +25,7 @@ function mount() {
 }
 const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 async function refresh() { await act(async () => { await cache.invalidateQueries({ queryKey: queryKeys.schedule.itemsRoot }); await new Promise(resolve => setTimeout(resolve, 0)); }); }
-async function moveTo(time: string) { await act(async () => { vi.setSystemTime(new Date(time)); vi.advanceTimersByTime(1000); }); }
+async function moveTo(time: string) { await act(async () => { vi.setSystemTime(new Date(time)); vi.advanceTimersByTime(1000); window.dispatchEvent(new Event("focus")); }); }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });

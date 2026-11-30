@@ -13,6 +13,8 @@ export interface DateTimeFieldProps {
   onChange?: (value: string) => void;
   required?: boolean;
   disabled?: boolean;
+  "aria-invalid"?: boolean;
+  "aria-describedby"?: string;
   type?: "time" | "datetime-local" | "date";
 }
 

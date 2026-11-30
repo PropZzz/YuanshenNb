@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiComponents } from "@/api/client";
@@ -8,6 +8,48 @@ import { ScheduleEditor } from "./schedule-editor";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+function editor(props: Partial<Parameters<typeof ScheduleEditor>[0]> = {}) {
+  const onClose = vi.fn();
+  render(<QueryClientProvider client={new QueryClient()}><ScheduleEditor open day="2026-11-20" onClose={onClose} {...props}/></QueryClientProvider>);
+  return { onClose, user: userEvent.setup() };
+}
+
+it("closes pristine and restored drafts without a confirmation", async () => {
+  const { onClose, user } = editor({ initialTitle: "预填专注" });
+  await user.type(screen.getByLabelText("日程标题"), "修改");
+  await user.clear(screen.getByLabelText("日程标题")); await user.type(screen.getByLabelText("日程标题"), "预填专注");
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  expect(onClose).toHaveBeenCalledTimes(1); expect(screen.queryByRole("dialog", { name: "放弃未保存的修改？" })).toBeNull();
+});
+it("protects dirty drafts on Escape, can continue editing, and discards only explicitly", async () => {
+  const { onClose, user } = editor();
+  await user.type(screen.getByLabelText("日程标题"), "尚未保存"); await user.keyboard("{Escape}");
+  expect(screen.getByRole("dialog", { name: "放弃未保存的修改？" })).toBeTruthy(); expect(onClose).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "继续编辑" }));
+  expect((screen.getByLabelText("日程标题") as HTMLTextAreaElement).value).toBe("尚未保存");
+  await user.click(screen.getByRole("button", { name: "取消" }));
+  await user.click(screen.getByRole("button", { name: "放弃修改" })); expect(onClose).toHaveBeenCalledTimes(1);
+});
+it("hands off a dirty draft to import without asking to discard it", async () => {
+  const onImport = vi.fn(); const { onClose, user } = editor({ onImport });
+  await user.type(screen.getByLabelText("日程标题"), "导入前的草稿");
+  await user.click(screen.getByRole("button", { name: /导入课表或已有日程/ }));
+  expect(onImport).toHaveBeenCalledTimes(1); expect(onClose).not.toHaveBeenCalled();
+  expect(screen.queryByRole("dialog", { name: "放弃未保存的修改？" })).toBeNull();
+});
+it("marks the invalid field for native required and custom time-range validation", async () => {
+  const { user } = editor();
+  await user.click(screen.getByRole("button", { name: "保存日程" }));
+  expect(screen.getByLabelText("日程标题").getAttribute("aria-invalid")).toBe("true");
+  await user.type(screen.getByLabelText("日程标题"), "有效标题");
+  expect(screen.getByLabelText("日程标题").getAttribute("aria-invalid")).not.toBe("true");
+  fireEvent.change(screen.getByLabelText("结束时间", { exact: true }), { target: { value: "2026-11-20T08:00" } });
+  fireEvent.submit(screen.getByRole("button", { name: "保存日程" }).closest("form")!);
+  expect(screen.getByLabelText("结束时间", { exact: true }).getAttribute("aria-invalid")).toBe("true");
+  expect(screen.getByLabelText("开始时间", { exact: true }).getAttribute("aria-invalid")).not.toBe("true");
+  expect(document.querySelector("label label")).toBeNull();
 });
 
 it("makes each original attribute selectable without keeping disabled placeholder load buttons", () => {

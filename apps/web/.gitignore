@@ -1,0 +1,14 @@
+.impeccable/tools/
+.impeccable/review/playwright-results/
+.impeccable/review/full-fidelity/
+.impeccable/review/guest-preview/
+.impeccable/review/navigation-motion/
+.impeccable/review/web-motion/
+.impeccable/review/*.log
+.impeccable/review/wp*-gates.json
+.impeccable/review/wp1-fonts.json
+.impeccable/review/wp4-backend-preflight.json
+.impeccable/review/guest-preview-backend-preflight.json
+.impeccable/review/wp3-360-*.png
+.impeccable/review/wp3-390-*.png
+.impeccable/review/run-wp-gates.mjs

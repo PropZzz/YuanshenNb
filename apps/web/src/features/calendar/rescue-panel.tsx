@@ -267,7 +267,7 @@ export function RescuePanel({
         <section className="rescue-staging-bar surface-card" aria-label="救援方案推演对比">
           <div className="rescue-staging-head">
             <div>
-              <span className="eyebrow">GHOST TIMELINE STAGING · 三方案实时比对</span>
+              <span className="eyebrow">三种日程调整方案对比</span>
               <h2>
                 {request?.urgentTask?.title ??
                   (triggerReason === "wearable_fatigue" ? "疲劳恢复与精力保护" : "团队会议后的负荷调整")}
@@ -646,7 +646,7 @@ export function RescuePanel({
         {options.data && (
           <section className="calendar-rescue-comparison">
             <header>
-              <span className="eyebrow">RESCUE PLAN</span>
+              <span className="eyebrow">日程救援</span>
               <h2>3 种智能救援策略权衡矩阵</h2>
               <p>
                 {request?.urgentTask?.title ??

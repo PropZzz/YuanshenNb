@@ -45,7 +45,7 @@ test('navigation selection stays behind the content and follows the collapsed ra
  await assertBounds();
  await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
  await page.evaluate(() => document.fonts.ready);
- const output = path.resolve('../../.appdata/qa/navigation-motion');
+ const output = path.resolve('.impeccable/review/navigation-motion');
  await mkdir(output, { recursive: true });
  for (const theme of ['light', 'dark']) {
   await page.evaluate(dark => document.documentElement.classList.toggle('dark', dark), theme === 'dark');
@@ -305,9 +305,11 @@ test('page motion animates only content while scrolled navigation stays live',as
   return rect.top>=0&&rect.bottom<=innerHeight&&link.contains(document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2));
  })).toBe(true);
  // Let the navigation's independent selection motion settle before comparing rendered pixels.
- await expect(nav.getByRole('link',{name:'我的',exact:true}).locator('.nav-active-indicator,.mobile-nav-indicator')).toHaveCSS('transform','none');
+ const indicator=nav.getByRole('link',{name:'我的',exact:true}).locator('.nav-active-indicator,.mobile-nav-indicator');
+ await expect(indicator).toHaveCSS('transform','none');
+ await expect(indicator).toHaveAttribute('style',/opacity:\s*1(?:;|$)/);
  await page.locator('.route-surface').evaluate(el=>el.getAnimations().forEach(animation=>{animation.currentTime=Number(animation.effect!.getTiming().duration)*.5;}));
- const output=path.resolve('../../.appdata/qa/web-motion');await mkdir(output,{recursive:true});
+ const output=path.resolve('.impeccable/review/web-motion');await mkdir(output,{recursive:true});
  await page.screenshot({path:path.join(output,`${info.project.name}-page-half.png`)});
  const selected=nav.getByRole('link',{name:'我的',exact:true});
  const beforeStyle = await selected.evaluate(el => {
@@ -341,7 +343,7 @@ test('page motion animates only content while scrolled navigation stays live',as
 });
 
 test('secondary handoffs retain the draft and interrupted drawers settle without stale overlays',async({page})=>{
- const {writes,errors}=await prepare(page);await page.goto('/calendar?new=1');
+ const {writes,errors}=await prepare(page);await page.goto('/calendar?new=1&time=13:00&endTime=14:00&title=prefill&category=deep_work');
  let editor=page.getByRole('dialog',{name:'新增日程',exact:true});await expect(editor).toHaveAttribute('data-motion-state','open');
  const title=editor.getByLabel('日程标题',{exact:true});await title.fill('跨界面保留的草稿');
  await editor.getByRole('button',{name:/导入课表或已有日程/}).click();
@@ -349,8 +351,11 @@ test('secondary handoffs retain the draft and interrupted drawers settle without
  await expect(editor).toHaveCount(0);await page.keyboard.press('Escape');
  editor=page.getByRole('dialog',{name:'新增日程',exact:true});await expect(editor).toHaveAttribute('data-motion-state','open');
  await expect(editor.getByLabel('日程标题',{exact:true})).toHaveValue('跨界面保留的草稿');
+ await expect(editor.getByLabel('开始时间',{exact:true})).toHaveValue(/T13:00$/);
  await expect(importer).toHaveCount(0);
- await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
+ await page.keyboard.press('Escape');
+ const discard=page.getByRole('dialog',{name:'放弃未保存的修改？'});await expect(discard).toBeVisible();
+ await discard.getByRole('button',{name:'放弃修改',exact:true}).click();await expect(page.getByRole('dialog')).toHaveCount(0);
  // Reopen before the previous opening/closing animation finishes.
  await page.evaluate(()=>{
   const button=document.querySelector('.topbar-actions button[aria-label="设置"]') as HTMLButtonElement;
@@ -375,7 +380,7 @@ test('slow-motion frames preserve opaque surfaces and symmetric entry and exit',
  await page.goto('/calendar');await page.getByRole('button',{name:'设置',exact:true}).click();
  const panel=page.getByRole('dialog',{name:'系统偏好与设置'});
  await expect(panel).toHaveAttribute('data-motion-state','opening');
- const output=path.resolve('../../.appdata/qa/web-motion');await mkdir(output,{recursive:true});
+ const output=path.resolve('.impeccable/review/web-motion');await mkdir(output,{recursive:true});
  for(const progress of [.15,.5,.85]){
   await page.locator('.dialog-overlay,.dialog-content').evaluateAll((elements,progress)=>{
    elements.forEach(el=>el.getAnimations().forEach(animation=>{animation.pause();animation.currentTime=Number(animation.effect!.getTiming().duration)*progress;}));

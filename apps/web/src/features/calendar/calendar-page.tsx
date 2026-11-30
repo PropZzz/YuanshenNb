@@ -48,6 +48,7 @@ const secondaryKeys = [
   "title",
   "duration",
   "notes",
+  "category",
 ];
 
 function useClosingValue(value: string | null) {
@@ -154,7 +155,10 @@ export function CalendarPage() {
   function openSecondary(name: string, value = "1", extra: Record<string, string> = {}) {
     setParams(previous => {
       const next = new URLSearchParams(previous);
-      secondaryKeys.forEach(key => next.delete(key));
+      const handingOffDraft = (name === "import" && extra.return === "new")
+        || (name === "new" && previous.has("import") && previous.get("return") === "new");
+      const draftKeys = ["time", "endTime", "title", "duration", "notes", "category"];
+      secondaryKeys.forEach(key => { if (!handingOffDraft || !draftKeys.includes(key)) next.delete(key); });
       next.set(name, value);
       Object.entries(extra).forEach(([k, v]) => next.set(k, v));
       return next;
@@ -373,7 +377,7 @@ export function CalendarPage() {
 
       {retainedEditor && (retainedEditor === "new" || editorItem) && (
         <ScheduleEditor
-          key={`editor-${editorItem?.id ?? `new-${day}-${params.get("time") ?? ""}-${params.get("endTime") ?? ""}-${params.get("title") ?? ""}`}`}
+          key={`editor-${editorItem?.id ?? `new-${day}-${params.get("time") ?? ""}-${params.get("endTime") ?? ""}-${params.get("title") ?? ""}-${params.get("category") ?? ""}`}`}
           open={newOpen}
           onClose={closeSecondary}
           day={day}
@@ -384,6 +388,11 @@ export function CalendarPage() {
           initialTitle={params.get("title") ?? ""}
           initialDuration={Number(params.get("duration") || "") || undefined}
           initialNotes={params.get("notes") ?? ""}
+          initialCategory={
+            (["deep_work", "meeting", "recovery", "routine", "urgent"].includes(params.get("category") ?? "")
+              ? (params.get("category") as ApiComponents["ScheduleItemDTO"]["category"])
+              : undefined)
+          }
           onImport={() => openSecondary("import", "1", { return: "new" })}
         />
       )}

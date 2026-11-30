@@ -88,3 +88,28 @@ it("preserves physical durations and the repeated hour on a 25-hour daylight-sav
  const table=await screen.findByRole("table",{name:"成员共享日程时间轴"}),slot=within(table).getByRole("group",{name:/跨越重复时刻/});
  expect(parseFloat(slot.style.left)).toBeCloseTo(4);expect(parseFloat(slot.style.width)).toBeCloseTo(8);expect(within(table).getAllByText("01:00")).toHaveLength(2);expect(within(table).getByText(/25 小时/)).toBeTruthy();
 });
+
+it("syncs workspace and date to URL search params and opens a prefilled meeting planner from a timeline tick", async () => {
+ login();
+ const second = { ...workspace, id: "team-2", name: "第二协作组", inviteCode: "SECOND" };
+ vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+  const path = new URL(request.url).pathname;
+  if (path === "/api/v1/workspaces") return json({ workspaces: [workspace, second] });
+  if (path.endsWith("/members")) return json({ workspaceId: "team-2", members: [member] });
+  if (path.endsWith("/availability")) return json({ workspaceId: "team-2", members: [{ userId: "self", displayName: "本账号", timezone: "Asia/Shanghai", privacyLevel: "busy_only", workStartMinute: 540, workEndMinute: 1080, slots: [] }] });
+  if (path.endsWith("/meetings")) return json({ meetings: [] });
+  return json({ detail: "offline" }, 503);
+ }));
+ render(<App />);
+ const user = userEvent.setup();
+ const select = await screen.findByLabelText("切换工作区");
+ await user.selectOptions(select, "team-2");
+ expect(new URLSearchParams(window.location.search).get("workspace")).toBe("team-2");
+ fireEvent.change(screen.getByLabelText("团队状态日期"), { target: { value: "2026-11-20" } });
+ expect(new URLSearchParams(window.location.search).get("day")).toBe("2026-11-20");
+ const tick = await screen.findByRole("button", { name: "从 14:00 附近发起智能排会" });
+ await user.click(tick);
+ const drawer = await screen.findByRole("dialog", { name: "寻找黄金协作窗口" });
+ expect((within(drawer).getByLabelText("搜索开始时间", { exact: true }) as HTMLInputElement).value).toBe("2026-11-20T14:00");
+ expect((within(drawer).getByLabelText("搜索结束时间", { exact: true }) as HTMLInputElement).value).toBe("2026-11-20T17:00");
+});
