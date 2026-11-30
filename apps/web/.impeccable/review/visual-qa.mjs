@@ -1,8 +1,8 @@
-import { chromium } from "@playwright/test";
+import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const origin = "http://127.0.0.1:5173";
+const origin = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
 const output = path.resolve(".impeccable/review");
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
@@ -25,7 +25,7 @@ await page.route("**/api/v1/**", async route => {
   const { pathname } = url;
   if (pathname === "/api/v1/auth/refresh") return ok(route, { accessToken: "visual-qa-access", refreshToken: "visual-qa-refresh", expiresInSeconds: 900, user });
   if (pathname === "/api/v1/auth/me") return ok(route, user);
-  if (pathname === "/api/v1/health") return ok(route, { health: { version: "2.0.0", dbStatus: "up", serverTime: new Date().toISOString() }, roundTripMs: 12.4 });
+  if (pathname === "/api/v1/health") return ok(route, { ok: true, version: "2.0.0", dbStatus: "up", serverTime: new Date().toISOString() });
   if (pathname === "/api/v1/energy/today") return ok(route, energy);
   if (pathname === "/api/v1/energy/profile") return ok(route, energyProfile);
   if (pathname === "/api/v1/schedule/items") return ok(route, { items: [task], baselineVersion: "qa-baseline", baselineLocalDay: day });
@@ -43,76 +43,114 @@ const routes = [
   ["team", "/team"], ["review", "/review"], ["diagnostics", "/diagnostics"], ["profile", "/profile"],
   ["energy", "/energy"], ["settings", "/settings"], ["integrations", "/integrations"], ["bluetooth", "/bluetooth"],
 ];
-const reports = [];
-for (const [size, viewport] of [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]]) {
-  await page.setViewportSize(viewport);
-  for (const [name, route] of routes) {
-    await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
-    await page.locator(".workbench-content").waitFor({ state: "visible" });
-    await page.waitForTimeout(650);
-    await page.evaluate(() => document.fonts.ready);
-    const state = await page.evaluate(() => ({
-      title: document.querySelector('[role="dialog"] h1, [role="dialog"] h2')?.textContent?.trim() ?? document.querySelector(".workbench-content h1, .workbench-content h2")?.textContent?.trim() ?? "missing heading",
-      dialogTitle: document.querySelector('[role="dialog"] h1, [role="dialog"] h2')?.textContent?.trim() ?? null,
-      theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: innerWidth,
-      mainHeight: Math.round(document.querySelector(".workbench-content")?.getBoundingClientRect().height ?? 0),
-      bodyBackground: getComputedStyle(document.body).backgroundColor,
-    }));
-    const overflow = state.documentWidth > state.viewportWidth;
-    const filename = `${size}-${name}.png`;
-    await page.screenshot({ path: path.join(output, filename), fullPage: true });
-    reports.push({ size, route, filename, ...state, overflow });
-  }
+const drawers = [
+  ["preferences", "/focus?preferences=1", "系统偏好与设置"],
+  ["calendar", "/calendar?new=1", "新增日程"],
+  ["microtasks", "/microtasks?panel=new", "新建微任务"],
+  ["goals", "/goals?panel=new", "新建目标"],
+  ["integrations", "/integrations", "跨平台接入与文本解析"],
+];
+const sizes = [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]];
+const reports = [], authRequests = [], fontChecks = [];
 
-  const drawers = [
-    ["preferences", "/focus?preferences=1", "系统偏好与设置"],
-    ["calendar", "/calendar?new=1", "新增日程"],
-    ["microtasks", "/microtasks?panel=new", "新建微任务"],
-    ["goals", "/goals?panel=new", "新建目标"],
-    ["integrations", "/integrations", "跨平台接入与文本解析"],
-  ];
-  for (const [name, route, title] of drawers) {
-    await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
-    await page.getByRole("dialog", { name: title }).waitFor({ state: "visible" });
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: path.join(output, `${size}-drawer-${name}.png`), fullPage: false });
+async function ready(target, dialog) {
+  await expect(target.locator(".workbench-content")).toBeVisible();
+  if (!dialog) await expect(target.getByRole("main").getByRole("heading").first()).toBeVisible();
+  await expect(target.locator(".workbench-content .state-panel[role=status]")).toHaveCount(0);
+  await expect(target.locator(".route-surface")).toHaveAttribute("data-motion-state", "open");
+  if (dialog) {
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("data-motion-state", "open");
+    await expect(dialog.locator(".state-panel[role=status]")).toHaveCount(0);
   }
-  await page.goto(`${origin}/team`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("button", { name: /发起智能排会/ }).click();
-  await page.getByRole("dialog", { name: "寻找黄金协作窗口" }).waitFor({ state: "visible" });
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: path.join(output, `${size}-drawer-team-meeting.png`), fullPage: false });
-
-  user.themeMode = "dark";
-  for (const [name, route] of routes) {
-    await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
-    await page.locator(".workbench-content").waitFor({ state: "visible" });
-    await page.waitForTimeout(650);
-    await page.evaluate(() => document.fonts.ready);
-    const state = await page.evaluate(() => ({
-      title: document.querySelector('[role="dialog"] h1, [role="dialog"] h2')?.textContent?.trim() ?? document.querySelector(".workbench-content h1, .workbench-content h2")?.textContent?.trim() ?? "missing heading",
-      dialogTitle: document.querySelector('[role="dialog"] h1, [role="dialog"] h2')?.textContent?.trim() ?? null,
-      theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: innerWidth,
-      mainHeight: Math.round(document.querySelector(".workbench-content")?.getBoundingClientRect().height ?? 0),
-      bodyBackground: getComputedStyle(document.body).backgroundColor,
-    }));
-    const overflow = state.documentWidth > state.viewportWidth;
-    const filename = `${size}-dark-${name}.png`;
-    await page.screenshot({ path: path.join(output, filename), fullPage: true });
-    reports.push({ size, theme: "dark", route, filename, ...state, overflow });
-  }
-
-  await page.goto(`${origin}/focus?preferences=1`, { waitUntil: "domcontentloaded" });
-  await page.getByRole("dialog", { name: "系统偏好与设置" }).waitFor({ state: "visible" });
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: path.join(output, `${size}-dark-drawer-preferences.png`), fullPage: false });
-  user.themeMode = "light";
+  await target.evaluate(() => document.fonts.ready);
 }
 
-await writeFile(path.join(output, "visual-qa-report.json"), JSON.stringify({ day, routes: reports, pageErrors: errors }, null, 2));
-await browser.close();
-console.log(JSON.stringify({ routes: reports.length, overflow: reports.filter(item => item.overflow), pageErrors: errors, output }, null, 2));
+async function capture(target, { size, theme, route, filename, kind = "route", dialog }) {
+  await ready(target, dialog);
+  const state = await target.evaluate(() => ({
+    title: document.querySelector('[role="dialog"] h1,[role="dialog"] h2')?.textContent?.trim() ?? document.querySelector(".workbench-content h1,.workbench-content h2")?.textContent?.trim() ?? "missing heading",
+    dialogTitle: document.querySelector('[role="dialog"] h1,[role="dialog"] h2')?.textContent?.trim() ?? null,
+    theme: document.documentElement.classList.contains("dark") ? "dark" : "light",
+    documentWidth: document.documentElement.scrollWidth,
+    viewportWidth: innerWidth,
+    mainHeight: Math.round(document.querySelector(".workbench-content")?.getBoundingClientRect().height ?? 0),
+    bodyBackground: getComputedStyle(document.body).backgroundColor,
+  }));
+  expect(state.theme).toBe(theme);
+  const overflow = state.documentWidth > state.viewportWidth;
+  expect(overflow, `${size} ${theme} ${route} horizontal overflow`).toBe(false);
+  if (dialog) {
+    const box = (await dialog.boundingBox());
+    const viewport = target.viewportSize();
+    expect(box.x).toBeGreaterThanOrEqual(-1);
+    expect(box.y).toBeGreaterThanOrEqual(-1);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
+  }
+  await target.screenshot({ path: path.join(output, filename), fullPage: kind === "route" });
+  reports.push({ size, route, filename, kind, ...state, overflow });
+}
+
+try {
+  for (const [size, viewport] of sizes) {
+    await page.setViewportSize(viewport);
+    for (const theme of ["light", "dark"]) {
+      user.themeMode = theme;
+      const prefix = `${size}-${theme === "dark" ? "dark-" : ""}`;
+      for (const [name, route] of routes) {
+        await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
+        const dialog = route === "/integrations" ? page.getByRole("dialog", { name: "跨平台接入与文本解析" }) : undefined;
+        await capture(page, { size, theme, route, filename: `${prefix}${name}.png`, dialog });
+      }
+      for (const [name, route, title] of drawers) {
+        await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
+        await capture(page, { size, theme, route, filename: `${prefix}drawer-${name}.png`, kind: "drawer", dialog: page.getByRole("dialog", { name: title, exact: true }) });
+      }
+      await page.goto(`${origin}/team`, { waitUntil: "domcontentloaded" });
+      await ready(page);
+      await page.getByRole("button", { name: "发起智能排会", exact: true }).click();
+      await capture(page, { size, theme, route: "/team", filename: `${prefix}drawer-team-meeting.png`, kind: "drawer", dialog: page.getByRole("dialog", { name: "寻找黄金协作窗口" }) });
+    }
+  }
+
+  // Separate signed-out contexts prove the auth preview does not query protected APIs or WS tickets.
+  for (const [size, viewport] of sizes) for (const theme of ["light", "dark"]) {
+    const guest = await browser.newContext({ viewport, locale: "zh-CN", timezoneId: user.timezone, colorScheme: theme });
+    const auth = await guest.newPage();
+    auth.on("pageerror", error => errors.push(error.message));
+    await auth.route("**/api/v1/**", async route => {
+      authRequests.push(route.request().url());
+      return ok(route, { type: "about:blank", title: "Signed out", status: 401, code: "UNAUTHORIZED" }, 401);
+    });
+    for (const route of ["/login", "/register"]) {
+      await auth.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
+      const dialog = auth.getByRole("dialog", { name: "账户通行证" });
+      await expect(dialog).toHaveClass(/auth-glass-card/);
+      await expect(auth.getByLabel("邮箱地址")).toBeVisible();
+      await capture(auth, { size, theme, route, filename: `${size}-${theme}-auth-${route.slice(1)}.png`, kind: "auth", dialog });
+      const glass = await dialog.evaluate(element => {
+        const box = element.getBoundingClientRect(), style = getComputedStyle(element);
+        return { centerOffset: Math.abs(box.x + box.width / 2 - innerWidth / 2), backdropFilter: style.backdropFilter };
+      });
+      expect(glass.centerOffset).toBeLessThanOrEqual(1);
+      expect(glass.backdropFilter).not.toBe("none");
+    }
+    await guest.close();
+  }
+
+  // Explicitly load all six faces; document.fonts.ready alone only checks used faces.
+  await page.goto(`${origin}/focus`, { waitUntil: "domcontentloaded" });
+  await ready(page);
+  fontChecks.push(...await page.evaluate(async () => {
+    const faces = [["Inter", 400], ["Inter", 500], ["Inter", 600], ["Inter", 700], ["Noto Serif", 600], ["Noto Serif", 700]];
+    return Promise.all(faces.map(async ([family, weight]) => ({ family, weight, loaded: (await document.fonts.load(`${weight} 16px "${family}"`)).length > 0 })));
+  }));
+  expect(fontChecks.every(face => face.loaded)).toBe(true);
+  expect(authRequests).toEqual([]);
+  expect(errors).toEqual([]);
+  await writeFile(path.join(output, "visual-qa-report.json"), JSON.stringify({ day, fixture: "read-only visual test data; not production data", routes: reports, fontChecks, authRequests, pageErrors: errors }, null, 2));
+  console.log(JSON.stringify({ captures: reports.length, overflow: reports.filter(item => item.overflow), pageErrors: errors, fontChecks, authRequests, output }, null, 2));
+} finally {
+  await browser.close();
+}

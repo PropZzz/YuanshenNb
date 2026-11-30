@@ -2,3 +2,100 @@
 @media(max-width:1100px){.energy-title-line>span{display:none}.energy-top-grid,.energy-lower-grid{grid-template-columns:minmax(0,1fr);gap:18px}.energy-hero,.energy-diagnostics,.energy-curve-card,.energy-drivers{padding:20px}.energy-shield-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}.energy-source-options{gap:6px}.energy-shields>.energy-card-title{flex-wrap:wrap}}
 @media(max-width:779px){.energy-page{gap:20px}.energy-hero{min-height:280px}.energy-hero-capsules{grid-template-columns:1fr 1fr}.energy-score>strong{font-size:49px}.energy-diagnostics{gap:20px}.energy-care-strip{align-items:flex-start;flex-wrap:wrap;padding:17px;gap:11px}.energy-care-strip>div{flex:1 1 180px;min-width:0}.energy-care-strip>.button{margin-left:auto}.energy-card-title h2{font-size:15px}.energy-curve-card{min-height:310px}.energy-shields{padding:20px}.energy-shield-list{grid-template-columns:minmax(0,1fr)}.energy-shield-empty p{font-size:10px}.energy-source-options strong{font-size:10px}.energy-header-actions{gap:8px}.energy-header-actions>.energy-source-pill{font-size:10px}.energy-intro{gap:15px}.energy-chart-wrap>svg{min-height:160px}.energy-chart-wrap svg text{font-size:23px}}
 @media(max-width:420px){.energy-hero-capsules,.energy-source-options,.energy-diagnostic-grid{grid-template-columns:minmax(0,1fr)}.energy-card-title,.energy-curve-note{flex-wrap:wrap}.energy-source-pill{white-space:normal}}
+
+/* Interactive 24h EnergyCurve scrubber & Focus Shield handoff */
+.energy-chart-readout {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 36px;
+  padding: 6px 12px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: var(--rc-surface-container-low);
+  color: var(--rc-on-surface);
+  font-size: 12px;
+}
+.energy-chart-readout strong { color: var(--rc-primary); font-weight: 700; }
+.energy-readout-score { font-weight: 700; color: var(--rc-on-surface); }
+.energy-readout-shield {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--rc-energy-peak-bg);
+  color: var(--rc-energy-peak);
+  font-size: 12px;
+  font-weight: 600;
+}
+.energy-readout-hint { color: var(--rc-on-surface-variant); }
+.energy-chart-stage {
+  border-radius: 12px;
+  touch-action: pan-y;
+  cursor: crosshair;
+  outline: none;
+}
+.energy-chart-stage:focus-visible {
+  outline: 2px solid var(--rc-primary);
+  outline-offset: 4px;
+}
+.energy-chart-stage > svg {
+  display: block;
+  width: 100%;
+  min-height: 185px;
+  overflow: visible;
+  user-select: none;
+}
+.energy-chart-shield {
+  fill: color-mix(in srgb, var(--rc-energy-peak) 14%, transparent);
+}
+.energy-chart-now {
+  stroke: var(--rc-error);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  opacity: 0.72;
+}
+.energy-chart-crosshair {
+  stroke: var(--rc-primary);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 3;
+  opacity: 0.55;
+}
+.energy-chart-active-halo {
+  fill: color-mix(in srgb, var(--rc-primary) 18%, transparent);
+}
+.energy-chart-point { cursor: pointer; }
+.energy-chart-point.is-active {
+  fill: var(--rc-primary);
+  stroke: var(--rc-surface-container-lowest);
+  stroke-width: 2.5;
+}
+.energy-shield-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.energy-shield-right > span {
+  font-size: 12px;
+  color: var(--rc-outline);
+  white-space: nowrap;
+}
+.energy-shield-right > span > b {
+  color: var(--rc-primary);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.energy-shield-cta {
+  white-space: nowrap;
+}
+@media (max-width: 779px) {
+  .energy-chart-stage > svg { min-height: 160px; }
+  .energy-shield { flex-wrap: wrap; }
+  .energy-shield-right { width: 100%; justify-content: space-between; margin-left: 0; padding-top: 6px; border-top: 1px solid var(--rc-line); }
+}

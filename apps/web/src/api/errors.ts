@@ -1,8 +1,9 @@
 import type { components } from "@/api/schema";
 
 export type ApiComponents = components["schemas"];
-export type ProblemDetail = ApiComponents["ProblemDetail"];
-export type ErrorCode = ApiComponents["ErrorCode"];
+// A local-only preview failure; the generated server contract stays unchanged.
+export type ErrorCode = ApiComponents["ErrorCode"] | "GUEST_PREVIEW_READONLY";
+export type ProblemDetail = Omit<ApiComponents["ProblemDetail"], "code"> & { code: ErrorCode };
 
 export class ApiError extends Error {
   readonly status: number;

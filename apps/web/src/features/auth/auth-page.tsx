@@ -1,7 +1,7 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Eye, EyeOff, ShieldCheck, X } from "@/components/ui/reference-icons";
+import { Compass, Eye, EyeOff, ShieldCheck, X } from "@/components/ui/reference-icons";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { unwrap } from "@/api/unwrap";
 import { useAuthStore } from "@/stores/auth-store";
@@ -28,6 +28,7 @@ export interface AuthModalProps {
 
 export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthModalProps) {
   const register = mode === "register";
+  const guest = useAuthStore(state => state.status === "guest");
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -35,6 +36,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [name, setName] = useState("");
+  const authRequest = useRef<AbortController | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -43,12 +45,26 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
   const confirmId = useId();
   const confirmHintId = useId();
 
+  useEffect(() => {
+    setPending(false);
+    setError(null);
+    return () => { authRequest.current?.abort(); authRequest.current = null; };
+  }, [open, mode]);
+
+  function close() {
+    if (blocking) return;
+    authRequest.current?.abort();
+    authRequest.current = null;
+    setPending(false);
+    onClose?.();
+  }
+
   const { present, setPanel, setScrim } = useDialogMotion({
     open,
     drawer: false,
     edge: "responsive",
     onOpenChange: (next) => {
-      if (!next && !blocking) onClose?.();
+      if (!next) close();
     },
   });
 
@@ -66,6 +82,10 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
       return;
     }
     setPending(true);
+    const controller = new AbortController();
+    authRequest.current = controller;
+    const originalSession = useAuthStore.getState();
+    const isCurrent = () => !controller.signal.aborted && authRequest.current === controller && useAuthStore.getState().sessionEpoch === originalSession.sessionEpoch;
     try {
       const credentials: ApiComponents["LoginRequest"] = {
         email: email.trim(),
@@ -75,6 +95,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
       const tokens = register
         ? unwrap(
             await apiClient.POST("/api/v1/auth/register", {
+              signal: controller.signal,
               body: {
                 ...credentials,
                 displayName: name.trim(),
@@ -82,7 +103,8 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
               },
             }),
           )
-        : unwrap(await apiClient.POST("/api/v1/auth/login", { body: credentials }));
+        : unwrap(await apiClient.POST("/api/v1/auth/login", { body: credentials, signal: controller.signal }));
+      if (!isCurrent()) return;
       useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
       if (!blocking && onClose) {
         onClose();
@@ -91,15 +113,15 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
       const from = (location.state as { from?: string } | null)?.from;
       navigate(safeReturnPath(from), { replace: true });
     } catch (e) {
-      setError(e);
+      if (isCurrent()) setError(e);
     } finally {
-      setPending(false);
+      if (authRequest.current === controller) { authRequest.current = null; setPending(false); }
     }
   }
 
-  const title = !blocking ? "切换账户" : register ? "创建账户通行证" : "账户通行证";
+  const title = !blocking ? guest ? "登录正式账号" : "切换账户" : register ? "创建账户通行证" : "账户通行证";
   const subtitle = !blocking
-    ? "当前工作台上下文已保留；按 Esc 或点击外部可随时返回原会话。"
+    ? guest ? "登录或注册后可保存更改并跨设备同步；按 Esc 或点击外部可返回游客预览。" : "当前工作台上下文已保留；按 Esc 或点击外部可随时返回原会话。"
     : register
       ? "创建账号后立即同步你的日程节律、深度专注保护与团队隐私偏好。"
       : "登录后解锁你的个人时间地图、穿戴精力曲线与隐私边界内的团队排会。";
@@ -108,7 +130,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
     <DialogPrimitive.Root
       open={present}
       onOpenChange={(next) => {
-        if (!next && !blocking) onClose?.();
+        if (!next) close();
       }}
     >
       <DialogPrimitive.Portal>
@@ -139,7 +161,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
               <DialogPrimitive.Close
                 type="button"
                 className="button button-ghost button-icon auth-close"
-                aria-label="取消切换账户"
+                aria-label={guest ? "返回游客预览" : "取消切换账户"}
               >
                 <X size={18} />
               </DialogPrimitive.Close>
@@ -301,6 +323,26 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
               </Button>
             </fieldset>
           </form>
+
+          {blocking && (
+            <div className="auth-guest-entry">
+              <Button
+                type="button"
+                variant="outline"
+                className="auth-guest-button"
+                aria-label="以游客身份预览"
+                disabled={pending}
+                onClick={() => {
+                  const from = (location.state as { from?: string } | null)?.from;
+                  useAuthStore.getState().enterGuestPreview();
+                  navigate(safeReturnPath(from), { replace: true });
+                }}
+              >
+                <Compass size={18} aria-hidden="true" />
+                <span><strong>以游客身份预览</strong><small>无需注册，使用演示样本只读浏览全部视图</small></span>
+              </Button>
+            </div>
+          )}
 
           <footer className="auth-footer">
             <ShieldCheck size={14} aria-hidden="true" />

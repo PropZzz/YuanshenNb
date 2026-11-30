@@ -10,6 +10,28 @@ afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); useAuthS
 const profile = { id: "person-1", displayName: "测试账号", email: "test@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" };
 function respond(data: unknown, status = 200) { return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } }); }
 
+it("shows the offline pill and cached-content notice, then announces recovery once", async () => {
+  let online = true;
+  const status = vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
+  useAuthStore.getState().setSession("access", profile); window.history.replaceState({}, "", "/focus");
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/schedule/items")) return respond({ items: [] });
+    if (path.endsWith("/rescue/history")) return respond({ snapshots: [] });
+    return respond({ detail: "暂不可用" }, 503);
+  }));
+  try {
+    render(<App/>); await screen.findByRole("link", { name: /去安排第一段专注/ }, { timeout: 5_000 });
+    act(() => { online = false; window.dispatchEvent(new Event("offline")); });
+    expect(screen.getByText("已离线 · 只读缓存")).toBeTruthy();
+    expect(screen.getByText(/当前已离线，正在显示只读缓存/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /去安排第一段专注/ })).toBeTruthy();
+    act(() => { online = true; window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
+    expect(screen.queryByText("已离线 · 只读缓存")).toBeNull();
+    expect(screen.getAllByText("网络已恢复，正在同步")).toHaveLength(1);
+  } finally { status.mockRestore(); }
+});
+
 it("guards the workbench and exposes the actual login form to a signed-out visitor", async () => {
   useAuthStore.getState().markUnauthenticated();
   window.history.replaceState({}, "", "/focus");
@@ -18,13 +40,13 @@ it("guards the workbench and exposes the actual login form to a signed-out visit
   expect(window.location.pathname).toBe("/login");
 });
 
-it("renders the glassmorphic auth dialog over the workbench and removes the unavailable guest entry", async () => {
+it("renders the glassmorphic auth dialog over the workbench with a guest preview entry", async () => {
   useAuthStore.getState().markUnauthenticated();
   window.history.replaceState({}, "", "/login");
   render(<App />);
   const dialog = await screen.findByRole("dialog", { name: "账户通行证" });
   expect(dialog).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "以游客身份继续" })).toBeNull();
+  expect(screen.getByRole("button", { name: "以游客身份预览" })).toBeTruthy();
   expect(screen.getByText(/Argon2id 加密会话/)).toBeTruthy();
 });
 

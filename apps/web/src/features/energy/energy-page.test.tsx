@@ -101,4 +101,28 @@ describe("wearable energy insights", () => {
     await user.click(screen.getByRole("checkbox", { name: /我了解/ })); await user.click(screen.getByRole("button", { name: "确认载入回放" }));
     await waitFor(() => expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain("回放写入失败"));
   });
+
+  it("supports keyboard scrubbing on the energy curve and exposes focus-shield schedule handoff links", async () => {
+    const withShield: ApiComponents["EnergyTodayResponse"] = {
+      ...snapshot,
+      focusShields: [{ startAt: "2026-11-19T02:00:00Z", endAt: "2026-11-19T03:00:00Z", avgScore: 56, source: "auto_peak" }],
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => json(withShield)));
+    mount();
+    const scrubber = await screen.findByRole("group", { name: /精力曲线交互标尺/ });
+    const user = userEvent.setup();
+    scrubber.focus();
+    await user.keyboard("{ArrowRight}");
+    const status = screen.getByRole("status");
+    expect(status.textContent).toContain("10:00");
+    expect(status.textContent).toContain("56 分");
+    expect(status.textContent).toContain("深度专注保护窗");
+    await user.keyboard("{ArrowRight}");
+    expect(status.textContent).toContain("11:00");
+    expect(status.textContent).toContain("50 分");
+    await user.keyboard("{ArrowLeft}");
+    expect(status.textContent).toContain("10:00");
+    const cta = screen.getByRole("link", { name: /在 10:00 到 11:00 安排深度专注/ });
+    expect(cta.getAttribute("href")).toBe("/calendar?new=1&day=2026-11-19&time=10%3A00&endTime=11%3A00&category=deep_work&title=%E6%B7%B1%E5%BA%A6%E4%B8%93%E6%B3%A8%E4%BF%9D%E6%8A%A4");
+  });
 });

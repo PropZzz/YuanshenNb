@@ -1,6 +1,6 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, BatteryCharging, Bluetooth, Brain, Check, CircleHelp, Clock3, FlaskConical, HeartPulse, Leaf, Moon, Radio, RefreshCw, ShieldCheck, Smartphone, Sparkles, Waves, Zap } from "@/components/ui/reference-icons";
+import { Activity, ArrowRight, BatteryCharging, Bluetooth, Brain, CalendarPlus, Check, CircleHelp, Clock3, FlaskConical, HeartPulse, Leaf, Moon, Radio, RefreshCw, ShieldCheck, Smartphone, Sparkles, Waves, Zap } from "@/components/ui/reference-icons";
 import { Link } from "react-router-dom";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
@@ -56,7 +56,13 @@ export function EnergyPage() {
         <DriverPanel energy={data} /></section>
       <MoodTimeline journal={journal} timezone={timezone} day={day} onAdd={() => { document.getElementById("mood-note-input")?.focus(); document.getElementById("mood-note-input")?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }} />
       <section className="energy-source-extra"><SourceDiagnostics energy={data} /><Button variant="outline" className="energy-source-details-button" onClick={() => setSourceOpen(true)}><Radio size={15} />查看来源详情</Button></section>
-      <section className="energy-shields surface-card"><div className="energy-card-title"><div><h2><ShieldCheck size={18} />深度专注保护窗口</h2><p>由服务端按连续精力与日程占用推荐，不会自动创建或移动日程。</p></div><Link to="/calendar" className="energy-text-link">前往时间地图<ArrowRight size={14} /></Link></div>{data.focusShields.length ? <div className="energy-shield-list">{data.focusShields.map((shield, index) => <div className="energy-shield" key={`${shield.startAt}-${index}`}><span className="energy-shield-icon"><ShieldCheck size={19} /></span><div><strong>{localTime(shield.startAt, data.timezone)} — {localTime(shield.endAt, data.timezone)}</strong><small>{shield.source === "preferred_window" ? "个人首选专注窗口" : "连续高峰推荐"}</small></div><span>平均精力 <b>{shield.avgScore}</b></span></div>)}</div> : <div className="energy-shield-empty"><CircleHelp size={17} /><div><strong>暂无深度专注保护窗口</strong><p>当前尚无满足保护条件的连续窗口。同步穿戴数据或调整工作节律后，会自动重新评估。</p></div></div>}</section>
+      <section className="energy-shields surface-card"><div className="energy-card-title"><div><h2><ShieldCheck size={18} />深度专注保护窗口</h2><p>由服务端按连续精力与日程占用推荐，不会自动创建或移动日程。</p></div><Link to="/calendar" className="energy-text-link">前往时间地图<ArrowRight size={14} /></Link></div>{data.focusShields.length ? <div className="energy-shield-list">{data.focusShields.map((shield, index) => {
+        const shieldDay = localDate(shield.startAt, data.timezone);
+        const startLabel = localTime(shield.startAt, data.timezone);
+        const endLabel = localTime(shield.endAt, data.timezone);
+        const scheduleUrl = `/calendar?new=1&day=${encodeURIComponent(shieldDay)}&time=${encodeURIComponent(startLabel)}&endTime=${encodeURIComponent(endLabel)}&category=deep_work&title=${encodeURIComponent("深度专注保护")}`;
+        return <div className="energy-shield" key={`${shield.startAt}-${index}`}><span className="energy-shield-icon"><ShieldCheck size={19} /></span><div><strong>{startLabel} — {endLabel}</strong><small>{shield.source === "preferred_window" ? "个人首选专注窗口" : "连续高峰推荐"}</small></div><div className="energy-shield-right"><span>平均精力 <b>{shield.avgScore}</b></span><Link to={scheduleUrl} className="button button-outline button-sm energy-shield-cta" aria-label={`在 ${startLabel} 到 ${endLabel} 安排深度专注`}><CalendarPlus size={13} />安排专注</Link></div></div>;
+      })}</div> : <div className="energy-shield-empty"><CircleHelp size={17} /><div><strong>暂无深度专注保护窗口</strong><p>当前尚无满足保护条件的连续窗口。同步穿戴数据或调整工作节律后，会自动重新评估。</p></div></div>}</section>
     </>}
     {data && <SourceDetails energy={data} open={sourceOpen} onOpenChange={setSourceOpen} />}
     <Dialog open={replayOpen} onOpenChange={open => { if (!replay.isPending) setReplayOpen(open); }} title="载入回放测试数据" description="这是显式测试操作。回放会写入当前账号，并始终标记为“回放测试源”，不会冒充真实穿戴数据。">
@@ -73,13 +79,208 @@ function SourceDiagnostics({ energy }: { energy: Energy }) {
 
 function EnergyCurve({ energy }: { energy: Energy }) {
   const id = `energy-fill-${useId().replace(/:/g, "")}`;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const draggingRef = useRef(false);
+  const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const points = [...energy.hourlyCurve].sort((a, b) => Date.parse(a.hourStartAt) - Date.parse(b.hourStartAt));
   if (!points.length) return <EmptyState title="暂无逐小时预测" description="服务端还没有返回本日曲线。刷新数据后重试，不会使用模拟曲线填补。" icon={Activity} />;
   const first = Date.parse(points[0].hourStartAt), last = Date.parse(points[points.length - 1].hourStartAt), span = Math.max(last - first, 1);
-  const x = (at: string) => 44 + (Date.parse(at) - first) / span * 600, y = (score: number) => 185 - score / 100 * 155;
+  const x = (at: string | number) => 44 + ((typeof at === "number" ? at : Date.parse(at)) - first) / span * 600;
+  const y = (score: number) => 185 - score / 100 * 155;
   const coordinates = points.map(point => `${x(point.hourStartAt)},${y(point.score)}`).join(" ");
   const ticks = points.filter((_, index) => index === 0 || index === points.length - 1 || index % Math.max(1, Math.ceil(points.length / 6)) === 0);
-  return <div className="energy-chart-wrap"><svg viewBox="0 0 670 220" role="img" aria-label="24 小时精力预测曲线"><title>24 小时精力预测曲线</title><desc>{energy.localDay}，{energy.timezone}，共 {points.length} 个带 UTC 时间戳的服务端整点预测；夏令时切换日按实际点位展示。</desc><defs><linearGradient id={id} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="var(--rc-primary)" stopOpacity=".18" /><stop offset="100%" stopColor="var(--rc-primary)" stopOpacity="0" /></linearGradient></defs>{[0, 25, 50, 75, 100].map(value => <g key={value}><line x1="44" x2="644" y1={y(value)} y2={y(value)} className="energy-chart-grid" /><text x="28" y={y(value) + 3} textAnchor="end">{value}</text></g>)}{points.length > 1 && <><polygon points={`${x(points[0].hourStartAt)},185 ${coordinates} ${x(points[points.length - 1].hourStartAt)},185`} fill={`url(#${id})`} /><polyline points={coordinates} className="energy-chart-line" /></>}{points.map(point => <circle key={point.hourStartAt} data-hour={point.hourStartAt} cx={x(point.hourStartAt)} cy={y(point.score)} r={points.length < 8 ? 3.5 : 2.5} className="energy-chart-point"><title>{localTime(point.hourStartAt, energy.timezone)} · {point.score} 分 · {tierLabels[point.tier]}</title></circle>)}{ticks.map(point => <text key={point.hourStartAt} x={x(point.hourStartAt)} y="209" textAnchor="middle">{localTime(point.hourStartAt, energy.timezone)}</text>)}</svg><details className="energy-chart-values"><summary>查看逐小时数据</summary><div><table><caption className="sr-only">{energy.localDay} {energy.timezone} 精力预测</caption><thead><tr><th>本地时间</th><th>UTC 时间戳</th><th>精力</th><th>档位</th></tr></thead><tbody>{points.map(point => <tr key={point.hourStartAt}><td>{localTime(point.hourStartAt, energy.timezone)}</td><td>{point.hourStartAt}</td><td>{point.score}</td><td>{tierLabels[point.tier]}</td></tr>)}</tbody></table></div></details></div>;
+  const peakPoint = points.reduce((best, point) => (point.score > best.score ? point : best), points[0]);
+  const safeIndex = activeIndex !== null && activeIndex >= 0 && activeIndex < points.length ? activeIndex : null;
+  const activePoint = safeIndex !== null ? points[safeIndex] : null;
+  const activeMs = activePoint ? Date.parse(activePoint.hourStartAt) : null;
+  const activeShield = activeMs !== null
+    ? energy.focusShields.find(shield => activeMs >= Date.parse(shield.startAt) && activeMs < Date.parse(shield.endAt))
+    : undefined;
+  const nowMs = Date.now();
+  const showNow = points.length > 1 && nowMs >= first && nowMs <= last;
+
+  function nearestPointIndex(clientX: number): number | null {
+    const rect = svgRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0) return null;
+    const viewX = ((clientX - rect.left) / rect.width) * 670;
+    let best = 0;
+    let minDist = Infinity;
+    for (let index = 0; index < points.length; index++) {
+      const dist = Math.abs(x(points[index].hourStartAt) - viewX);
+      if (dist < minDist) {
+        minDist = dist;
+        best = index;
+      }
+    }
+    return best;
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<SVGSVGElement>) {
+    if (event.button !== 0) return;
+    draggingRef.current = true;
+    try { event.currentTarget.setPointerCapture?.(event.pointerId); } catch { /* ignore capture failure */ }
+    const idx = nearestPointIndex(event.clientX);
+    if (idx !== null) setActiveIndex(idx);
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<SVGSVGElement>) {
+    const idx = nearestPointIndex(event.clientX);
+    if (idx !== null) setActiveIndex(idx);
+  }
+
+  function handlePointerEnd() {
+    draggingRef.current = false;
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setActiveIndex(current => (current === null ? 0 : Math.min(points.length - 1, current + 1)));
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setActiveIndex(current => (current === null ? points.length - 1 : Math.max(0, current - 1)));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setActiveIndex(points.length - 1);
+    } else if (event.key === "Escape") {
+      setActiveIndex(null);
+    }
+  }
+
+  const shieldBands = energy.focusShields
+    .map(shield => {
+      const s = Math.max(first, Date.parse(shield.startAt));
+      const e = Math.min(last, Date.parse(shield.endAt));
+      return e > s ? { x: x(s), width: Math.max(4, x(e) - x(s)), key: shield.startAt } : null;
+    })
+    .filter((band): band is { x: number; width: number; key: string } => band !== null);
+
+  return (
+    <div className="energy-chart-wrap">
+      <div className="energy-chart-readout" role="status" aria-live="polite">
+        {activePoint ? (
+          <>
+            <strong className="tabular-nums">{localTime(activePoint.hourStartAt, energy.timezone)}</strong>
+            <span className="energy-readout-score tabular-nums">{activePoint.score} 分</span>
+            <span className={`energy-tier tier-${activePoint.tier}`}>{tierLabels[activePoint.tier]}</span>
+            {activeShield && (
+              <span className="energy-readout-shield">
+                <ShieldCheck size={12} aria-hidden="true" />
+                深度专注保护窗
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="energy-readout-hint">
+            滑动图表或按 ← / → 键查看整点预测 · 今日峰值 <strong className="tabular-nums">{localTime(peakPoint.hourStartAt, energy.timezone)}</strong>（<strong className="tabular-nums">{peakPoint.score} 分</strong>）
+          </span>
+        )}
+      </div>
+
+      <div
+        className="energy-chart-stage"
+        tabIndex={0}
+        role="group"
+        aria-label="精力曲线交互标尺，使用左右方向键或指针滑动查看逐小时预测"
+        onKeyDown={handleKeyDown}
+        onFocus={event => {
+          if (event.currentTarget.matches(":focus-visible") && activeIndex === null) setActiveIndex(0);
+        }}
+        onBlur={() => {
+          if (!draggingRef.current) setActiveIndex(null);
+        }}
+      >
+        <svg
+          ref={svgRef}
+          viewBox="0 0 670 220"
+          role="img"
+          aria-label="24 小时精力预测曲线"
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+          onPointerLeave={() => { if (!draggingRef.current) setActiveIndex(null); }}
+        >
+          <title>24 小时精力预测曲线</title>
+          <desc>{energy.localDay}，{energy.timezone}，共 {points.length} 个带 UTC 时间戳的服务端整点预测；夏令时切换日按实际点位展示。</desc>
+          <defs>
+            <linearGradient id={id} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor="var(--rc-primary)" stopOpacity=".18" />
+              <stop offset="100%" stopColor="var(--rc-primary)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {shieldBands.map(band => (
+            <rect key={band.key} x={band.x} y={30} width={band.width} height={155} rx={6} className="energy-chart-shield" />
+          ))}
+          {[0, 25, 50, 75, 100].map(value => (
+            <g key={value}>
+              <line x1="44" x2="644" y1={y(value)} y2={y(value)} className="energy-chart-grid" />
+              <text x="28" y={y(value) + 3} textAnchor="end">{value}</text>
+            </g>
+          ))}
+          {showNow && (
+            <line x1={x(nowMs)} x2={x(nowMs)} y1={26} y2={185} className="energy-chart-now" />
+          )}
+          {points.length > 1 && (
+            <>
+              <polygon points={`${x(points[0].hourStartAt)},185 ${coordinates} ${x(points[points.length - 1].hourStartAt)},185`} fill={`url(#${id})`} />
+              <polyline points={coordinates} className="energy-chart-line" />
+            </>
+          )}
+          {activePoint && (
+            <line x1={x(activePoint.hourStartAt)} x2={x(activePoint.hourStartAt)} y1={26} y2={185} className="energy-chart-crosshair" />
+          )}
+          {points.map((point, index) => {
+            const isActive = index === safeIndex;
+            const cx = x(point.hourStartAt);
+            const cy = y(point.score);
+            return (
+              <g key={point.hourStartAt}>
+                {isActive && <circle cx={cx} cy={cy} r={9} className="energy-chart-active-halo" />}
+                <circle
+                  data-hour={point.hourStartAt}
+                  data-active={isActive ? "true" : undefined}
+                  cx={cx}
+                  cy={cy}
+                  r={isActive ? 5 : points.length < 8 ? 3.5 : 2.5}
+                  className={isActive ? "energy-chart-point is-active" : "energy-chart-point"}
+                  onClick={() => setActiveIndex(index)}
+                >
+                  <title>{localTime(point.hourStartAt, energy.timezone)} · {point.score} 分 · {tierLabels[point.tier]}</title>
+                </circle>
+              </g>
+            );
+          })}
+          {ticks.map(point => (
+            <text key={point.hourStartAt} x={x(point.hourStartAt)} y="209" textAnchor="middle">{localTime(point.hourStartAt, energy.timezone)}</text>
+          ))}
+        </svg>
+      </div>
+
+      <details className="energy-chart-values">
+        <summary>查看逐小时数据</summary>
+        <div>
+          <table>
+            <caption className="sr-only">{energy.localDay} {energy.timezone} 精力预测</caption>
+            <thead><tr><th>本地时间</th><th>UTC 时间戳</th><th>精力</th><th>档位</th></tr></thead>
+            <tbody>
+              {points.map(point => (
+                <tr key={point.hourStartAt}>
+                  <td>{localTime(point.hourStartAt, energy.timezone)}</td>
+                  <td>{point.hourStartAt}</td>
+                  <td>{point.score}</td>
+                  <td>{tierLabels[point.tier]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+  );
 }
 
 function DriverPanel({ energy }: { energy: Energy }) {

@@ -27,7 +27,7 @@
 .calendar-view-indicator { position: absolute; inset: 0; z-index: 0; border: 1px solid var(--rc-line); border-radius: inherit; background: var(--rc-surface-container-lowest); box-shadow: 0 1px 4px rgba(13,59,59,.07); pointer-events: none; }
 .calendar-toolbar-tools { display: flex; align-items: center; gap: 6px; }
 .calendar-toolbar-tools > .button { width: 38px; min-height: 38px; padding: 0; flex: none; }
-.calendar-toolbar-tools > .calendar-filter-trigger { width: auto; padding: 8px 10px; font-size: 12px; }
+.calendar-toolbar-tools .calendar-filter-trigger { width: auto; padding: 8px 10px; font-size: 12px; }
 .calendar-toolbar .calendar-jump-date { min-width: 0; }
 .calendar-toolbar .calendar-jump-date .field { display: flex; gap: 0; min-width: 0; }
 .calendar-toolbar .calendar-jump-date .field > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -62,14 +62,19 @@
   .calendar-toolbar-heading h1 { font-size: 23px; }
   .calendar-toolbar-heading p { font-size: 11px; }
   .calendar-period-control { gap: 0; padding: 2px; }
-  .calendar-period-control .button { width: 28px; min-height: 32px; }
-  .calendar-today { padding-inline: 7px; }
+  .calendar-period-control .button { width: 44px; min-height: 44px; }
+  .calendar-today { min-width: 44px; min-height: 44px; padding-inline: 7px; }
   .calendar-toolbar-actions { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,1.3fr) repeat(2,minmax(0,1fr)); width: 100%; margin: 0; gap: 6px; }
-  .calendar-toolbar-actions .button { min-width: 0; min-height: 40px; padding: 8px 7px; gap: 5px; font-size: 12px; }
+  .calendar-toolbar-actions .button { min-width: 0; min-height: 44px; padding: 8px 7px; gap: 5px; font-size: 12px; }
   .calendar-toolbar-controls { display: grid; gap: 12px; padding-top: 14px; }
   .calendar-view-switch { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); }
-  .calendar-view-switch > button { min-width: 0; padding: 7px 3px; }
+  .calendar-view-switch > button { min-width: 0; min-height: 44px; padding: 7px 3px; }
   .calendar-toolbar-tools { width: 100%; gap: 5px; }
+  .calendar-toolbar-tools > .button { width: 44px; min-height: 44px; }
+  .calendar-toolbar-tools .calendar-filter-trigger { width: auto; min-width: 44px; min-height: 44px; }
+  .calendar-toolbar .calendar-jump-date .reference-time-field button { min-width: 40px; width: 40px; min-height: 44px; }
+  .calendar-filter-heading button { min-width: 44px; min-height: 44px; }
+  .calendar-filter-content > label { min-height: 44px; }
   .calendar-toolbar .calendar-jump-date { flex: 1; }
   .calendar-toolbar .calendar-jump-date .reference-time-field input { width: 100%; flex: 1; }
   .calendar-toolbar .calendar-week-picker { gap: 3px; padding-top: 10px; }
@@ -79,8 +84,8 @@
   .calendar-toolbar { padding-inline: 10px; }
   .calendar-toolbar-heading h1 { font-size: 20px; }
   .calendar-toolbar-heading p { max-width: 135px; font-size: 10px; }
-  .calendar-toolbar-tools > .calendar-filter-trigger { width: 34px; padding: 0; }
+  .calendar-toolbar-tools .calendar-filter-trigger { width: 44px; padding: 0; }
   .calendar-filter-trigger > span, .calendar-rescue-prefix { display: none; }
-  .calendar-toolbar-tools > .button { width: 34px; }
+  .calendar-toolbar-tools > .button { width: 44px; }
 }
 @media (prefers-reduced-motion:reduce) { .calendar-toolbar button { transition: none; } }

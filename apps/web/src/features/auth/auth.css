@@ -130,14 +130,14 @@
     inset: 0;
     z-index: 70;
     background: rgba(10, 28, 30, 0.28);
-    backdrop-filter: blur(14px) saturate(125%);
     -webkit-backdrop-filter: blur(14px) saturate(125%);
+    backdrop-filter: blur(14px) saturate(125%);
   }
 
   html.dark .auth-scrim {
     background: rgba(4, 10, 12, 0.58);
-    backdrop-filter: blur(18px) saturate(130%);
     -webkit-backdrop-filter: blur(18px) saturate(130%);
+    backdrop-filter: blur(18px) saturate(130%);
   }
 
   .auth-glass-card {
@@ -158,8 +158,8 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.92),
       0 28px 72px -18px rgba(10, 38, 38, 0.28);
-    backdrop-filter: blur(28px) saturate(180%);
     -webkit-backdrop-filter: blur(28px) saturate(180%);
+    backdrop-filter: blur(28px) saturate(180%);
     outline: none;
   }
 
@@ -169,8 +169,8 @@
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.09),
       0 32px 80px -14px rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(28px) saturate(165%);
     -webkit-backdrop-filter: blur(28px) saturate(165%);
+    backdrop-filter: blur(28px) saturate(165%);
   }
 
   .auth-brand {
@@ -346,6 +346,13 @@
     flex: none;
   }
 
+  .auth-guest-entry {
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--rc-outline-variant);
+  }
+
+
   @media (max-width: 1023px) {
     .auth-locked-metrics {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -370,14 +377,14 @@
   @media (prefers-reduced-transparency: reduce) {
     .auth-scrim {
       background: rgba(10, 26, 28, 0.72);
-      backdrop-filter: none;
       -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
 
     .auth-glass-card {
       background: var(--rc-surface-container-lowest);
-      backdrop-filter: none;
       -webkit-backdrop-filter: none;
+      backdrop-filter: none;
     }
   }
 
@@ -402,3 +409,18 @@
     }
   }
 }
+
+/* Scope above the shared unlayered button styles without changing other actions. */
+.auth-glass-card .auth-guest-button {
+  width: 100%;
+  min-height: 64px;
+  gap: 12px;
+  padding: 12px;
+  background: color-mix(in srgb, var(--rc-surface-container-lowest) 42%, transparent);
+  white-space: normal;
+}
+.auth-glass-card .auth-guest-button:hover:not(:disabled) { background: color-mix(in srgb, var(--rc-surface-container-lowest) 65%, transparent); }
+.auth-glass-card .auth-guest-button > svg { flex: none; color: var(--rc-primary); }
+.auth-glass-card .auth-guest-button > span { min-width: 0; text-align: left; }
+.auth-glass-card .auth-guest-button strong { display: block; font-size: 13px; }
+.auth-glass-card .auth-guest-button small { display: block; margin-top: 4px; font-size: 11px; font-weight: 400; line-height: 1.5; color: var(--rc-on-surface-variant); }

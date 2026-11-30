@@ -1,0 +1,184 @@
+{
+  "allRequiredGatesPassed": true,
+  "gates": [
+    {
+      "wp": "wp1",
+      "checkedAt": "2026-11-30T08:18:29.714Z",
+      "results": [
+        {
+          "name": "typecheck",
+          "command": "npm run typecheck",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 11.954
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 20.454
+        },
+        {
+          "name": "test",
+          "command": "npm test",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 60.852,
+          "files": 33,
+          "tests": 238
+        },
+        {
+          "name": "detector",
+          "command": "node \"C:\\Users\\33827\\.gemini\\config\\skills\\impeccable\\scripts\\detect.mjs\" --json \"G:\\study\\c.C++\\cproject\\.dart\\lib\\Ruanchuang-main\\apps\\web\\src\"",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 0.941
+        }
+      ]
+    },
+    {
+      "wp": "wp2",
+      "checkedAt": "2026-11-30T08:22:02.289Z",
+      "results": [
+        {
+          "name": "typecheck",
+          "command": "npm run typecheck",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 10.408
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 19.826
+        },
+        {
+          "name": "test",
+          "command": "npm test",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 64.378,
+          "files": 35,
+          "tests": 246
+        },
+        {
+          "name": "detector",
+          "command": "node \"C:\\Users\\33827\\.gemini\\config\\skills\\impeccable\\scripts\\detect.mjs\" --json \"G:\\study\\c.C++\\cproject\\.dart\\lib\\Ruanchuang-main\\apps\\web\\src\"",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 1.086
+        }
+      ]
+    },
+    {
+      "wp": "wp3",
+      "checkedAt": "2026-11-30T08:57:13.196Z",
+      "results": [
+        {
+          "name": "typecheck",
+          "command": "npm run typecheck",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 12
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 21.706
+        },
+        {
+          "name": "test",
+          "command": "npm test",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 67.209,
+          "files": 37,
+          "tests": 254
+        },
+        {
+          "name": "detector",
+          "command": "node \"C:\\Users\\33827\\.gemini\\config\\skills\\impeccable\\scripts\\detect.mjs\" --json \"G:\\study\\c.C++\\cproject\\.dart\\lib\\Ruanchuang-main\\apps\\web\\src\"",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 1.135
+        }
+      ]
+    },
+    {
+      "wp": "wp4",
+      "checkedAt": "2026-11-30T09:07:16.783Z",
+      "results": [
+        {
+          "name": "typecheck",
+          "command": "npm run typecheck",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 11.416
+        },
+        {
+          "name": "build",
+          "command": "npm run build",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 20.348
+        },
+        {
+          "name": "test",
+          "command": "npm test",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 68.475,
+          "files": 37,
+          "tests": 254
+        },
+        {
+          "name": "detector",
+          "command": "node \"C:\\Users\\33827\\.gemini\\config\\skills\\impeccable\\scripts\\detect.mjs\" --json \"G:\\study\\c.C++\\cproject\\.dart\\lib\\Ruanchuang-main\\apps\\web\\src\"",
+          "exitCode": 0,
+          "passed": true,
+          "seconds": 1.108
+        }
+      ]
+    }
+  ],
+  "fonts": {
+    "before": 3165104,
+    "after": 765212,
+    "reductionPercent": 75.82348004994465
+  },
+  "largestChunk": {
+    "name": "react-nvGG_eMd.js",
+    "bytes": 223631
+  },
+  "visual": {
+    "captures": 80,
+    "pageErrors": [],
+    "authRequests": [],
+    "fontsLoaded": 6
+  },
+  "responsive": {
+    "passed": 4,
+    "viewports": [
+      360,
+      390
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ]
+  },
+  "motion": {
+    "passed": 21,
+    "existingPlatformSkipped": 1,
+    "newSkips": 0
+  },
+  "fullFidelity": {
+    "status": "not_run",
+    "reason": "The suite requires real registration and schedule writes. Backend health is unavailable; the read-only motion/visual fixtures cannot satisfy it without weakening its assertions."
+  }
+}

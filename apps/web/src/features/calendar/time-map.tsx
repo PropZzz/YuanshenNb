@@ -1,5 +1,5 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { ArrowRight, LockKeyhole, ShieldCheck } from "@/components/ui/reference-icons";
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { ArrowRight, ChevronDown, LockKeyhole, ShieldCheck } from "@/components/ui/reference-icons";
 import type { ApiComponents } from "@/api/client";
 import { displayDay, localDate, localDateTimeToISO, localTime, minuteLabel } from "@/lib/datetime";
 import { tierLabels } from "@/features/energy/queries";
@@ -78,9 +78,11 @@ export function TimeMap({
   options?: CalendarOptions;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
+  const datesRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const dayButtons = useRef(new Map<string, HTMLButtonElement>());
   const dayColumnRefs = useRef(new Map<string, HTMLDivElement>());
+  const [offscreen, setOffscreen] = useState({ aboveCount: 0, aboveTop: 0, belowCount: 0, belowTop: 0 });
 
   const [now, setNow] = useState(() => new Date());
   const today = localDate(now, timezone);
@@ -122,12 +124,78 @@ export function TimeMap({
     return () => window.clearInterval(timer);
   }, []);
 
+  const updateOffscreen = useCallback(() => {
+    const scroller = scroll.current;
+    if (!scroller) return;
+    const headerHeight = datesRef.current?.offsetHeight ?? 0;
+    const visibleHeight = scroller.clientHeight - headerHeight;
+    if (visibleHeight <= 40 || allEvents.length === 0) {
+      setOffscreen(prev =>
+        prev.aboveCount === 0 && prev.belowCount === 0 ? prev : { aboveCount: 0, aboveTop: 0, belowCount: 0, belowTop: 0 },
+      );
+      return;
+    }
+    const viewTop = scroller.scrollTop;
+    const viewBottom = scroller.scrollTop + visibleHeight;
+    let aboveCount = 0;
+    let minAboveTop = Infinity;
+    let belowCount = 0;
+    let minBelowTop = Infinity;
+    for (const ev of allEvents) {
+      const top = (ev.startMinute / 60 - startHour) * hourHeight;
+      const bottom = (ev.endMinute / 60 - startHour) * hourHeight;
+      if (bottom <= viewTop + 4) {
+        aboveCount++;
+        if (top < minAboveTop) minAboveTop = top;
+      } else if (top >= viewBottom - 4) {
+        belowCount++;
+        if (top < minBelowTop) minBelowTop = top;
+      }
+    }
+    const next = {
+      aboveCount,
+      aboveTop: Number.isFinite(minAboveTop) ? Math.max(0, minAboveTop - 16) : 0,
+      belowCount,
+      belowTop: Number.isFinite(minBelowTop) ? Math.max(0, minBelowTop - 48) : 0,
+    };
+    setOffscreen(prev =>
+      prev.aboveCount === next.aboveCount &&
+      prev.belowCount === next.belowCount &&
+      Math.abs(prev.aboveTop - next.aboveTop) < 1 &&
+      Math.abs(prev.belowTop - next.belowTop) < 1
+        ? prev
+        : next,
+    );
+  }, [allEvents, hourHeight, startHour]);
+
+  function scrollToOffset(top: number) {
+    const scroller = scroll.current;
+    if (!scroller) return;
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof scroller.scrollTo === "function") {
+      scroller.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+    } else {
+      scroller.scrollTop = top;
+    }
+    updateOffscreen();
+  }
+
   useEffect(() => {
     if (scroll.current) {
       scroll.current.scrollTop =
         options.autoScroll && days.includes(today) ? Math.max(0, (nowMinutes / 60 - startHour - 1) * hourHeight) : 0;
     }
+    updateOffscreen();
   }, [days.join(","), options.autoScroll, hourHeight, startHour]);
+
+  useEffect(() => {
+    updateOffscreen();
+    const scroller = scroll.current;
+    if (!scroller || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => updateOffscreen());
+    observer.observe(scroller);
+    return () => observer.disconnect();
+  }, [updateOffscreen]);
 
   const columns = `${options.timeRuler ? 58 : 0}px repeat(${days.length}, minmax(${days.length > 1 ? "110" : "220"}px,1fr))`;
   const [slot, setSlot] = useState<{ day: string; minute: number; kind: "pointer" | "keyboard" } | null>(null);
@@ -388,9 +456,20 @@ export function TimeMap({
 
   return (
     <div className={`surface-card time-map ${rescuePreview ? "is-rescue-staging" : ""}`}>
-      <div className="time-map-scroll" ref={scroll} tabIndex={0} aria-label="日程时间地图">
-        <div className="time-map-inner" data-view={days.length === 1 ? "day" : "week"} style={{ minWidth: days.length > 1 ? "780px" : undefined }}>
-          <div className="time-map-dates" style={{ gridTemplateColumns: columns }}>
+      <div className="time-map-viewport">
+        {offscreen.aboveCount > 0 && (
+          <button
+            type="button"
+            className="map-offscreen-pill is-top"
+            onClick={() => scrollToOffset(offscreen.aboveTop)}
+          >
+            <ChevronDown size={14} className="rotate-180" aria-hidden="true" />
+            上方还有 {offscreen.aboveCount} 项安排
+          </button>
+        )}
+        <div className="time-map-scroll" ref={scroll} tabIndex={0} aria-label="日程时间地图" onScroll={updateOffscreen}>
+          <div className="time-map-inner" data-view={days.length === 1 ? "day" : "week"} style={{ minWidth: days.length > 1 ? "780px" : undefined }}>
+            <div ref={datesRef} className="time-map-dates" style={{ gridTemplateColumns: columns }}>
             <div className="map-timezone">
               {options.timeRuler && (
                 <>
@@ -789,6 +868,17 @@ export function TimeMap({
             })}
           </div>
         </div>
+        </div>
+        {offscreen.belowCount > 0 && (
+          <button
+            type="button"
+            className="map-offscreen-pill is-bottom"
+            onClick={() => scrollToOffset(offscreen.belowTop)}
+          >
+            <ChevronDown size={14} aria-hidden="true" />
+            下方还有 {offscreen.belowCount} 项安排
+          </button>
+        )}
       </div>
 
       <p id={help} className="sr-only">

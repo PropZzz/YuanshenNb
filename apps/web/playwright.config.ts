@@ -5,7 +5,7 @@ export default defineConfig({
   testMatch: "**/*.pw.ts",
   timeout: 90_000,
   expect: { timeout: 10_000 },
-  outputDir: "../../.appdata/qa/playwright-results",
+  outputDir: ".impeccable/review/playwright-results",
   reporter: "list",
   use: {
     baseURL: process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173",

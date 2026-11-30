@@ -1,0 +1,9 @@
+node_modules/
+dist/
+coverage/
+.vite/
+.impeccable/
+e2e/
+*.log
+.env
+.env.*

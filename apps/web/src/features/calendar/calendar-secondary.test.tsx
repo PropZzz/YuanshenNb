@@ -46,9 +46,9 @@ it("opens a usable editor when a deep link contains an invalid initial time",asy
  expect((screen.getByLabelText("结束时间") as HTMLInputElement).value).toBe("2026-11-20T10:00");
 });
 
-it("preserves the new-schedule draft after visiting and cancelling import",async()=>{
- mount("?new=1&day=2026-11-20");const user=userEvent.setup();
- await user.type(await screen.findByLabelText("日程标题"),"导入前保留的草稿");
+it.each(["", "&time=13:00&endTime=14:00&title=预填标题&category=deep_work"])("preserves the new-schedule draft after visiting and cancelling import with prefill %s",async(prefill)=>{
+ mount("?new=1&day=2026-11-20"+prefill);const user=userEvent.setup();
+ const title=await screen.findByLabelText("日程标题");await user.clear(title);await user.type(title,"导入前保留的草稿");
  await user.type(screen.getByLabelText("备注（可选）"),"未保存的课程说明");
  fireEvent.change(screen.getByLabelText("时长（分钟）"),{target:{value:"75"}});
  await user.type(screen.getByLabelText("截止时间（可选）"),"2026-11-20T18:00");
@@ -58,8 +58,8 @@ it("preserves the new-schedule draft after visiting and cancelling import",async
  await user.click(screen.getByRole("button",{name:"取消"}));
  expect((await screen.findByLabelText("日程标题") as HTMLTextAreaElement).value).toBe("导入前保留的草稿");
  expect((screen.getByLabelText("备注（可选）") as HTMLTextAreaElement).value).toBe("未保存的课程说明");
- expect((screen.getByLabelText("开始时间") as HTMLInputElement).value).toBe("2026-11-20T09:00");
- expect((screen.getByLabelText("结束时间") as HTMLInputElement).value).toBe("2026-11-20T10:15");
+ expect((screen.getByLabelText("开始时间") as HTMLInputElement).value).toBe(`2026-11-20T${prefill?"13:00":"09:00"}`);
+ expect((screen.getByLabelText("结束时间") as HTMLInputElement).value).toBe(`2026-11-20T${prefill?"14:15":"10:15"}`);
  expect((screen.getByLabelText("时长（分钟）") as HTMLInputElement).value).toBe("75");
  expect((screen.getByLabelText("截止时间（可选）") as HTMLInputElement).value).toBe("2026-11-20T18:00");
  expect((screen.getByRole("checkbox",{name:"我确认允许与已有日程重叠"}) as HTMLInputElement).checked).toBe(true);

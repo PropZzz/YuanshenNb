@@ -2,7 +2,7 @@ import { expect, test, type Page, type APIRequestContext } from "@playwright/tes
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-const output=path.resolve("../../.appdata/qa/full-fidelity");
+const output=path.resolve(".impeccable/review/full-fidelity");
 async function account(page:Page,request:APIRequestContext,project:string){
  const email=`fidelity-${project}-${Date.now()}@example.com`,password="Full-Fidelity-2026!";
  const response=await request.post("/api/v1/auth/register",{data:{email,password,displayName:"全界面验收",timezone:"Asia/Shanghai"}});expect(response.ok()).toBe(true);
@@ -10,7 +10,7 @@ async function account(page:Page,request:APIRequestContext,project:string){
 }
 test("covers all 21 reference entries with real authenticated data and intact shared styles",async({page,request},info)=>{
  test.setTimeout(240_000);await mkdir(output,{recursive:true});const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
- await page.goto("/login");await expect(page.getByRole("dialog",{name:"账户通行证"})).toBeVisible();await page.screenshot({path:path.join(output,`${info.project.name}-login.png`)});
+ await page.goto("/login");await expect(page.getByRole("dialog",{name:"账户通行证"})).toBeVisible();await expect(page.getByRole("button",{name:"以游客身份预览"})).toBeEnabled();await page.screenshot({path:path.join(output,`${info.project.name}-login.png`)});
  const session=await account(page,request,info.project.name),day=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Shanghai",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
  const created=await request.post("/api/v1/schedule/items",{headers:{Authorization:`Bearer ${session.accessToken}`},data:{title:"全界面验收·真实日程",notes:"用于详情、编辑与专注界面的可验证记录",category:"deep_work",cognitiveLoad:"medium",flexibility:"flexible",startAt:new Date(`${day}T09:00:00+08:00`).toISOString(),endAt:new Date(`${day}T10:00:00+08:00`).toISOString(),reminderMinutes:10}});expect(created.ok()).toBe(true);const item=(await created.json()).item;
  const cases=[
@@ -44,10 +44,10 @@ test("matches drawer motion, focus, time selection, theme cancellation and origi
  await page.goto("/calendar");
  await page.getByRole("button",{name:"月视图"}).click();await expect(page.getByRole("region",{name:"月视图日程网格"})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:path.join(output,`${info.project.name}-calendar-month.png`),fullPage:true});
  await page.getByRole("button",{name:"甘特视图"}).click();await expect(page.getByRole("region",{name:"甘特时间轴"})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await page.screenshot({path:path.join(output,`${info.project.name}-calendar-gantt.png`),fullPage:true});
- const create=page.locator(".calendar-controller-actions").getByRole("button",{name:"新增日程",exact:true});await create.click();drawer=page.getByRole("dialog",{name:"新增日程"});await expect(drawer).toHaveAttribute("data-motion-state","open");
+ const create=page.locator(".calendar-toolbar-actions").getByRole("button",{name:"新增日程",exact:true});await create.click();drawer=page.getByRole("dialog",{name:"新增日程"});await expect(drawer).toHaveAttribute("data-motion-state","open");
  await drawer.getByRole("button",{name:"选择开始时间",exact:true}).click();let picker=page.getByRole("dialog",{name:"选择开始时间",exact:true});await picker.getByRole("option",{name:"14 时",exact:true}).click();await picker.getByRole("option",{name:"35 分",exact:true}).click();await picker.getByRole("button",{name:"确认时间"}).click();await expect(drawer.getByLabel("开始时间",{exact:true})).toHaveValue(/T14:35$/);
  await drawer.getByRole("button",{name:"选择开始时间日期",exact:true}).click();picker=page.getByRole("dialog",{name:"选择日期"});await expect(picker).toBeVisible();await page.keyboard.press("Escape");await expect(picker).toHaveCount(0);await expect(drawer.getByRole("button",{name:"选择开始时间日期",exact:true})).toBeFocused();
- await drawer.getByRole("button",{name:"关闭",exact:true}).click();await expect(drawer).toHaveCount(0);await expect(create).toBeFocused();
+ await drawer.getByRole("button",{name:"关闭",exact:true}).click();const discard=page.getByRole("dialog",{name:"放弃未保存的修改？"});await expect(discard).toBeVisible();await discard.getByRole("button",{name:"放弃修改",exact:true}).click();await expect(drawer).toHaveCount(0);await expect(create).toBeFocused();
  await page.keyboard.press("Control+Shift+K");await expect(page.getByRole("dialog",{name:"快速捕捉多行清单"})).toBeVisible();await page.keyboard.press("Escape");await expect(page.getByRole("dialog")).toHaveCount(0);await page.keyboard.press("Alt+s");await expect(page.getByRole("dialog",{name:"日程救援决策台"})).toBeVisible();await page.keyboard.press("Escape");
  await page.emulateMedia({reducedMotion:"reduce"});await page.goto("/settings-drawer");drawer=page.getByRole("dialog",{name:"系统偏好与设置"});await expect(drawer).toHaveAttribute("data-motion-state","open");expect(await drawer.evaluate(element=>element.getAnimations().filter(animation=>Number(animation.effect?.getTiming().duration)>1).length)).toBe(0);
 });

@@ -17,6 +17,7 @@ import { assertSuccess, unwrap } from "@/api/unwrap";
 import { Button } from "@/components/ui/button";
 import { DateTimeField } from "@/components/ui/date-time-field";
 import { Drawer } from "@/components/ui/drawer";
+import { Dialog } from "@/components/ui/dialog";
 import { InlineError, Notice } from "@/components/ui/states";
 import { localDateTimeToISO, localInput, localTime } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
@@ -70,6 +71,7 @@ export function ScheduleEditor({
   initialTitle = "",
   initialDuration,
   initialNotes = "",
+  initialCategory,
 }: {
   open: boolean;
   onClose: () => void;
@@ -82,6 +84,7 @@ export function ScheduleEditor({
   initialTitle?: string;
   initialDuration?: number;
   initialNotes?: string;
+  initialCategory?: Item["category"];
 }) {
   const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
   const invalidate = useInvalidateSchedule();
@@ -109,12 +112,22 @@ export function ScheduleEditor({
   const [notes, setNotes] = useState(item?.notes ?? initialNotes);
   const [deadline, setDeadline] = useState(item?.deadlineAt ? localInput(item.deadlineAt, timezone) : "");
   const [allowOverlap, setAllowOverlap] = useState(false);
-  const [category, setCategory] = useState<Item["category"]>(item?.category ?? "deep_work");
+  const [category, setCategory] = useState<Item["category"]>(item?.category ?? initialCategory ?? "deep_work");
   const [load, setLoad] = useState<Item["cognitiveLoad"]>(item?.cognitiveLoad ?? "medium");
   const [protection, setProtection] = useState<Item["flexibility"]>(item?.flexibility ?? "flexible");
   const [reminder, setReminder] = useState(item?.reminderMinutes ?? 30);
   const [validation, setValidation] = useState<unknown>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [invalid, setInvalid] = useState<Record<string, boolean>>({});
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const snapshot = JSON.stringify({ start, end, title, notes, deadline, allowOverlap, category, load, protection, reminder, attribute });
+  const [original] = useState(snapshot);
+  function requestClose() {
+    if (pending) return;
+    if (snapshot !== original) setConfirmDiscard(true);
+    else onClose();
+  }
+  function clearInvalid(name: string) { setInvalid(previous => ({ ...previous, [name]: false })); setValidation(null); }
 
   const save = useMutation({
     mutationFn: async (body: ApiComponents["CreateScheduleItemRequest"]) =>
@@ -221,12 +234,17 @@ export function ScheduleEditor({
     event.preventDefault();
     setValidation(null);
     const form = new FormData(event.currentTarget);
+    let field = "startAt";
+    setInvalid({});
     try {
       const startAt = localDateTimeToISO(start, timezone);
+      field = "endAt";
       const endAt = localDateTimeToISO(end, timezone);
       if (Date.parse(endAt) <= Date.parse(startAt)) throw new Error("结束时间需要晚于开始时间");
+      field = "title";
       const trimmedTitle = String(form.get("title") ?? "").trim();
       if (!trimmedTitle) throw new Error("请填写日程标题");
+      field = "deadlineAt";
       const rawDeadline = String(form.get("deadlineAt") ?? "");
 
       const presentation: ApiComponents["SchedulePresentation"] = {
@@ -250,20 +268,23 @@ export function ScheduleEditor({
         presentation,
       });
     } catch (error) {
+      setInvalid({ [field]: true });
       setValidation(error);
     }
   }
 
   return (
-    <Drawer
+    <><Drawer
       open={open}
       onOpenChange={value => {
-        if (!value && !pending) onClose();
+        if (!value) requestClose();
       }}
       title={item ? "编辑日程" : "新增日程"}
       className="calendar-drawer schedule-editor-drawer"
     >
-      <form onSubmit={submit} className="calendar-drawer-stack schedule-editor-form">
+      <form onSubmit={submit} className="calendar-drawer-stack schedule-editor-form"
+        onInvalidCapture={event => { const field = event.target as HTMLInputElement; if (field.name) setInvalid(previous => ({ ...previous, [field.name]: true })); }}
+        onChangeCapture={event => { const field = event.target; if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) && field.name) clearInvalid(field.name); }}>
         <fieldset disabled={pending} className="calendar-drawer-stack">
           {onImport && !item && (
             <button type="button" className="calendar-import-shortcut" onClick={onImport}>
@@ -279,12 +300,13 @@ export function ScheduleEditor({
               <small>必填项</small>
             </label>
             <div className="calendar-field-group">
-              <label className="field schedule-title-field">
+              <div className="field schedule-title-field">
                 <textarea
                   id="schedule-editor-title"
                   name="title"
                   aria-label="日程标题"
                   required
+                  aria-invalid={!!invalid.title}
                   maxLength={200}
                   value={title}
                   onChange={event => setTitle(event.target.value)}
@@ -292,7 +314,7 @@ export function ScheduleEditor({
                   rows={2}
                   autoFocus
                 />
-              </label>
+              </div>
             </div>
           </section>
 
@@ -359,25 +381,29 @@ export function ScheduleEditor({
               timezone={timezone}
               label="开始时间"
               name="startAt"
+              aria-invalid={!!invalid.startAt}
               type="datetime-local"
               required
               value={start}
-              onChange={setStart}
+              onChange={value => { setStart(value); clearInvalid("startAt"); }}
             />
             <div className="calendar-editor-end-duration">
               <DateTimeField
                 timezone={timezone}
                 label="结束时间"
                 name="endAt"
+                aria-invalid={!!invalid.endAt}
                 type="datetime-local"
                 required
                 value={end}
-                onChange={setEnd}
+                onChange={value => { setEnd(value); clearInvalid("endAt"); }}
               />
               <label className="field">
                 时长（分钟）
                 <input
                   type="number"
+                  name="duration"
+                  aria-invalid={!!invalid.duration}
                   aria-label="时长（分钟）"
                   min={5}
                   max={1440}
@@ -510,9 +536,10 @@ export function ScheduleEditor({
             timezone={timezone}
             label="截止时间（可选）"
             name="deadlineAt"
+            aria-invalid={!!invalid.deadlineAt}
             type="datetime-local"
             value={deadline}
-            onChange={setDeadline}
+            onChange={value => { setDeadline(value); clearInvalid("deadlineAt"); }}
           />
 
           <label className="calendar-overlap">
@@ -534,7 +561,7 @@ export function ScheduleEditor({
             <CalendarDays size={16} />
             {item ? "保存修改" : "保存日程"}
           </Button>
-          <Button variant="ghost" onClick={onClose} disabled={pending}>
+          <Button variant="ghost" onClick={requestClose} disabled={pending}>
             取消
           </Button>
           {item && (
@@ -556,6 +583,6 @@ export function ScheduleEditor({
           )}
         </div>
       </form>
-    </Drawer>
+    </Drawer><Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard} title="放弃未保存的修改？" description="关闭后，本次修改将不会保存。你也可以返回继续编辑。"><div className="form-actions"><Button variant="outline" onClick={() => setConfirmDiscard(false)}>继续编辑</Button><Button variant="danger" onClick={() => { setConfirmDiscard(false); onClose(); }}>放弃修改</Button></div></Dialog></>
   );
 }

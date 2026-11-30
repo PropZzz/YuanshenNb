@@ -3,15 +3,23 @@ import { Navigate, useLocation } from "react-router-dom";
 import { apiClient } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { unwrap } from "@/api/unwrap";
-import { useAuthStore } from "@/stores/auth-store";
+import { GUEST_PREVIEW_STORAGE_KEY, useAuthStore } from "@/stores/auth-store";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 let bootstrap: Promise<void> | null = null;
 export function restoreSession(): Promise<void> {
+  try {
+    if (sessionStorage.getItem(GUEST_PREVIEW_STORAGE_KEY) === "1") {
+      useAuthStore.getState().enterGuestPreview();
+      return Promise.resolve();
+    }
+  } catch { /* Fall back to normal session recovery if storage is unavailable. */ }
   if (!bootstrap) bootstrap = (async () => {
+    const originalState = useAuthStore.getState();
     try {
       const tokens = unwrap(await apiClient.POST("/api/v1/auth/refresh", { body: {} }));
-      useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
+      if (useAuthStore.getState().sessionEpoch === originalState.sessionEpoch) useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
     } catch (error) {
+      if (useAuthStore.getState().sessionEpoch !== originalState.sessionEpoch) return;
       if (error instanceof ApiError && [401,403].includes(error.status)) useAuthStore.getState().markUnauthenticated();
       else throw error;
     } finally { bootstrap = null; }
@@ -46,7 +54,7 @@ export function RequireSession({ children }: { children: ReactNode }) {
       </div>
     </div>
   );
-  if (status !== "authenticated") return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
+  if (status !== "authenticated" && status !== "guest") return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
   return <>{children}</>;
 }
 
