@@ -122,3 +122,30 @@ it('hands the complete saved item to the editor and reveals original record time
   await user.click(screen.getByRole('button', { name: '编辑日程' }));
   expect(onEdit).toHaveBeenCalledWith(item);
 });
+
+it('scopes an initial deletion request to its item and clears it when the detail closes', async () => {
+  const fetch = vi.fn(); vi.stubGlobal('fetch', fetch);
+  const cache = new QueryClient(); caches.push(cache);
+  const nextItem = { ...item, id: 'another-detail', title: '另一项安排' };
+  const detail = (saved: Item, open = true, initialConfirmDelete = true) => <QueryClientProvider client={cache}><ScheduleDetail id={saved.id} item={saved} open={open} initialConfirmDelete={initialConfirmDelete} onClose={vi.fn()} onEdit={vi.fn()}/></QueryClientProvider>;
+  const view = render(detail(item));
+  expect(screen.getByRole('alert')).toHaveTextContent(`确定删除「${item.title}」`);
+  view.rerender(detail(nextItem));
+  expect(screen.queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(screen.getByRole('button', { name: '删除日程' })).toBeEnabled();
+  await userEvent.click(screen.getByRole('button', { name: '删除日程' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('确定删除「另一项安排」');
+  view.rerender(detail(nextItem, false, false));
+  view.rerender(detail(nextItem, true, false));
+  expect(screen.queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(screen.getByRole('button', { name: '删除日程' })).toBeEnabled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it('rejects an initial deletion request for a team meeting', () => {
+  const cache = new QueryClient(); caches.push(cache);
+  render(<QueryClientProvider client={cache}><ScheduleDetail id={item.id} item={{ ...item, meetingProposalId: 'meeting-1' }} initialConfirmDelete onClose={vi.fn()} onEdit={vi.fn()}/></QueryClientProvider>);
+  expect(screen.getByRole('button', { name: '删除日程' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(screen.getByText(/团队会议请前往团队页/)).toBeVisible();
+});

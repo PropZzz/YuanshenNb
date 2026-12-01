@@ -1,4 +1,6 @@
 import { expect, test, type Locator } from "@playwright/test";
+import type { components } from "../src/api/schema";
+import { assertVisualRefinement } from "./visual-refinement-checks.mjs";
 
 async function touchTargets(locator: Locator, violations: string[]) {
   for (const button of await locator.all()) {
@@ -23,7 +25,12 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       }
       let body: unknown = {};
       if (pathname.endsWith("/health")) body = { ok: true, dbStatus: "up" };
-      else if (pathname.endsWith("/energy/today")) body = { localDay: url.searchParams.get("day"), timezone: user.timezone, score: 60, tier: "steady", dataFreshness: "baseline_only", drivers: { summary: "界面测试基线" }, diagnostics: { baselineReadyDays: 0 }, hourlyCurve: [], focusShields: [] };
+      else if (pathname.endsWith("/energy/today")) body = {
+        localDay: url.searchParams.get("day")!, timezone: user.timezone, computedAt: "2026-12-01T01:00:00Z",
+        score: 60, tier: "steady", dataFreshness: "baseline_only",
+        drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 30, cognitiveLoadDrainScore: 0, recoveryBufferBonusScore: 0, summary: "界面测试基线" },
+        diagnostics: { baselineReadyDays: 0 }, hourlyCurve: [], focusShields: [],
+      } satisfies components["schemas"]["EnergyTodayResponse"];
       else if (pathname.endsWith("/schedule/items")) body = { items: [] };
       else if (pathname.endsWith("/rescue/history")) body = { snapshots: [] };
       else if (pathname.endsWith("/workspaces")) body = { workspaces: [] };
@@ -37,6 +44,23 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await touchTargets(page.locator(".calendar-toolbar button, .legacy-page button, .workbench-topbar button:visible"), violations);
       if (route === "/calendar") {
+        await assertVisualRefinement(page, route, theme);
+        await expect(page.locator(".mobile-quick-add")).toHaveCount(0);
+        await expect(page.locator(".topbar-add")).toHaveCount(0);
+        await page.keyboard.press("?");
+        const shortcuts = page.getByRole("dialog", { name: "快捷键速查" });
+        await expect(shortcuts).toHaveAttribute("data-motion-state", "open");
+        await expect(shortcuts.getByText("全局导航与动作", { exact: true })).toBeVisible();
+        await expect(shortcuts.getByText("对选中日程发起删除确认", { exact: true })).toBeVisible();
+        const helpFits = await shortcuts.evaluate(node => ({ width: node.clientWidth, contentWidth: node.scrollWidth, pageWidth: document.documentElement.scrollWidth, viewport: innerWidth }));
+        expect(helpFits.contentWidth).toBeLessThanOrEqual(helpFits.width);
+        expect(helpFits.pageWidth).toBeLessThanOrEqual(helpFits.viewport);
+        await page.screenshot({ path: `.impeccable/review/shortcuts-${width}-${theme}.png` });
+        await page.keyboard.press("Escape"); await expect(shortcuts).toHaveCount(0);
+        await page.locator(".calendar-toolbar-actions").getByRole("button", { name: "新增日程", exact: true }).click();
+        const editor = page.getByRole("dialog", { name: "新增日程", exact: true });
+        await expect(editor).toHaveAttribute("data-motion-state", "open");
+        await page.keyboard.press("Escape"); await expect(editor).toHaveCount(0);
         await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
         const picker = page.getByRole("dialog", { name: "选择日期" });
         await expect(picker).toBeVisible();
@@ -47,6 +71,18 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       }
       await page.screenshot({ path: `.impeccable/review/wp3-${width}-${theme}-${route.slice(1)}.png`, fullPage: true });
     }
+    const nav = page.getByRole("navigation", { name: "移动端导航" });
+    await nav.getByRole("link", { name: "情绪与能量", exact: true }).click();
+    await expect(page).toHaveURL(/\/energy$/);
+    await expect(nav.getByRole("link", { name: "情绪与能量", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "情绪与能量追踪" })).toBeVisible();
+    await assertVisualRefinement(page, "/energy", theme);
+    await expect(page.locator(".mobile-quick-add")).toBeVisible();
+    await page.locator(".mobile-quick-add").click();
+    await expect(page).toHaveURL(/\/calendar\?new=1$/);
+    const quickEditor = page.getByRole("dialog", { name: "新增日程", exact: true });
+    await expect(quickEditor).toHaveAttribute("data-motion-state", "open");
+    await page.keyboard.press("Escape"); await expect(quickEditor).toHaveCount(0);
     expect(violations).toEqual([]); expect(writes).toEqual([]); expect(errors).toEqual([]);
   });
 }

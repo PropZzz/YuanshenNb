@@ -1,5 +1,5 @@
 {
-  "day": "2026-11-30",
+  "day": "2026-12-01",
   "fixture": "read-only visual test data; not production data",
   "routes": [
     {
@@ -7,28 +7,182 @@
       "route": "/focus",
       "filename": "desktop-focus.png",
       "kind": "route",
-      "title": "11月30日星期一",
+      "title": "12月1日星期二",
       "dialogTitle": null,
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
       "mainHeight": 1472,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
       "route": "/calendar",
       "filename": "desktop-calendar.png",
       "kind": "route",
-      "title": "2026年11月",
+      "title": "2026年12月",
       "dialogTitle": null,
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -42,7 +196,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -56,7 +273,70 @@
       "viewportWidth": 1440,
       "mainHeight": 967,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -70,7 +350,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(220, 236, 234)",
+            "rgb": [
+              220,
+              236,
+              234
+            ],
+            "contrast": 1.2188459735276789
+          },
+          {
+            "color": "rgb(15, 76, 76)",
+            "rgb": [
+              15,
+              76,
+              76
+            ],
+            "contrast": 9.729209638134648
+          },
+          {
+            "color": "rgb(220, 231, 233)",
+            "rgb": [
+              220,
+              231,
+              233
+            ],
+            "contrast": 1.2612512031433605
+          }
+        ]
+      }
     },
     {
       "size": "desktop",
@@ -84,7 +455,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1893,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -98,7 +532,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1312,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -112,7 +609,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1851,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -126,7 +686,70 @@
       "viewportWidth": 1440,
       "mainHeight": 2220,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/energy",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -140,7 +763,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1172,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -154,7 +840,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -168,7 +945,147 @@
       "viewportWidth": 1440,
       "mainHeight": 1183,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
+    },
+    {
+      "size": "desktop",
+      "route": "/focus",
+      "filename": "desktop-shortcuts.png",
+      "kind": "dialog",
+      "title": "快捷键速查",
+      "dialogTitle": "快捷键速查",
+      "theme": "light",
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "mainHeight": 1472,
+      "bodyBackground": "rgb(246, 248, 249)",
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -182,7 +1099,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1472,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -196,7 +1176,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -210,7 +1281,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -224,7 +1358,70 @@
       "viewportWidth": 1440,
       "mainHeight": 967,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -238,7 +1435,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -252,35 +1540,280 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(220, 236, 234)",
+            "rgb": [
+              220,
+              236,
+              234
+            ],
+            "contrast": 1.2188459735276789
+          },
+          {
+            "color": "rgb(15, 76, 76)",
+            "rgb": [
+              15,
+              76,
+              76
+            ],
+            "contrast": 9.729209638134648
+          },
+          {
+            "color": "rgb(220, 231, 233)",
+            "rgb": [
+              220,
+              231,
+              233
+            ],
+            "contrast": 1.2612512031433605
+          }
+        ]
+      }
     },
     {
       "size": "desktop",
       "route": "/focus",
       "filename": "desktop-dark-focus.png",
       "kind": "route",
-      "title": "11月30日星期一",
+      "title": "12月1日星期二",
       "dialogTitle": null,
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
       "mainHeight": 1472,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
       "route": "/calendar",
       "filename": "desktop-dark-calendar.png",
       "kind": "route",
-      "title": "2026年11月",
+      "title": "2026年12月",
       "dialogTitle": null,
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -294,7 +1827,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -308,7 +1904,70 @@
       "viewportWidth": 1440,
       "mainHeight": 969,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -322,7 +1981,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(140, 160, 158)",
+            "rgb": [
+              140,
+              160,
+              158
+            ],
+            "contrast": 6.313136208129121
+          }
+        ]
+      }
     },
     {
       "size": "desktop",
@@ -336,7 +2086,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1893,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -350,7 +2163,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1312,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -364,7 +2240,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1851,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -378,7 +2317,70 @@
       "viewportWidth": 1440,
       "mainHeight": 2220,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/energy",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -392,7 +2394,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1172,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -406,7 +2471,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -420,7 +2576,147 @@
       "viewportWidth": 1440,
       "mainHeight": 1183,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
+    },
+    {
+      "size": "desktop",
+      "route": "/focus",
+      "filename": "desktop-dark-shortcuts.png",
+      "kind": "dialog",
+      "title": "快捷键速查",
+      "dialogTitle": "快捷键速查",
+      "theme": "dark",
+      "documentWidth": 1440,
+      "viewportWidth": 1440,
+      "mainHeight": 1472,
+      "bodyBackground": "rgb(10, 17, 19)",
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -434,7 +2730,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1472,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -448,7 +2807,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -462,7 +2912,70 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -476,7 +2989,70 @@
       "viewportWidth": 1440,
       "mainHeight": 969,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -490,7 +3066,98 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -504,35 +3171,280 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 18.6,
+          "height": 30.59375
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(140, 160, 158)",
+            "rgb": [
+              140,
+              160,
+              158
+            ],
+            "contrast": 6.313136208129121
+          }
+        ]
+      }
     },
     {
       "size": "mobile",
       "route": "/focus",
       "filename": "mobile-focus.png",
       "kind": "route",
-      "title": "11月30日星期一",
+      "title": "12月1日星期二",
       "dialogTitle": null,
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
       "mainHeight": 2481,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
       "route": "/calendar",
       "filename": "mobile-calendar.png",
       "kind": "route",
-      "title": "2026年11月",
+      "title": "2026年12月",
       "dialogTitle": null,
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -546,7 +3458,70 @@
       "viewportWidth": 390,
       "mainHeight": 2382,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -560,7 +3535,70 @@
       "viewportWidth": 390,
       "mainHeight": 1423,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -574,7 +3612,98 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(220, 236, 234)",
+            "rgb": [
+              220,
+              236,
+              234
+            ],
+            "contrast": 1.2188459735276789
+          },
+          {
+            "color": "rgb(15, 76, 76)",
+            "rgb": [
+              15,
+              76,
+              76
+            ],
+            "contrast": 9.729209638134648
+          },
+          {
+            "color": "rgb(220, 231, 233)",
+            "rgb": [
+              220,
+              231,
+              233
+            ],
+            "contrast": 1.2612512031433605
+          }
+        ]
+      }
     },
     {
       "size": "mobile",
@@ -588,7 +3717,70 @@
       "viewportWidth": 390,
       "mainHeight": 3251,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -602,7 +3794,70 @@
       "viewportWidth": 390,
       "mainHeight": 2655,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -616,7 +3871,70 @@
       "viewportWidth": 390,
       "mainHeight": 3435,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -630,7 +3948,70 @@
       "viewportWidth": 390,
       "mainHeight": 3696,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/energy",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -644,7 +4025,70 @@
       "viewportWidth": 390,
       "mainHeight": 2517,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -658,7 +4102,98 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -672,7 +4207,147 @@
       "viewportWidth": 390,
       "mainHeight": 2155,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
+    },
+    {
+      "size": "mobile",
+      "route": "/focus",
+      "filename": "mobile-shortcuts.png",
+      "kind": "dialog",
+      "title": "快捷键速查",
+      "dialogTitle": "快捷键速查",
+      "theme": "light",
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "mainHeight": 2481,
+      "bodyBackground": "rgb(246, 248, 249)",
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -686,7 +4361,70 @@
       "viewportWidth": 390,
       "mainHeight": 2481,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -700,7 +4438,98 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -714,7 +4543,70 @@
       "viewportWidth": 390,
       "mainHeight": 2382,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -728,7 +4620,70 @@
       "viewportWidth": 390,
       "mainHeight": 1423,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -742,7 +4697,98 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "color(srgb 0.934118 0.964235 0.960471)",
+            "rgb": [
+              238,
+              246,
+              245
+            ],
+            "contrast": 1.0973936960005155
+          },
+          {
+            "color": "color(srgb 0.923137 0.958274 0.953882)",
+            "rgb": [
+              235,
+              244,
+              243
+            ],
+            "contrast": 1.1189902291368776
+          },
+          {
+            "color": "rgb(220, 245, 236)",
+            "rgb": [
+              220,
+              245,
+              236
+            ],
+            "contrast": 1.1465812604835592
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -756,35 +4802,280 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            217,
+            119,
+            6
+          ],
+          "textContrast": 7.138427245624201,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(220, 236, 234)",
+            "rgb": [
+              220,
+              236,
+              234
+            ],
+            "contrast": 1.2188459735276789
+          },
+          {
+            "color": "rgb(15, 76, 76)",
+            "rgb": [
+              15,
+              76,
+              76
+            ],
+            "contrast": 9.729209638134648
+          },
+          {
+            "color": "rgb(220, 231, 233)",
+            "rgb": [
+              220,
+              231,
+              233
+            ],
+            "contrast": 1.2612512031433605
+          }
+        ]
+      }
     },
     {
       "size": "mobile",
       "route": "/focus",
       "filename": "mobile-dark-focus.png",
       "kind": "route",
-      "title": "11月30日星期一",
+      "title": "12月1日星期二",
       "dialogTitle": null,
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
       "mainHeight": 2481,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
       "route": "/calendar",
       "filename": "mobile-dark-calendar.png",
       "kind": "route",
-      "title": "2026年11月",
+      "title": "2026年12月",
       "dialogTitle": null,
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -798,7 +5089,70 @@
       "viewportWidth": 390,
       "mainHeight": 2382,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -812,7 +5166,70 @@
       "viewportWidth": 390,
       "mainHeight": 1425,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -826,7 +5243,98 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(140, 160, 158)",
+            "rgb": [
+              140,
+              160,
+              158
+            ],
+            "contrast": 6.313136208129121
+          }
+        ]
+      }
     },
     {
       "size": "mobile",
@@ -840,7 +5348,70 @@
       "viewportWidth": 390,
       "mainHeight": 3251,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -854,7 +5425,70 @@
       "viewportWidth": 390,
       "mainHeight": 2655,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -868,7 +5502,70 @@
       "viewportWidth": 390,
       "mainHeight": 3435,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -882,7 +5579,70 @@
       "viewportWidth": 390,
       "mainHeight": 3696,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/energy",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -896,7 +5656,70 @@
       "viewportWidth": 390,
       "mainHeight": 2517,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -910,7 +5733,98 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -924,7 +5838,147 @@
       "viewportWidth": 390,
       "mainHeight": 2155,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
+    },
+    {
+      "size": "mobile",
+      "route": "/focus",
+      "filename": "mobile-dark-shortcuts.png",
+      "kind": "dialog",
+      "title": "快捷键速查",
+      "dialogTitle": "快捷键速查",
+      "theme": "dark",
+      "documentWidth": 390,
+      "viewportWidth": 390,
+      "mainHeight": 2481,
+      "bodyBackground": "rgb(10, 17, 19)",
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -938,7 +5992,70 @@
       "viewportWidth": 390,
       "mainHeight": 2481,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/focus",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -952,7 +6069,98 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 0,
+        "topbarAddCount": 0,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -966,7 +6174,70 @@
       "viewportWidth": 390,
       "mainHeight": 2382,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -980,7 +6251,70 @@
       "viewportWidth": 390,
       "mainHeight": 1425,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/profile",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -994,7 +6328,98 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/calendar",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(134, 239, 172)",
+            "rgb": [
+              134,
+              239,
+              172
+            ],
+            "contrast": 12.363158748008779
+          }
+        ],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -1008,7 +6433,98 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "实时同步重连中",
+          "classes": [
+            "connection-pill",
+            "is-reconnecting"
+          ],
+          "dot": [
+            251,
+            191,
+            36
+          ],
+          "textContrast": 8.48020161391852,
+          "lineHeight": 13.95,
+          "height": 28
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": "/team",
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 48,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 24,
+            "parentWidth": 76.40625
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": [
+          {
+            "color": "rgb(56, 189, 248)",
+            "rgb": [
+              56,
+              189,
+              248
+            ],
+            "contrast": 8.103229787816211
+          },
+          {
+            "color": "rgb(45, 212, 191)",
+            "rgb": [
+              45,
+              212,
+              191
+            ],
+            "contrast": 9.325525569320869
+          },
+          {
+            "color": "rgb(140, 160, 158)",
+            "rgb": [
+              140,
+              160,
+              158
+            ],
+            "contrast": 6.313136208129121
+          }
+        ]
+      }
     },
     {
       "size": "desktop",
@@ -1022,7 +6538,70 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            85,
+            100,
+            103
+          ],
+          "textContrast": 6.981288379974697,
+          "lineHeight": 18.6,
+          "height": 30.134841918945312
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -1036,7 +6615,70 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            85,
+            100,
+            103
+          ],
+          "textContrast": 6.981288379974697,
+          "lineHeight": 18.6,
+          "height": 30.134841918945312
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -1050,7 +6692,70 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            140,
+            160,
+            158
+          ],
+          "textContrast": 8.74749843988126,
+          "lineHeight": 18.6,
+          "height": 30.134841918945312
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "desktop",
@@ -1064,7 +6769,70 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 1440,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            140,
+            160,
+            158
+          ],
+          "textContrast": 8.74749843988126,
+          "lineHeight": 18.6,
+          "height": 30.134841918945312
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 0,
+            "parentWidth": 0
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -1078,7 +6846,70 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            85,
+            100,
+            103
+          ],
+          "textContrast": 6.981288379974697,
+          "lineHeight": 13.95,
+          "height": 27.579999923706055
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 23.640003204345703,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 47.279991149902344,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.2601318359375
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -1092,7 +6923,70 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(246, 248, 249)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            85,
+            100,
+            103
+          ],
+          "textContrast": 6.981288379974697,
+          "lineHeight": 13.95,
+          "height": 27.579999923706055
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 23.640003204345703,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 47.279991149902344,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.2601318359375
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -1106,7 +7000,70 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            140,
+            160,
+            158
+          ],
+          "textContrast": 8.74749843988126,
+          "lineHeight": 13.95,
+          "height": 27.579999923706055
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 23.640003204345703,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 47.279991149902344,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.2601318359375
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     },
     {
       "size": "mobile",
@@ -1120,7 +7077,70 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(10, 17, 19)",
-      "overflow": false
+      "overflow": false,
+      "refinement": {
+        "width": 390,
+        "overflow": false,
+        "pill": {
+          "text": "等待登录验证",
+          "classes": [
+            "connection-pill",
+            "is-neutral"
+          ],
+          "dot": [
+            140,
+            160,
+            158
+          ],
+          "textContrast": 8.74749843988126,
+          "lineHeight": 13.95,
+          "height": 27.579999923706055
+        },
+        "mobilePaths": [
+          "/focus",
+          "/calendar",
+          "/energy",
+          "/team",
+          "/profile"
+        ],
+        "mobileActive": null,
+        "mobileLabels": [
+          {
+            "text": "专注",
+            "whiteSpace": "nowrap",
+            "width": 23.640003204345703,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "智能日历",
+            "whiteSpace": "nowrap",
+            "width": 47.279991149902344,
+            "parentWidth": 75.2601547241211
+          },
+          {
+            "text": "精力",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "团队",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.26016235351562
+          },
+          {
+            "text": "我的",
+            "whiteSpace": "nowrap",
+            "width": 23.6400146484375,
+            "parentWidth": 75.2601318359375
+          }
+        ],
+        "quickAddCount": 1,
+        "topbarAddCount": 1,
+        "calendarLegend": [],
+        "teamLegend": []
+      }
     }
   ],
   "fontChecks": [

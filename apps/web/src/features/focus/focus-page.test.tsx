@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import type { ApiComponents } from "@/api/client";
 import { useAuthStore } from "@/stores/auth-store";
 import { FocusPage } from "./focus-page";
+import { useFocusSession } from "./focus-session";
 
 const profile: ApiComponents["UserProfile"] = { id: "focus-user", displayName: "专注测试", email: "focus@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" };
 const task = { id: "task-1", userId: profile.id, title: "真实专注任务", notes: "实际任务说明", category: "deep_work", cognitiveLoad: "high", flexibility: "flexible", status: "planned", startAt: "2026-11-19T02:00:00Z", endAt: "2026-11-19T03:00:00Z", durationMinutes: 60, reminderMinutes: 0, createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" };
@@ -24,6 +25,138 @@ beforeEach(() => {
   }));
 });
 afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); useAuthStore.getState().clearSession(); vi.useRealTimers(); });
+
+describe("focus screen wake lock", () => {
+  const wakeDescriptor = Object.getOwnPropertyDescriptor(navigator, "wakeLock");
+  const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState");
+  function lock() {
+    const sentinel = { released: false, release: vi.fn(async () => { sentinel.released = true; }) };
+    return sentinel;
+  }
+  function support(request: ReturnType<typeof vi.fn> | undefined) {
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: request ? { request } : undefined });
+  }
+  function visibility(state: DocumentVisibilityState) {
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: state });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }
+  async function enter() {
+    const view = mount(); await screen.findByRole("heading", { name: task.title });
+    fireEvent.click(screen.getByRole("button", { name: "沉浸 · 勿扰" }));
+    return view;
+  }
+  beforeEach(() => { Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" }); });
+  afterEach(() => {
+    if (wakeDescriptor) Object.defineProperty(navigator, "wakeLock", wakeDescriptor); else Reflect.deleteProperty(navigator, "wakeLock");
+    if (visibilityDescriptor) Object.defineProperty(document, "visibilityState", visibilityDescriptor); else Reflect.deleteProperty(document, "visibilityState");
+  });
+
+  it("requests only while running or immersive and releases after both stop", async () => {
+    const sentinel = lock(), request = vi.fn().mockResolvedValue(sentinel); support(request);
+    mount(); await screen.findByRole("heading", { name: task.title });
+    expect(request).not.toHaveBeenCalled();
+    act(() => useFocusSession.getState().start(profile.id, task.id, task.startAt));
+    await waitFor(() => expect(request).toHaveBeenCalledExactlyOnceWith("screen"));
+    fireEvent.click(screen.getByRole("button", { name: "沉浸 · 勿扰" }));
+    act(() => useFocusSession.getState().pause());
+    expect(sentinel.release).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "退出沉浸" }));
+    await waitFor(() => expect(sentinel.release).toHaveBeenCalledTimes(1));
+  });
+
+  it("reacquires on becoming visible without accumulating active locks", async () => {
+    const first = lock(), second = lock();
+    const request = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(second); support(request);
+    const view = await enter(); await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    await act(async () => visibility("hidden"));
+    expect(first.release).toHaveBeenCalledTimes(1); expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => visibility("visible"));
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => visibility("visible")); expect(request).toHaveBeenCalledTimes(2);
+    view.unmount(); expect(second.release).toHaveBeenCalledTimes(1);
+    await act(async () => visibility("visible")); expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it("releases a request that resolves after deactivation", async () => {
+    const sentinel = lock(); let resolve!: (value: typeof sentinel) => void;
+    const request = vi.fn(() => new Promise<typeof sentinel>(done => { resolve = done; })); support(request);
+    await enter(); expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "退出沉浸" }));
+    await act(async () => resolve(sentinel));
+    expect(sentinel.release).toHaveBeenCalledTimes(1);
+    await act(async () => visibility("visible")); expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases a request that resolves after unmount", async () => {
+    const sentinel = lock(); let resolve!: (value: typeof sentinel) => void;
+    const request = vi.fn(() => new Promise<typeof sentinel>(done => { resolve = done; })); support(request);
+    const view = await enter(); expect(request).toHaveBeenCalledTimes(1); view.unmount();
+    await act(async () => resolve(sentinel)); expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("can reacquire while a hidden tab's late lock is still being released", async () => {
+    const first = lock(), second = lock();
+    let resolveRequest!: (value: typeof first) => void, finishRelease!: () => void;
+    first.release.mockImplementation(() => new Promise<void>(done => { finishRelease = done; }));
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise<typeof first>(done => { resolveRequest = done; }))
+      .mockResolvedValueOnce(second);
+    support(request); const view = await enter();
+    await act(async () => visibility("hidden"));
+    await act(async () => resolveRequest(first)); expect(first.release).toHaveBeenCalledTimes(1);
+    await act(async () => visibility("visible"));
+    expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => finishRelease()); view.unmount(); expect(second.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries a late rejection after the tab became visible while its request was pending", async () => {
+    const sentinel = lock(); let rejectRequest!: (reason: Error) => void;
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise<never>((_resolve, reject) => { rejectRequest = reject; }))
+      .mockResolvedValueOnce(sentinel);
+    support(request); const view = await enter(); expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => { visibility("hidden"); visibility("visible"); });
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => rejectRequest(new Error("Original request became inactive")));
+    expect(request).toHaveBeenCalledTimes(2);
+    view.unmount(); expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a permission rejection without a new visibility event", async () => {
+    const request = vi.fn().mockRejectedValue(new Error("Permission denied")); support(request);
+    const view = await enter();
+    await act(async () => undefined); expect(request).toHaveBeenCalledTimes(1);
+    view.unmount();
+  });
+
+  it("keeps a later activation separate from an earlier pending request", async () => {
+    const first = lock(), second = lock();
+    let resolveFirst!: (value: typeof first) => void, resolveSecond!: (value: typeof second) => void;
+    const request = vi.fn()
+      .mockImplementationOnce(() => new Promise<typeof first>(done => { resolveFirst = done; }))
+      .mockImplementationOnce(() => new Promise<typeof second>(done => { resolveSecond = done; }));
+    support(request); await enter(); expect(request).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "退出沉浸" }));
+    fireEvent.click(screen.getByRole("button", { name: "沉浸 · 勿扰" })); expect(request).toHaveBeenCalledTimes(2);
+    await act(async () => { resolveSecond(second); resolveFirst(first); });
+    expect(first.release).toHaveBeenCalledTimes(1); expect(second.release).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "退出沉浸" })); expect(second.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("silently handles rejected requests and releases", async () => {
+    const sentinel = lock(); sentinel.release.mockRejectedValue(new Error("Release denied"));
+    const request = vi.fn().mockRejectedValueOnce(new Error("Permission denied")).mockResolvedValueOnce(sentinel); support(request);
+    const view = await enter(); await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    await act(async () => visibility("visible")); expect(request).toHaveBeenCalledTimes(2);
+    view.unmount(); await act(async () => undefined); expect(sentinel.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("silently skips unsupported browsers", async () => {
+    support(undefined); const view = await enter();
+    await act(async () => { visibility("hidden"); visibility("visible"); });
+    fireEvent.click(screen.getByRole("button", { name: "退出沉浸" })); view.unmount();
+  });
+});
 
 describe("restored local focus tools", () => {
   it("adds and completes task-isolated local steps without writing schedule changes", async () => {

@@ -47,7 +47,8 @@ it("renders the glassmorphic auth dialog over the workbench with a guest preview
   const dialog = await screen.findByRole("dialog", { name: "账户通行证" });
   expect(dialog).toBeTruthy();
   expect(screen.getByRole("button", { name: "以游客身份预览" })).toBeTruthy();
-  expect(screen.getByText(/Argon2id 加密会话/)).toBeTruthy();
+  expect(screen.getByText("加密会话保护 · 生理与穿戴数据默认仅本人可见")).toBeTruthy();
+  expect(dialog.textContent).not.toContain("Argon2id");
 });
 
 it("preserves query parameters when redirecting an unauthenticated deep link to login", async () => {

@@ -634,6 +634,14 @@
     border-radius: 3px;
   }
 
+  /* Match brighter dark-mode keys to the same category hues on schedule blocks. */
+  html.dark .event-meeting { color: var(--rc-energy-steady); border-color: var(--rc-energy-steady); background: color-mix(in srgb, var(--rc-energy-steady) 16%, var(--rc-surface-container-lowest)); }
+  html.dark .event-recovery { color: var(--rc-tertiary); border-color: var(--rc-tertiary); }
+  html.dark .map-legend i.event-deep_work { background: var(--rc-primary); }
+  html.dark .map-legend i.event-meeting { background: var(--rc-energy-steady); }
+  html.dark .map-legend i.event-recovery { background: var(--rc-tertiary); }
+  html.dark .map-legend i { border: 1px solid color-mix(in srgb, currentColor 50%, var(--rc-outline-variant)); }
+
   .calendar-empty-note {
     font-size: 13px;
     line-height: 1.6;

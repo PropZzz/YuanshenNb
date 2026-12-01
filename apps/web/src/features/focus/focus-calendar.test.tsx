@@ -56,6 +56,26 @@ beforeEach(() => {
 afterEach(() => { cleanup(); cache?.clear(); useAuthStore.getState().clearSession(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("focus follows the live calendar", () => {
+  it("restores the original tab title when the running task is completed", async () => {
+    document.title = "我的工作台 · 时序智配";
+    items = [current(), next()]; mount(); await screen.findByRole("heading", { name: current().title });
+    fireEvent.click(screen.getByRole("button", { name: "开始专注" })); await screen.findByRole("button", { name: "暂停专注" });
+    expect(document.title).toBe("00:00 · 专注中 · 时序智配");
+    fireEvent.click(screen.getByRole("button", { name: "完成当前任务" }));
+    await screen.findByRole("heading", { name: next().title });
+    expect(document.title).toBe("我的工作台 · 时序智配");
+  });
+
+  it("restores the original tab title when the account changes during a session", async () => {
+    document.title = "我的工作台 · 时序智配";
+    items = [current()]; mount(); await screen.findByRole("heading", { name: current().title });
+    fireEvent.click(screen.getByRole("button", { name: "开始专注" })); await screen.findByRole("button", { name: "暂停专注" });
+    expect(document.title).toBe("00:00 · 专注中 · 时序智配");
+    await act(async () => useAuthStore.getState().setSession("other-token", { ...profile, id: "other-account" }));
+    expect(document.title).toBe("我的工作台 · 时序智配");
+    expect(useFocusSession.getState().startedAt).toBeNull();
+  });
+
   it("selects the real current interval ahead of expired and future in-progress statuses", async () => {
     items = [item("过期但仍标记进行中", "2026-11-24T00:00:00Z", "2026-11-24T01:00:00Z", "in_progress"), next(), current()];
     useFocusSession.getState().choose(profile.id, items[0].id);

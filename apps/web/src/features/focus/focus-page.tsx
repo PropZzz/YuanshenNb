@@ -15,6 +15,7 @@ import { FocusElapsed, FocusTimer } from "./focus-timer";
 import { useFocusBoundaryClock } from "./focus-timing";
 import { useFocusSession } from "./focus-session";
 import { useFocusCalendar } from "./focus-calendar";
+import { useWakeLock } from "./use-wake-lock";
 import { FocusMicrotaskCard, FocusSoundscape, FocusSteps, FocusTeamCard, QuickFeelingFeedback } from "./focus-local-tools";
 
 export function FocusPage() {
@@ -34,6 +35,7 @@ export function FocusPage() {
   useEffect(() => { if (!immersive) return; function escape(event: KeyboardEvent) { if (event.key === "Escape") exitImmersion(); } document.addEventListener("keydown", escape); return () => document.removeEventListener("keydown", escape); }, [immersive]);
   useEffect(() => { const root = focusRoot.current; return () => { if (document.fullscreenElement === root && document.exitFullscreen) void document.exitFullscreen().catch(() => undefined); }; }, []);
   const running = startedAt !== null, elapsed = savedSeconds;
+  useWakeLock(immersive || running);
   const total = (current?.durationMinutes ?? 25) * 60;
   useFocusBoundaryClock(setNow, schedule.data?.items, timezone);
   const update = useMutation({mutationFn: async ({ itemId, status }: { itemId: string; ownerId: string; status: "in_progress" | "completed" }) => {
@@ -73,7 +75,7 @@ export function FocusPage() {
         {calendar.error && <InlineError error={calendar.error}/>}
         <h1 className="focus-task-title">{current?.title??"把注意力，留给重要的事。"}</h1>
         <div className="focus-timer-panel"><div className="segmented" aria-label="计时方式"><button type="button" aria-pressed={mode==="flow"} disabled={running} onClick={()=>setMode("flow")}>正向心流</button><button type="button" aria-pressed={mode==="countdown"} disabled={running} onClick={()=>setMode("countdown")}>任务倒计时</button><button type="button" aria-pressed={immersive} onClick={() => immersive ? exitImmersion() : setImmersive(true)}>沉浸 · 勿扰</button></div>
-          <FocusTimer startedAt={startedAt} savedSeconds={savedSeconds} total={total} mode={mode}/>
+          <FocusTimer key={ownerId} startedAt={startedAt} savedSeconds={savedSeconds} total={total} mode={mode}/>
           <div className="focus-timer-actions"><Button disabled={!current||update.isPending} onClick={()=>running?pause():changeStatus("in_progress")} pending={update.isPending&&update.variables?.status==="in_progress"}>{running?<Pause size={17}/>:<Play size={17}/>}<span>{running?"暂停专注":elapsed?"继续专注":"开始专注"}</span></Button><Button variant="outline" disabled={!current||update.isPending} onClick={()=>changeStatus("completed")} aria-label="完成当前任务"><CheckCheck size={17}/><span>完成</span></Button></div>
           <InlineError error={update.error}/>
         </div>

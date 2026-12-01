@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import type { components } from '../src/api/schema';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -17,7 +18,7 @@ async function prepare(page:Page){
   else if(url.pathname.endsWith('/health'))body={ok:true,dbStatus:'up'};
   else if(url.pathname.endsWith('/schedule/items'))body={items:[]};
   else if(url.pathname.endsWith('/rescue/history'))body={snapshots:[]};
-  else if(url.pathname.endsWith('/energy/today'))body={localDay:url.searchParams.get('day'),score:70,tier:'steady',dataFreshness:'baseline_only',hourlyCurve:[],focusShields:[],drivers:{sleepRecoveryScore:30,autonomicDeltaScore:0,circadianScore:40,cognitiveLoadDrainScore:0,recoveryBufferBonusScore:0,summary:'动效验收的基线样本'},diagnostics:{baselineReadyDays:0}};
+  else if(url.pathname.endsWith('/energy/today'))body={localDay:url.searchParams.get('day')!,timezone:user.timezone,computedAt:'2026-12-01T01:00:00Z',score:70,tier:'steady',dataFreshness:'baseline_only',hourlyCurve:[],focusShields:[],drivers:{sleepRecoveryScore:30,autonomicDeltaScore:0,circadianScore:40,cognitiveLoadDrainScore:0,recoveryBufferBonusScore:0,summary:'动效验收的基线样本'},diagnostics:{baselineReadyDays:0}} satisfies components['schemas']['EnergyTodayResponse'];
   else if(url.pathname.endsWith('/workspaces'))body={workspaces:[]};
   await route.fulfill({json:body});
  });
@@ -72,10 +73,29 @@ test('navigation selection stays behind the content and follows the collapsed ra
 test('secondary pages keep their owning navigation item selected', async ({ page }, info) => {
  const { writes, errors } = await prepare(page);
  const nav = page.getByRole('navigation', { name: info.project.name === 'desktop' ? '主导航' : '移动端导航' });
- for (const [route, parent] of [['/energy', info.project.name === 'desktop' ? '/energy' : '/profile'], ['/settings', '/profile'], ['/bluetooth', info.project.name === 'desktop' ? '/diagnostics' : '/profile'], ['/integrations', '/calendar']]) {
+ for (const [route, parent] of [['/energy', '/energy'], ['/microtasks', info.project.name === 'desktop' ? '/microtasks' : '/profile'], ['/settings', '/profile'], ['/bluetooth', info.project.name === 'desktop' ? '/diagnostics' : '/profile'], ['/integrations', '/calendar']]) {
   await page.goto(route);
   await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(nav.locator('[aria-current="page"]')).toHaveAttribute('href', parent);
+ }
+ expect(writes).toEqual([]); expect(errors).toEqual([]);
+});
+
+test('command actions return keyboard focus after animated and reduced-motion dialogs', async ({ page }) => {
+ const { writes, errors } = await prepare(page);
+ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+  await page.emulateMedia({ reducedMotion }); await page.goto('/calendar');
+  const origin = page.locator('#main-content');
+  for (const [command, title] of [['打开系统偏好', '系统偏好与设置'], ['查看快捷键速查', '快捷键速查'], ['切换账户', '切换账户']]) {
+   await origin.focus(); await page.keyboard.press('Control+k');
+   const commands = page.getByRole('dialog', { name: '全局命令' });
+   await commands.getByLabel('搜索命令').fill(command); await page.keyboard.press('Enter');
+   await expect(commands).toHaveCount(0);
+   const dialog = page.getByRole('dialog', { name: title, exact: true });
+   await expect(dialog).toHaveAttribute('data-motion-state', 'open');
+   await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+   await expect(origin).toBeFocused();
+  }
  }
  expect(writes).toEqual([]); expect(errors).toEqual([]);
 });
@@ -144,7 +164,7 @@ test('rapid navigation keeps the latest destination and fallback handles browser
  await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
  await page.evaluate(selector=>{
   const link=(to:string)=>(document.querySelector(`${selector} a[href="${to}"]`) as HTMLAnchorElement).click();
-  link('/profile');link('/microtasks');link('/profile');
+  link('/profile');link('/energy');link('/profile');
  },selector);
  await expect(page).toHaveURL(/\/profile$/);await expect(page.locator('.route-surface')).toHaveAttribute('data-motion-state','open');
  await page.evaluate(selector=>{

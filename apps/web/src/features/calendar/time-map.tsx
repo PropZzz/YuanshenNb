@@ -59,6 +59,7 @@ export function TimeMap({
   energy,
   showEnergy,
   onEdit,
+  onRequestDelete,
   onCreate,
   onMoveOrResize,
   rescuePreview,
@@ -72,6 +73,7 @@ export function TimeMap({
   energy?: ApiComponents["EnergyTodayResponse"];
   showEnergy: boolean;
   onEdit: (item: Item) => void;
+  onRequestDelete?: (item: Item) => void;
   onCreate: (day: string, time?: string, endTime?: string) => void;
   onMoveOrResize?: (item: Item, startAt: string, endAt: string) => void;
   rescuePreview?: RescuePlan;
@@ -733,6 +735,12 @@ export function TimeMap({
                           onPointerMove={handleEventPointerMove}
                           onPointerUp={handleEventPointerUp}
                           onPointerCancel={() => { dragMoveRef.current = null; setDragMove(null); }}
+                          onKeyDown={keyEvent => {
+                            if (rescuePreview || (keyEvent.key !== "Delete" && keyEvent.key !== "Backspace")) return;
+                            keyEvent.preventDefault();
+                            keyEvent.stopPropagation();
+                            onRequestDelete?.(event.item);
+                          }}
                           onClick={() => {
                             if (suppressNextClick.current) {
                               suppressNextClick.current = false;
@@ -882,7 +890,7 @@ export function TimeMap({
       </div>
 
       <p id={help} className="sr-only">
-        上下方向键选择 15 分钟时间点，左右方向键切换日期，Home 和 End 到达首尾，按回车打开新增日程；桌面端可拖拽新建、移动或调整日程时长。
+        上下方向键选择 15 分钟时间点，左右方向键切换日期，Home 和 End 到达首尾，按回车打开新增日程；桌面端可拖拽新建、移动或调整日程时长；聚焦日程按 Delete 可发起删除确认。
       </p>
 
       <footer className="map-legend">

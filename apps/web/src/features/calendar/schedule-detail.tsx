@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
   AlarmClock, ArrowRight, Brain, CalendarDays, CheckCheck, Clock3, Edit3,
@@ -19,6 +19,7 @@ type Item = ApiComponents['ScheduleItemDTO'];
 type Props = {
   open?: boolean; id: string; item?: Item; loading?: boolean; error?: unknown;
   retry?: () => void; onClose: () => void; onEdit: (item: Item) => void;
+  initialConfirmDelete?: boolean;
 };
 const statusLabels = { planned: '待完成', in_progress: '进行中', completed: '已完成', cancelled: '已取消' };
 const protectionModes = {
@@ -27,10 +28,18 @@ const protectionModes = {
   focus_shield: { label: '深度专注保护', icon: ShieldCheck, note: '此日程已标记为专注保护时段。', detail: '重排时优先保护专注安排；任何变更仍需你确认。' },
 };
 
-export function ScheduleDetail({ open = true, id, item, loading = false, error, retry, onClose, onEdit }: Props) {
+export function ScheduleDetail({ open = true, id, item, loading = false, error, retry, onClose, onEdit, initialConfirmDelete = false }: Props) {
   const timezone = useAuthStore(state => state.user?.timezone ?? 'Asia/Shanghai');
   const invalidate = useInvalidateSchedule();
-  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState({ itemId: id, active: open && initialConfirmDelete });
+  const confirmDelete = open && deleteConfirmation.itemId === id && item?.id === id && !item.meetingProposalId && deleteConfirmation.active;
+  const setConfirmDelete = (active: boolean) => setDeleteConfirmation({ itemId: id, active });
+  useEffect(() => {
+    setDeleteConfirmation(current => ({
+      itemId: id,
+      active: current.itemId === id && open && initialConfirmDelete && item?.id === id && !item.meetingProposalId,
+    }));
+  }, [id, item?.id, item?.meetingProposalId, open, initialConfirmDelete]);
   const sectionId = useId();
   const remove = useMutation({
     mutationFn: async () => assertSuccess(await apiClient.DELETE('/api/v1/schedule/items/{id}', { params: { path: { id } } })),

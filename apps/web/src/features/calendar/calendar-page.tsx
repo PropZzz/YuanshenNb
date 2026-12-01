@@ -93,6 +93,7 @@ export function CalendarPage() {
   const [selectionError, setSelectionError] = useState("");
   const [editing, setEditing] = useState<ApiComponents["ScheduleItemDTO"]>();
   const [detailItem, setDetailItem] = useState<ApiComponents["ScheduleItemDTO"]>();
+  const [deleteRequestId, setDeleteRequestId] = useState<string>();
   const [railOpen, setRailOpen] = useState(false);
   const [rescuePreview, setRescuePreview] = useState<ApiComponents["RescueOptionPlan"]>();
   const [overlapPending, setOverlapPending] = useState<{
@@ -133,6 +134,9 @@ export function CalendarPage() {
   const newOpen = params.has("new");
   const rescueOpen = params.has("rescue");
   const detailId = params.get("detail");
+  useEffect(() => {
+    setDeleteRequestId(current => current === detailId ? current : undefined);
+  }, [detailId]);
   const editId = params.get("edit") ?? (newOpen ? params.get("id") : null);
   const retainedDetail = useClosingValue(detailId);
   const retainedEditor = useClosingValue(
@@ -153,6 +157,7 @@ export function CalendarPage() {
       : "urgent_task";
 
   function openSecondary(name: string, value = "1", extra: Record<string, string> = {}) {
+    setDeleteRequestId(undefined);
     setParams(previous => {
       const next = new URLSearchParams(previous);
       const handingOffDraft = (name === "import" && extra.return === "new")
@@ -166,6 +171,7 @@ export function CalendarPage() {
   }
 
   function closeSecondary() {
+    setDeleteRequestId(undefined);
     setParams(
       previous => {
         const next = new URLSearchParams(previous);
@@ -176,9 +182,10 @@ export function CalendarPage() {
     );
   }
 
-  function openDetail(item: ApiComponents["ScheduleItemDTO"]) {
+  function openDetail(item: ApiComponents["ScheduleItemDTO"], requestDelete = false) {
     setDetailItem(item);
     openSecondary("detail", item.id, { day: localDate(item.startAt, timezone), view, scale: ganttScale });
+    setDeleteRequestId(requestDelete && !item.meetingProposalId ? item.id : undefined);
   }
 
   function edit(item: ApiComponents["ScheduleItemDTO"]) {
@@ -343,6 +350,7 @@ export function CalendarPage() {
                   onEdit={openDetail}
                   onCreate={createAt}
                   onMoveOrResize={(item, startAt, endAt) => moveOrResize.mutate({ item, startAt, endAt })}
+                  onRequestDelete={item => openDetail(item, true)}
                   rescuePreview={rescuePreview}
                 />
               )}
@@ -362,6 +370,7 @@ export function CalendarPage() {
           key={`detail-${retainedDetail}`}
           open={!!detailId}
           id={retainedDetail}
+          initialConfirmDelete={!!detailId && deleteRequestId === detailId}
           item={
             detailItem?.id === retainedDetail
               ? detailItem

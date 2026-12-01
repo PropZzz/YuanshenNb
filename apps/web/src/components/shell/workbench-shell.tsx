@@ -5,10 +5,12 @@ import * as m from "motion/react-m";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useRouteMotion } from "./use-route-motion";
 import { apiClient } from "@/api/client";
-import { unwrap } from "@/api/unwrap";
+import { errorMessage, unwrap } from "@/api/unwrap";
+import { queryKeys } from "@/api/query-keys";
 import { useRealtime } from "@/api/use-realtime";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
+import { useToast } from "@/components/ui/toast";
 import { BatteryCharging, CalendarPlus, Command, PanelLeftClose, PanelLeftOpen, Search } from "@/components/ui/reference-icons";
 import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { localDate } from "@/lib/datetime";
@@ -30,12 +32,16 @@ const navItems = [
   { to: "/diagnostics", label: "接入与诊断", icon: "hub", group: "" },
   { to: "/profile", label: "我的", icon: "person", group: "" },
 ];
-const mobilePaths = ["/focus", "/calendar", "/microtasks", "/team", "/profile"];
+const mobilePaths = ["/focus", "/calendar", "/energy", "/team", "/profile"];
 const desktopParent: Record<string, string> = { "/bluetooth": "/diagnostics", "/settings": "/profile", "/integrations": "/calendar" };
-const mobileParent: Record<string, string> = { "/goals": "/profile", "/review": "/profile", "/diagnostics": "/profile", "/energy": "/profile", "/bluetooth": "/profile", "/settings": "/profile", "/integrations": "/calendar" };
+const mobileParent: Record<string, string> = { "/goals": "/profile", "/review": "/profile", "/diagnostics": "/profile", "/microtasks": "/profile", "/bluetooth": "/profile", "/settings": "/profile", "/integrations": "/calendar" };
 function Symbol({ name }: { name: string }) { return <SemanticIcon name={name} />; }
 
-const commands = [
+type CommandAction = "theme" | "preferences" | "account" | "exitGuest" | "refresh" | "shortcuts";
+type WorkbenchCommand = { label: string; group: string; icon: string; keywords?: string } & (
+  { kind: "route"; path: string } | { kind: "action"; action: CommandAction }
+);
+const routeCommands: WorkbenchCommand[] = [
   { path: "/focus", label: "专注", group: "今天", icon: "timer" },
   { path: "/calendar", label: "智能日历", group: "今天", icon: "calendar_today" },
   { path: "/energy", label: "情绪与能量", group: "今天", icon: "zap" },
@@ -51,6 +57,24 @@ const commands = [
   { path: "/calendar?new=1", label: "新增日程", group: "快捷操作", icon: "add" },
   { path: "/calendar?rescue=1", label: "查看日程救援方案", group: "快捷操作 · Alt+S", icon: "shield" },
   { path: "/microtasks?panel=capture", label: "快速捕获微任务", group: "快捷操作 · Ctrl/Cmd+Shift+K", icon: "add_task" },
+].map(command => ({ ...command, kind: "route" as const }));
+const actionCommands: WorkbenchCommand[] = [
+  { kind: "action", action: "theme", label: "切换深色 / 浅色外观", group: "外观与设置", icon: "palette", keywords: "theme dark light 主题" },
+  { kind: "action", action: "preferences", label: "打开系统偏好与设置", group: "外观与设置", icon: "settings", keywords: "preferences" },
+  { kind: "action", action: "account", label: "切换账户 / 登录正式账号", group: "账户", icon: "switch_account", keywords: "account login" },
+  { kind: "action", action: "exitGuest", label: "退出游客预览", group: "账户", icon: "logout", keywords: "guest" },
+  { kind: "action", action: "refresh", label: "刷新当前页面数据", group: "视图操作", icon: "sync", keywords: "reload refresh" },
+  { kind: "action", action: "shortcuts", label: "查看快捷键速查", group: "帮助", icon: "keyboard", keywords: "? shortcuts 键盘" },
+];
+const shortcutGroups = [
+  { title: "全局导航与动作", items: [
+    ["Ctrl / ⌘ + K", "全局命令面板"], ["?", "快捷键速查"], ["Alt + S", "日程救援决策台"],
+    ["Ctrl / ⌘ + Shift + K", "快速捕获微任务"], ["Ctrl / ⌘ + Shift + B", "前往微任务"], ["Esc", "关闭当前浮层或退出沉浸"],
+  ] },
+  { title: "智能日历", items: [
+    ["↑ / ↓", "选择 15 分钟时段"], ["← / →", "切换日期"], ["Home / End", "跳转首尾时段"],
+    ["Enter", "新建或打开选中日程"], ["Delete / Backspace", "对选中日程发起删除确认"],
+  ] },
 ];
 
 export function AppShell({ children, previewLocked = false }: { children: ReactNode; previewLocked?: boolean }) {
@@ -58,6 +82,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   const authenticated = useAuthStore(state => state.status === "authenticated");
   const guest = useAuthStore(state => state.status === "guest");
   const cache = useQueryClient();
+  const { push } = useToast();
   const userId = user?.id;
   const timezone = user?.timezone ?? "Asia/Shanghai";
   useProfileAppearance(userId);
@@ -66,10 +91,17 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   const [params, setParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [commandSearch, setCommandSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
   const [switchAccountMode, setSwitchAccountMode] = useState<"login" | "register">("login");
+  const themeSaving = useRef(false);
+  const commandButton = useRef<HTMLButtonElement>(null);
+  const commandOrigin = useRef<HTMLElement | null>(null);
+  const accountOrigin = useRef<HTMLElement | null>(null);
+  const pendingCommand = useRef<(() => void) | null>(null);
+  const commandHandoff = useRef<number | null>(null);
 
   const shellRef = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLElement>(null), previousPath = useRef(location.pathname);
@@ -94,6 +126,32 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     }
   }, [modalRecessed]);
 
+  useEffect(() => () => {
+    if (commandHandoff.current !== null) window.cancelAnimationFrame(commandHandoff.current);
+    pendingCommand.current = null;
+  }, []);
+
+  function openCommands() {
+    const focused = document.activeElement;
+    commandOrigin.current = focused instanceof HTMLElement && focused !== document.body ? focused : commandButton.current;
+    setCommandSearch("");
+    setActiveIndex(0);
+    setCommandOpen(true);
+  }
+
+  function finishCommandClose() {
+    const run = pendingCommand.current;
+    pendingCommand.current = null;
+    if (!run) return;
+    // Let the outgoing focus trap unmount before the next dialog records its opener.
+    commandHandoff.current = window.requestAnimationFrame(() => {
+      commandHandoff.current = null;
+      const origin = commandOrigin.current?.isConnected ? commandOrigin.current : commandButton.current;
+      origin?.focus({ preventScroll: true });
+      run();
+    });
+  }
+
   function followLink(event: MouseEvent<HTMLDivElement>) {
     if (previewLocked) return;
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -117,7 +175,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     if (previewLocked) return;
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"]')) return;
-      const target = event.target as HTMLElement | null;
+      const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input,textarea,select,[contenteditable="true"]')) return;
       const key = event.key.toLowerCase();
       if (event.altKey && !event.ctrlKey && !event.metaKey && key === "s") { event.preventDefault(); go("/calendar?rescue=1"); }
@@ -125,9 +183,11 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === "b") { event.preventDefault(); go("/microtasks"); }
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && key === "k") {
         event.preventDefault();
-        setCommandSearch("");
-        setActiveIndex(0);
-        setCommandOpen(true);
+        openCommands();
+      }
+      if (event.key === "?" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault();
+        setShortcutsOpen(true);
       }
     }
     window.addEventListener("keydown", shortcut);
@@ -135,9 +195,10 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   }, [go, previewLocked]);
 
   const filteredCommands = useMemo(() => {
+    const commands = [...routeCommands, ...actionCommands.filter(command => command.kind !== "action" || command.action !== "exitGuest" || guest)];
     const query = commandSearch.trim().toLocaleLowerCase();
-    return query ? commands.filter(command => `${command.label} ${command.group}`.toLocaleLowerCase().includes(query)) : commands;
-  }, [commandSearch]);
+    return query ? commands.filter(command => `${command.label} ${command.group} ${command.keywords ?? ""}`.toLocaleLowerCase().includes(query)) : commands;
+  }, [commandSearch, guest]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -152,6 +213,13 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   });
 
   const active = navItems.find(item => item.to === location.pathname);
+  const connectionState = previewLocked || guest || !authenticated
+    ? "is-neutral"
+    : !online || health.isError
+      ? "is-offline"
+      : health.isPending || realtime.state !== "connected"
+        ? "is-reconnecting"
+        : "is-connected";
   const extraLabels: Record<string, string> = { "/energy": "情绪与能量", "/bluetooth": "蓝牙设备", "/settings": "账户设置", "/integrations": "跨平台接入" };
   const label = previewLocked ? "账户通行证" : active?.label ?? extraLabels[location.pathname] ?? "时间工作台";
   function preferences(open: boolean) {
@@ -159,6 +227,73 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     if (open) next.set("preferences", "1");
     else next.delete("preferences");
     setParams(next, { replace: !open });
+  }
+  function switchAccount() {
+    accountOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setSwitchAccountMode("login");
+    setSwitchAccountOpen(true);
+  }
+  function exitGuestPreview() {
+    cache.clear();
+    useAuthStore.getState().exitGuestPreview();
+    navigate("/login", { replace: true });
+  }
+  async function toggleTheme() {
+    const session = useAuthStore.getState();
+    const next = document.documentElement.classList.contains("dark") ? "light" : "dark";
+    if (session.status === "guest") {
+      session.setThemeMode(next);
+      push({ title: "已切换当前浏览外观（游客模式不保存到服务器）", tone: "info" });
+      return;
+    }
+    if (!online || !navigator.onLine) {
+      push({ title: "当前已离线，无法保存账户外观，请联网后重试", tone: "error" });
+      return;
+    }
+    if (session.status !== "authenticated" || !session.user) {
+      push({ title: "请登录后保存账户外观", tone: "error" });
+      return;
+    }
+    if (themeSaving.current) return;
+    themeSaving.current = true;
+    const currentSession = () => {
+      const current = useAuthStore.getState();
+      return current.status === "authenticated" && current.sessionEpoch === session.sessionEpoch && current.user?.id === session.user?.id ? current : null;
+    };
+    try {
+      const updated = unwrap(await apiClient.PATCH("/api/v1/auth/me", { body: { themeMode: next } }));
+      const current = currentSession();
+      if (!current?.accessToken || updated.id !== current.user?.id) return;
+      current.setSession(current.accessToken, updated);
+      cache.setQueryData(queryKeys.auth.me, updated);
+      push({ title: `已切换为${next === "dark" ? "深色" : "浅色"}外观并保存到账户`, tone: "success" });
+    } catch (error) {
+      if (currentSession()) push({ title: errorMessage(error), tone: "error" });
+    } finally {
+      themeSaving.current = false;
+    }
+  }
+  function executeCommand(command: WorkbenchCommand) {
+    setCommandOpen(false);
+    if (command.kind === "route") { go(command.path); return; }
+    if (["preferences", "account", "shortcuts"].includes(command.action)) {
+      pendingCommand.current = () => executeAction(command.action);
+      return;
+    }
+    executeAction(command.action);
+  }
+  function executeAction(action: CommandAction) {
+    switch (action) {
+      case "theme": void toggleTheme(); break;
+      case "preferences": preferences(true); break;
+      case "account": switchAccount(); break;
+      case "exitGuest": if (useAuthStore.getState().status === "guest") exitGuestPreview(); break;
+      case "refresh":
+        void cache.invalidateQueries();
+        push({ title: "正在刷新当前视图数据", tone: "info" });
+        break;
+      case "shortcuts": setShortcutsOpen(true); break;
+    }
   }
 
   return (
@@ -223,10 +358,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               disabled={previewLocked}
               title={guest ? "登录正式账号" : "切换账户"}
               aria-label={guest ? "登录正式账号" : "切换账户"}
-              onClick={() => {
-                setSwitchAccountMode("login");
-                setSwitchAccountOpen(true);
-              }}
+              onClick={switchAccount}
             >
               <span className="avatar" aria-hidden="true">{user?.displayName?.slice(0, 1) || "时"}</span>
               <div>
@@ -243,8 +375,8 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             <div className="topbar-breadcrumb">
               <span className="mobile-wordmark">时序智配</span>
               <div className="desktop-breadcrumb">时序智配 <span>/</span> <strong>{label}</strong></div>
-              <span role="status" className={`connection-pill ${!previewLocked && !guest && (!online || health.isError) ? "is-error" : ""}`}>
-                <i className={`status-dot ${!previewLocked && !guest && (!online || health.isError) ? "is-offline" : ""}`} />
+              <span role="status" className={`connection-pill ${connectionState}`}>
+                <i className="status-dot" aria-hidden="true" />
                 {previewLocked
                   ? "等待登录验证"
                   : guest ? "游客只读预览" : !online ? "已离线 · 只读缓存" : health.isPending
@@ -268,26 +400,27 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
                 <small>{previewLocked ? "待登录" : energy.data ? freshnessLabels[energy.data.dataFreshness] : energy.isError ? "暂不可用" : "读取中"}</small>
               </Link>
               <Button
+                ref={commandButton}
                 variant="outline"
                 className="topbar-command"
                 aria-label="打开全局命令面板"
                 disabled={previewLocked}
-                onClick={() => { setCommandSearch(""); setActiveIndex(0); setCommandOpen(true); }}
+                onClick={openCommands}
               >
                 <Command size={15} />
                 <span>命令</span>
                 <kbd>Ctrl / ⌘ K</kbd>
               </Button>
-              <Button variant="secondary" className="topbar-add" disabled={previewLocked} onClick={() => navigate("/calendar?new=1")}>
+              {location.pathname !== "/calendar" && <Button variant="secondary" className="topbar-add" disabled={previewLocked} onClick={() => navigate("/calendar?new=1")}>
                 <CalendarPlus size={16} />
                 <span>新增日程</span>
-              </Button>
+              </Button>}
               <Button variant="outline" aria-label="设置" disabled={previewLocked} onClick={() => preferences(true)}>
                 <Symbol name="settings" />
               </Button>
-              <Button variant="secondary" className="mobile-quick-add" aria-label="新增日程" disabled={previewLocked} onClick={() => navigate("/calendar?new=1")}>
+              {location.pathname !== "/calendar" && <Button variant="secondary" className="mobile-quick-add" aria-label="新增日程" disabled={previewLocked} onClick={() => navigate("/calendar?new=1")}>
                 <Symbol name="add" />
-              </Button>
+              </Button>}
             </div>
           </header>
           {!previewLocked && realtime.alert && (
@@ -303,8 +436,8 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               <div className="guest-preview-banner" role="status">
                 <div><strong>游客预览演示样本</strong><p>当前处于游客预览模式 · 页面展示为本地演示样本，不支持写入服务器</p></div>
                 <div className="guest-preview-actions">
-                  <Button variant="outline" onClick={() => { setSwitchAccountMode("login"); setSwitchAccountOpen(true); }}>登录 / 注册正式账号</Button>
-                  <Button variant="ghost" onClick={() => { cache.clear(); useAuthStore.getState().exitGuestPreview(); navigate("/login", { replace: true }); }}>退出预览</Button>
+                  <Button variant="outline" onClick={switchAccount}>登录 / 注册正式账号</Button>
+                  <Button variant="ghost" onClick={exitGuestPreview}>退出预览</Button>
                 </div>
               </div>
             )}
@@ -318,7 +451,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             const item = navItems.find(value => value.to === to)!;
             const selected = !previewLocked && mobilePath === to;
             return (
-              <Link key={to} to={to} className={selected ? "active" : ""} aria-current={selected ? "page" : undefined}>
+              <Link key={to} to={to} aria-label={item.label} className={selected ? "active" : ""} aria-current={selected ? "page" : undefined}>
                 {selected && (
                   <m.span
                     layoutId="mobile-nav-active"
@@ -329,7 +462,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
                   />
                 )}
                 <Symbol name={item.icon} />
-                <small>{item.label}</small>
+                <small>{to === "/energy" ? "精力" : item.label}</small>
               </Link>
             );
           })}
@@ -337,7 +470,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
 
         {!previewLocked && (
           <>
-            <Dialog open={commandOpen} onOpenChange={setCommandOpen} title="全局命令" description="搜索页面与常用操作" className="command-dialog" width={600}>
+            <Dialog open={commandOpen} onOpenChange={setCommandOpen} onAfterClose={finishCommandClose} title="全局命令" description="搜索页面与常用操作" className="command-dialog" width={600}>
               <label className="command-search">
                 <Search size={18} />
                 <input
@@ -355,10 +488,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
                     } else if (event.key === "Enter") {
                       event.preventDefault();
                       const chosen = filteredCommands[activeIndex] ?? filteredCommands[0];
-                      if (chosen) {
-                        setCommandOpen(false);
-                        go(chosen.path);
-                      }
+                      if (chosen) executeCommand(chosen);
                     }
                   }}
                   placeholder="搜索页面或操作…"
@@ -376,10 +506,10 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
                       type="button"
                       role="option"
                       aria-selected={selected}
-                      key={command.path}
+                      key={command.kind === "route" ? command.path : command.action}
                       className={selected ? "is-active" : undefined}
                       onMouseEnter={() => setActiveIndex(index)}
-                      onClick={() => { setCommandOpen(false); go(command.path); }}
+                      onClick={() => executeCommand(command)}
                     >
                       <Symbol name={command.icon} />
                       <span>{command.label}</span>
@@ -387,6 +517,16 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
                     </button>
                   );
                 }) : <p className="command-empty">没有匹配的页面或操作</p>}
+              </div>
+            </Dialog>
+            <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} title="快捷键速查" description="使用键盘快速切换视图、触发救援与操作日程" className="shortcuts-dialog">
+              <div className="shortcut-groups">
+                {shortcutGroups.map(group => <section key={group.title}>
+                  <h3>{group.title}</h3>
+                  <dl>{group.items.map(([keys, action]) => <div className="shortcut-row" key={keys}>
+                    <dt><kbd>{keys}</kbd></dt><dd>{action}</dd>
+                  </div>)}</dl>
+                </section>)}
               </div>
             </Dialog>
             <PreferencesDrawer open={params.get("preferences") === "1"} onClose={() => preferences(false)} />
@@ -400,6 +540,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
           blocking={false}
           onClose={() => setSwitchAccountOpen(false)}
           onModeChange={setSwitchAccountMode}
+          returnFocusTo={accountOrigin.current}
         />
       )}
     </LayoutGroup>

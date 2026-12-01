@@ -1,6 +1,7 @@
 import { chromium, expect } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { assertVisualRefinement } from "../../e2e/visual-refinement-checks.mjs";
 
 const origin = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
 const output = path.resolve(".impeccable/review");
@@ -68,6 +69,7 @@ async function ready(target, dialog) {
 
 async function capture(target, { size, theme, route, filename, kind = "route", dialog }) {
   await ready(target, dialog);
+  const refinement = await assertVisualRefinement(target, route, theme, { locked: kind === "auth" });
   const state = await target.evaluate(() => ({
     title: document.querySelector('[role="dialog"] h1,[role="dialog"] h2')?.textContent?.trim() ?? document.querySelector(".workbench-content h1,.workbench-content h2")?.textContent?.trim() ?? "missing heading",
     dialogTitle: document.querySelector('[role="dialog"] h1,[role="dialog"] h2')?.textContent?.trim() ?? null,
@@ -89,7 +91,7 @@ async function capture(target, { size, theme, route, filename, kind = "route", d
     expect(box.y + box.height).toBeLessThanOrEqual(viewport.height + 1);
   }
   await target.screenshot({ path: path.join(output, filename), fullPage: kind === "route" });
-  reports.push({ size, route, filename, kind, ...state, overflow });
+  reports.push({ size, route, filename, kind, ...state, overflow, refinement });
 }
 
 try {
@@ -103,6 +105,10 @@ try {
         const dialog = route === "/integrations" ? page.getByRole("dialog", { name: "跨平台接入与文本解析" }) : undefined;
         await capture(page, { size, theme, route, filename: `${prefix}${name}.png`, dialog });
       }
+      await page.goto(`${origin}/focus`, { waitUntil: "domcontentloaded" });
+      await ready(page);
+      await page.keyboard.press("?");
+      await capture(page, { size, theme, route: "/focus", filename: `${prefix}shortcuts.png`, kind: "dialog", dialog: page.getByRole("dialog", { name: "快捷键速查" }) });
       for (const [name, route, title] of drawers) {
         await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
         await capture(page, { size, theme, route, filename: `${prefix}drawer-${name}.png`, kind: "drawer", dialog: page.getByRole("dialog", { name: title, exact: true }) });
@@ -125,8 +131,11 @@ try {
     });
     for (const route of ["/login", "/register"]) {
       await auth.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
-      const dialog = auth.getByRole("dialog", { name: "账户通行证" });
+      const dialog = auth.getByRole("dialog", { name: route === "/register" ? "创建账户通行证" : "账户通行证" });
       await expect(dialog).toHaveClass(/auth-glass-card/);
+      await expect(dialog.getByRole("button", { name: "以游客身份预览" })).toBeEnabled();
+      await expect(dialog).toContainText("加密会话保护 · 生理与穿戴数据默认仅本人可见");
+      await expect(dialog).not.toContainText("Argon2id");
       await expect(auth.getByLabel("邮箱地址")).toBeVisible();
       await capture(auth, { size, theme, route, filename: `${size}-${theme}-auth-${route.slice(1)}.png`, kind: "auth", dialog });
       const glass = await dialog.evaluate(element => {

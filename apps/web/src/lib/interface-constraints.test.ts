@@ -21,7 +21,7 @@ it("gives every native button an explicit type and keeps implementation jargon o
       ts.forEachChild(node, visit);
     }
     visit(tree);
-    for (const jargon of ["PRD 5.3 Workzone", "GHOST TIMELINE STAGING", "Raw Payload", "Hex Dispatch", "Local-First Architecture"]) {
+    for (const jargon of ["PRD 5.3 Workzone", "GHOST TIMELINE STAGING", "Raw Payload", "Hex Dispatch", "Local-First Architecture", "Argon2id", "SHA-256"]) {
       if (source.includes(jargon)) violations.push(`${path.relative(process.cwd(), file)}: ${jargon}`);
     }
   }

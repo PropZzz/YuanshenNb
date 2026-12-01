@@ -24,9 +24,10 @@ export interface AuthModalProps {
   blocking: boolean;
   onClose?: () => void;
   onModeChange?: (mode: "login" | "register") => void;
+  returnFocusTo?: HTMLElement | null;
 }
 
-export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthModalProps) {
+export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnFocusTo }: AuthModalProps) {
   const register = mode === "register";
   const guest = useAuthStore(state => state.status === "guest");
   const [visible, setVisible] = useState(false);
@@ -139,6 +140,12 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
           ref={setPanel}
           data-surface="modal"
           className="auth-glass-card"
+          onCloseAutoFocus={event => {
+            if (!blocking && returnFocusTo?.isConnected) {
+              event.preventDefault();
+              returnFocusTo.focus({ preventScroll: true });
+            }
+          }}
           onEscapeKeyDown={(event) => {
             if (blocking) event.preventDefault();
           }}
@@ -346,7 +353,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange }: AuthM
 
           <footer className="auth-footer">
             <ShieldCheck size={14} aria-hidden="true" />
-            <span>Argon2id 加密会话 · 生理与穿戴数据默认仅本人可见</span>
+            <span>加密会话保护 · 生理与穿戴数据默认仅本人可见</span>
           </footer>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

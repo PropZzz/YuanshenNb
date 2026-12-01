@@ -1,0 +1,131 @@
+import '@testing-library/jest-dom/vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
+import type { ApiComponents } from '@/api/client';
+import { CalendarPage } from './calendar-page';
+import { TimeMap } from './time-map';
+
+type Item = ApiComponents['ScheduleItemDTO'];
+const item: Item = {
+  id: 'keyboard-personal', userId: 'self', title: '键盘个人安排', notes: '',
+  startAt: '2027-01-31T01:00:00Z', endAt: '2027-01-31T02:00:00Z',
+  category: 'deep_work', cognitiveLoad: 'medium', flexibility: 'flexible', status: 'planned',
+  durationMinutes: 60, reminderMinutes: 10,
+  createdAt: '2026-11-23T00:00:00Z', updatedAt: '2026-11-23T00:00:00Z',
+};
+const teamItem: Item = {
+  ...item, id: 'keyboard-team', title: '键盘团队会议', category: 'meeting',
+  startAt: '2027-01-31T03:00:00Z', endAt: '2027-01-31T04:00:00Z',
+  meetingProposalId: 'meeting-proposal',
+};
+let cache: QueryClient | undefined;
+let requests: Request[];
+beforeEach(() => {
+  localStorage.clear();
+  requests = [];
+  vi.stubGlobal('fetch', vi.fn(async (request: Request) => {
+    requests.push(request);
+    const url = new URL(request.url);
+    const body = url.pathname.includes('rescue/history') ? { snapshots: [] }
+      : url.pathname.includes('/schedule/items') ? { items: [item, teamItem] }
+        : { localDay: '2027-01-31', score: 70, dataFreshness: 'baseline_only', hourlyCurve: [], focusShields: [] };
+    return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+  }));
+});
+afterEach(() => { cleanup(); cache?.clear(); cache = undefined; vi.unstubAllGlobals(); localStorage.clear(); });
+
+function mountCalendar() {
+  cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={cache}><MemoryRouter initialEntries={['/calendar?day=2027-01-31&view=day']}><CalendarPage/></MemoryRouter></QueryClientProvider>);
+}
+const writes = () => requests.filter(request => request.method !== 'GET');
+
+it.each(['Delete', 'Backspace'])('opens personal deletion confirmation with %s and keeps the schedule without writing', async key => {
+  mountCalendar(); const user = userEvent.setup();
+  const block = await screen.findByRole('button', { name: '键盘个人安排 09:00至10:00' });
+  block.focus();
+  await user.keyboard(`{${key}}`);
+  const detail = await screen.findByRole('dialog', { name: '日程详情' });
+  expect(within(detail).getByRole('alert')).toHaveTextContent('确定删除「键盘个人安排」？删除后将从日历移除，无法直接撤销。');
+  expect(within(detail).getByRole('button', { name: '确认删除' })).toBeEnabled();
+  expect(writes()).toEqual([]);
+  await user.click(within(detail).getByRole('button', { name: '保留日程' }));
+  expect(within(detail).getByRole('button', { name: '删除日程' })).toBeEnabled();
+  expect(within(detail).queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(writes()).toEqual([]);
+});
+
+it('opens team details with Delete while retaining disabled deletion and the team guidance', async () => {
+  mountCalendar(); const user = userEvent.setup();
+  (await screen.findByRole('button', { name: '键盘团队会议 11:00至12:00' })).focus();
+  await user.keyboard('{Delete}');
+  const detail = await screen.findByRole('dialog', { name: '日程详情' });
+  expect(within(detail).getByRole('button', { name: '删除日程' })).toBeDisabled();
+  expect(within(detail).queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(within(detail).getByText(/团队会议请前往团队页/)).toBeVisible();
+  expect(writes()).toEqual([]);
+});
+
+it.each(['{Enter}', ' '])('retains native event button activation with %s', async key => {
+  mountCalendar(); const user = userEvent.setup();
+  (await screen.findByRole('button', { name: '键盘个人安排 09:00至10:00' })).focus();
+  await user.keyboard(key);
+  const detail = await screen.findByRole('dialog', { name: '日程详情' });
+  expect(within(detail).getByRole('button', { name: '删除日程' })).toBeEnabled();
+  expect(within(detail).queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(writes()).toEqual([]);
+});
+
+it('clears the keyboard confirmation before an ordinary reopen or another event', async () => {
+  mountCalendar(); const user = userEvent.setup();
+  const personal = await screen.findByRole('button', { name: '键盘个人安排 09:00至10:00' });
+  personal.focus(); await user.keyboard('{Delete}');
+  let detail = await screen.findByRole('dialog', { name: '日程详情' });
+  expect(within(detail).getByRole('button', { name: '保留日程' })).toBeVisible();
+  await user.click(within(detail).getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '日程详情' })).toBeNull());
+  await user.click(personal);
+  detail = await screen.findByRole('dialog', { name: '日程详情' });
+  expect(within(detail).getByRole('button', { name: '删除日程' })).toBeEnabled();
+  expect(within(detail).queryByRole('button', { name: '确认删除' })).toBeNull();
+  await user.click(within(detail).getByRole('button', { name: '关闭' }));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: '日程详情' })).toBeNull());
+  await user.click(screen.getByRole('button', { name: '键盘团队会议 11:00至12:00' }));
+  detail = await screen.findByRole('dialog', { name: '日程详情' });
+  expect(within(detail).getByRole('button', { name: '删除日程' })).toBeDisabled();
+  expect(within(detail).queryByRole('button', { name: '确认删除' })).toBeNull();
+  expect(writes()).toEqual([]);
+});
+
+it.each(['Delete', 'Backspace'])('prevents the default and bubbling for an event %s request', key => {
+  const onRequestDelete = vi.fn(), onEdit = vi.fn(), onCreate = vi.fn(), parentKeyDown = vi.fn();
+  render(<div onKeyDown={parentKeyDown}><TimeMap days={['2027-01-31']} items={[item]} timezone='Asia/Shanghai' showEnergy={false} onEdit={onEdit} onCreate={onCreate} onRequestDelete={onRequestDelete}/></div>);
+  const block = screen.getByRole('button', { name: '键盘个人安排 09:00至10:00' });
+  expect(fireEvent.keyDown(block, { key, cancelable: true })).toBe(false);
+  expect(onRequestDelete).toHaveBeenCalledExactlyOnceWith(item);
+  expect(onEdit).not.toHaveBeenCalled();
+  expect(onCreate).not.toHaveBeenCalled();
+  expect(parentKeyDown).not.toHaveBeenCalled();
+});
+
+it.each(['Delete', 'Backspace'])('suppresses event %s requests during rescue preview', async key => {
+  const onRequestDelete = vi.fn(), onEdit = vi.fn(), user = userEvent.setup();
+  const rescuePreview: ApiComponents['RescueOptionPlan'] = {
+    strategy: 'protect_deadline', optionHash: 'preview', feasible: true, movedCount: 0,
+    deferredCount: 0, recoveryMinutes: 0, overdueRiskCount: 0, summary: '救援预览', diffItems: [],
+  };
+  render(<TimeMap days={['2027-01-31']} items={[item]} timezone='Asia/Shanghai' showEnergy={false} onEdit={onEdit} onCreate={vi.fn()} onRequestDelete={onRequestDelete} rescuePreview={rescuePreview}/>);
+  screen.getByRole('button', { name: '键盘个人安排 09:00至10:00' }).focus();
+  await user.keyboard(`{${key}}`);
+  expect(onRequestDelete).not.toHaveBeenCalled();
+  expect(onEdit).not.toHaveBeenCalled();
+  expect(writes()).toEqual([]);
+});
+
+it('documents keyboard deletion in the calendar help', () => {
+  const { container } = render(<TimeMap days={['2027-01-31']} items={[]} timezone='Asia/Shanghai' showEnergy={false} onEdit={vi.fn()} onCreate={vi.fn()}/>);
+  expect(container).toHaveTextContent('聚焦日程按 Delete 可发起删除确认');
+});

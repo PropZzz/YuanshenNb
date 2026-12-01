@@ -6,6 +6,10 @@
   .team-map-legend .busy { background: var(--rc-secondary-fixed); border: 1px solid var(--rc-secondary); }
   .team-map-legend .focus_shield { background: var(--rc-primary-container); border: 1px solid var(--rc-primary); }
   .team-map-legend .soft_busy { background: var(--rc-surface-container-highest); border: 1px solid var(--rc-outline); }
+  html.dark .team-map-legend .busy { background: var(--rc-energy-steady); border-color: var(--rc-energy-steady); }
+  html.dark .team-map-legend .focus_shield { background: var(--rc-primary); border-color: var(--rc-primary); }
+  html.dark .team-map-legend .soft_busy { background: var(--rc-outline); border-color: var(--rc-outline); }
+  html.dark .team-map-slot.busy { background: color-mix(in srgb, var(--rc-energy-steady) 16%, var(--rc-surface-container-lowest)); border-color: var(--rc-energy-steady); color: var(--rc-on-surface); }
   .team-map-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 8px; border: 1px solid var(--rc-line); }
   .team-map-table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 10px; }
   .team-map-table th, .team-map-table td { padding: 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--rc-line); }
