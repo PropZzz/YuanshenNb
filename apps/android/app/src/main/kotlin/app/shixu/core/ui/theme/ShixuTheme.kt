@@ -1,7 +1,9 @@
 package app.shixu.core.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -13,6 +15,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Immutable
@@ -34,37 +37,37 @@ data class ShixuSemanticColors(
 )
 
 private val LightSemanticColors = ShixuSemanticColors(
-    peak = Color(0xFF002727),
-    peakContainer = Color(0xFFC2EAE9),
-    steady = Color(0xFF005DB5),
-    steadyContainer = Color(0xFFD6E3FF),
-    strained = Color(0xFFB45309),
-    strainedContainer = Color(0xFFFEF3C7),
-    depleted = Color(0xFFBA1A1A),
-    depletedContainer = Color(0xFFFFDAD6),
-    positive = Color(0xFF00531C),
+    peak = Color(0xFF046C4E),
+    peakContainer = Color(0xFFDCF5EC),
+    steady = Color(0xFF035E8C),
+    steadyContainer = Color(0xFFDFF1FD),
+    strained = Color(0xFF9A4D00),
+    strainedContainer = Color(0xFFFFF1D6),
+    depleted = Color(0xFFB91C1C),
+    depletedContainer = Color(0xFFFEE2E2),
+    positive = Color(0xFF046C4E),
     positiveContainer = Color(0xFFDCFCE7),
     warning = Color(0xFF92400E),
-    warningContainer = Color(0xFFFEF3C7),
-    neutral = Color(0xFF414848),
-    neutralContainer = Color(0xFFEFEDF3),
+    warningContainer = Color(0xFFFFF1D6),
+    neutral = Color(0xFF465558),
+    neutralContainer = Color(0xFFEDF2F3),
 )
 
 private val DarkSemanticColors = ShixuSemanticColors(
-    peak = Color(0xFFA7CECD),
-    peakContainer = Color(0xFF163D3D),
-    steady = Color(0xFF62A1FE),
-    steadyContainer = Color(0xFF00468B),
+    peak = Color(0xFF34D399),
+    peakContainer = Color(0xFF123B39),
+    steady = Color(0xFF38BDF8),
+    steadyContainer = Color(0xFF132F3C),
     strained = Color(0xFFFBBF24),
     strainedContainer = Color(0xFF451A03),
-    depleted = Color(0xFFFFB4AB),
+    depleted = Color(0xFFF87171),
     depletedContainer = Color(0xFF3D1E1B),
     positive = Color(0xFF53E16F),
     positiveContainer = Color(0xFF003912),
     warning = Color(0xFFFCD34D),
     warningContainer = Color(0xFF422006),
-    neutral = Color(0xFFB7C5C4),
-    neutralContainer = Color(0xFF1C2B2E),
+    neutral = Color(0xFFB6C7C6),
+    neutralContainer = Color(0xFF152124),
 )
 
 val LocalShixuSemanticColors = staticCompositionLocalOf { LightSemanticColors }
@@ -119,69 +122,85 @@ private val ShixuTypography = Typography(
     ),
 )
 
-// 与 apps/web/src/styles/tokens.css 及 docs/06-design-system-v2.md 完全对齐的语义色板
+// Surface and action tokens from apps/web/src/styles/tokens.css.
 private val ShixuLightColors = lightColorScheme(
-    primary = Color(0xFF002727),
+    primary = Color(0xFF0F4C4C),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFF163D3D),
-    onPrimaryContainer = Color(0xFF81A8A7),
-    secondary = Color(0xFF005DB5),
+    primaryContainer = Color(0xFF0F4C4C),
+    onPrimaryContainer = Color(0xFFE4F3F1),
+    secondary = Color(0xFF0F4C4C),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFF62A1FE),
-    onSecondaryContainer = Color(0xFF00376F),
-    tertiary = Color(0xFF00290A),
+    secondaryContainer = Color(0xFFDCECEA),
+    onSecondaryContainer = Color(0xFF0A3838),
+    tertiary = Color(0xFF14532D),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFF004114),
-    onTertiaryContainer = Color(0xFF1DB84D),
-    error = Color(0xFFBA1A1A),
+    tertiaryContainer = Color(0xFFDFF3E5),
+    onTertiaryContainer = Color(0xFF046C4E),
+    error = Color(0xFFB91C1C),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6),
-    onErrorContainer = Color(0xFF93000A),
-    background = Color(0xFFFAF8FE),
+    errorContainer = Color(0xFFFEE2E2),
+    onErrorContainer = Color(0xFF7F1D1D),
+    background = Color(0xFFF6F8F9),
     onBackground = Color(0xFF1A1B1F),
-    surface = Color(0xFFFAF8FE),
-    onSurface = Color(0xFF1A1B1F),
-    surfaceVariant = Color(0xFFE3E2E7),
-    onSurfaceVariant = Color(0xFF414848),
+    surface = Color(0xFFF6F8F9),
+    onSurface = Color(0xFF172326),
+    surfaceVariant = Color(0xFFE8EFF0),
+    onSurfaceVariant = Color(0xFF465558),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF4F3F8),
-    surfaceContainer = Color(0xFFEFEDF3),
-    surfaceContainerHigh = Color(0xFFE9E7ED),
-    surfaceContainerHighest = Color(0xFFE3E2E7),
-    outline = Color(0xFF717978),
-    outlineVariant = Color(0xFFC0C8C7),
+    surfaceContainerLow = Color(0xFFF1F5F6),
+    surfaceContainer = Color(0xFFEDF2F3),
+    surfaceContainerHigh = Color(0xFFE5EDEF),
+    surfaceContainerHighest = Color(0xFFDCE7E9),
+    outline = Color(0xFF556467),
+    outlineVariant = Color(0xFFD1DCDE),
+    inversePrimary = Color(0xFF78BFBA),
+    surfaceTint = Color(0xFF0F4C4C),
+    surfaceBright = Color(0xFFFFFFFF),
+    surfaceDim = Color(0xFFE4EBED),
 )
 
 private val ShixuDarkColors = darkColorScheme(
-    primary = Color(0xFFA7CECD),
+    primary = Color(0xFF2DD4BF),
     onPrimary = Color(0xFF002020),
-    primaryContainer = Color(0xFF163D3D),
-    onPrimaryContainer = Color(0xFFC2EAE9),
-    secondary = Color(0xFF62A1FE),
-    onSecondary = Color(0xFF001B3D),
-    secondaryContainer = Color(0xFF00468B),
-    onSecondaryContainer = Color(0xFFD6E3FF),
-    tertiary = Color(0xFF53E16F),
-    onTertiary = Color(0xFF002107),
-    tertiaryContainer = Color(0xFF00531C),
-    onTertiaryContainer = Color(0xFF72FE88),
-    error = Color(0xFFFFB4AB),
+    primaryContainer = Color(0xFF123B39),
+    onPrimaryContainer = Color(0xFFB9F3EB),
+    secondary = Color(0xFF2DD4BF),
+    onSecondary = Color(0xFF082321),
+    secondaryContainer = Color(0xFF123B39),
+    onSecondaryContainer = Color(0xFFB9F3EB),
+    tertiary = Color(0xFF86EFAC),
+    onTertiary = Color(0xFF092B18),
+    tertiaryContainer = Color(0xFF12472A),
+    onTertiaryContainer = Color(0xFF86EFAC),
+    error = Color(0xFFF87171),
     onError = Color(0xFF690005),
     errorContainer = Color(0xFF3D1E1B),
     onErrorContainer = Color(0xFFFFB4AB),
-    background = Color(0xFF101B1D),
+    background = Color(0xFF0A1113),
     onBackground = Color(0xFFE7F0ED),
-    surface = Color(0xFF101B1D),
+    surface = Color(0xFF0A1113),
     onSurface = Color(0xFFE7F0ED),
-    surfaceVariant = Color(0xFF263A3C),
-    onSurfaceVariant = Color(0xFFB7C5C4),
-    surfaceContainerLowest = Color(0xFF172426),
-    surfaceContainerLow = Color(0xFF152426),
-    surfaceContainer = Color(0xFF1C2B2E),
-    surfaceContainerHigh = Color(0xFF263A3C),
-    surfaceContainerHighest = Color(0xFF314749),
+    surfaceVariant = Color(0xFF1B2A2D),
+    onSurfaceVariant = Color(0xFFB6C7C6),
+    surfaceContainerLowest = Color(0xFF111C1F),
+    surfaceContainerLow = Color(0xFF101A1C),
+    surfaceContainer = Color(0xFF152124),
+    surfaceContainerHigh = Color(0xFF1A292C),
+    surfaceContainerHighest = Color(0xFF233538),
     outline = Color(0xFF8CA09E),
-    outlineVariant = Color(0xFF38494A),
+    outlineVariant = Color(0xFF344649),
+    inversePrimary = Color(0xFF0F4C4C),
+    surfaceTint = Color(0xFF2DD4BF),
+    surfaceBright = Color(0xFF172326),
+    surfaceDim = Color(0xFF060B0D),
+)
+
+private val ShixuShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp),
 )
 
 @Composable
@@ -195,6 +214,7 @@ fun ShixuTheme(
         MaterialTheme(
             colorScheme = colorScheme,
             typography = ShixuTypography,
+            shapes = ShixuShapes,
             content = content,
         )
     }

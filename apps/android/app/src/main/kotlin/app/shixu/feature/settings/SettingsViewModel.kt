@@ -17,6 +17,7 @@ import app.shixu.core.network.WsConnectionState
 import app.shixu.core.network.generated.models.Chronotype
 import app.shixu.core.network.generated.models.DailyMinuteWindow
 import app.shixu.core.network.generated.models.EnergyProfileDTO
+import app.shixu.core.network.generated.models.HealthDBStatus
 import app.shixu.core.network.generated.models.PrivacyLevel
 import app.shixu.core.network.generated.models.ThemeMode
 import app.shixu.core.network.generated.models.UpdateEnergyProfileRequest
@@ -33,6 +34,8 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
 
+data class BackendProbeResult(val healthy: Boolean, val message: String)
+
 data class SettingsDraftState(
     val displayName: String = "",
     val timezone: String = "Asia/Shanghai",
@@ -45,7 +48,8 @@ data class SettingsDraftState(
     val isSavingProfile: Boolean = false,
     val isSavingEnergyProfile: Boolean = false,
     val isFlushingQueue: Boolean = false,
-    val healthProbeResult: String? = null,
+    val isCheckingHealth: Boolean = false,
+    val healthProbeResult: BackendProbeResult? = null,
     val feedbackMessage: String? = null,
     val errorMessage: String? = null,
     val initializedFromServer: Boolean = false,
@@ -261,22 +265,22 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun probeHealth() {
+        if (draftFlow.value.isCheckingHealth) return
+        draftFlow.update { it.copy(isCheckingHealth = true, healthProbeResult = null) }
         viewModelScope.launch {
-            when (val res = authRepository.checkHealth()) {
+            val result = when (val res = authRepository.checkHealth()) {
                 is ApiResult.Success -> {
-                    draftFlow.update {
-                        it.copy(healthProbeResult = "正常 · v${res.data.version} · DB ${res.data.dbStatus.value}")
-                    }
+                    val healthy = res.data.ok && res.data.dbStatus == HealthDBStatus.up
+                    BackendProbeResult(
+                        healthy,
+                        if (healthy) "服务与数据库正常 · v${res.data.version}" else "数据库暂不可用。",
+                    )
                 }
 
-                is ApiResult.HttpError -> {
-                    draftFlow.update { it.copy(healthProbeResult = ErrorMessageMapper.messageFor(res)) }
-                }
-
-                is ApiResult.NetworkError -> {
-                    draftFlow.update { it.copy(healthProbeResult = ErrorMessageMapper.messageFor(res)) }
-                }
+                is ApiResult.HttpError -> BackendProbeResult(false, ErrorMessageMapper.messageFor(res))
+                is ApiResult.NetworkError -> BackendProbeResult(false, "请检查网络和服务地址后重试。")
             }
+            draftFlow.update { it.copy(isCheckingHealth = false, healthProbeResult = result) }
         }
     }
 

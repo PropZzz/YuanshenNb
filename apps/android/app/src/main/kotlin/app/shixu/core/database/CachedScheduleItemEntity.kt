@@ -27,4 +27,5 @@ data class CachedScheduleItemEntity(
     val createdAtIso: String,
     val updatedAtIso: String,
     val cachedAtEpochMs: Long,
+    val presentationJson: String? = null,
 )

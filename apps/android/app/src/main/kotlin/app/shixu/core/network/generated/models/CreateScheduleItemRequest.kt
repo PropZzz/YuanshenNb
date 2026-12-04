@@ -26,6 +26,7 @@ package app.shixu.core.network.generated.models
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.ScheduleCategory
+import app.shixu.core.network.generated.models.SchedulePresentation
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
@@ -45,6 +46,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param allowOverlap
  * @param deadlineAt
  * @param notes
+ * @param presentation
  * @param reminderMinutes
  */
 @Serializable
@@ -77,6 +79,9 @@ data class CreateScheduleItemRequest (
 
     @SerialName(value = "notes")
     val notes: kotlin.String? = null,
+
+    @SerialName(value = "presentation")
+    val presentation: SchedulePresentation? = null,
 
     @SerialName(value = "reminderMinutes")
     val reminderMinutes: kotlin.Long? = 10L

@@ -44,6 +44,7 @@ class ScheduleRepository @Inject constructor(
     private val cachedScheduleDao: CachedScheduleDao,
     private val syncPreferencesStore: SyncPreferencesStore,
     private val alarmScheduler: ScheduleAlarmScheduler,
+    private val authRepository: AuthRepository,
     private val clock: () -> Instant,
 ) {
     private val _baselineVersion = MutableStateFlow<String?>(null)
@@ -68,17 +69,32 @@ class ScheduleRepository @Inject constructor(
         }
     }
 
-    suspend fun refreshRollingWindow(zoneId: ZoneId = ZoneId.systemDefault()): ApiResult<ScheduleItemListResponse> {
-        val today = LocalDate.now(zoneId)
+    suspend fun refreshRollingWindow(zoneId: ZoneId = accountZoneId()): ApiResult<ScheduleItemListResponse> {
+        val today = clock().atZone(zoneId).toLocalDate()
         val from = today.minusDays(1).atStartOfDay(zoneId).toOffsetDateTime()
         val to = today.plusDays(8).atStartOfDay(zoneId).toOffsetDateTime()
-        return refreshWindow(from, to, persistToRoom = true)
+        val result = listCalendarItems(from, to)
+        when (result) {
+            is ApiResult.Success -> {
+                _isOfflineReadOnly.value = false
+                updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
+                val nowMs = clock().toEpochMilli()
+                cachedScheduleDao.replaceAll(result.data.items.map { it.toEntity(nowMs) })
+                alarmScheduler.reconcile(result.data.items)
+            }
+            is ApiResult.NetworkError -> _isOfflineReadOnly.value = result.isOffline
+            is ApiResult.HttpError -> Unit
+        }
+        return result
     }
 
-    suspend fun refreshWindow(
+    private fun accountZoneId(): ZoneId = (authRepository.sessionState.value as? AppSessionState.Authenticated)
+        ?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
+        ?: ZoneId.systemDefault()
+
+    suspend fun listCalendarItems(
         from: OffsetDateTime,
         to: OffsetDateTime,
-        persistToRoom: Boolean = true,
     ): ApiResult<ScheduleItemListResponse> {
         val safeTo = if (Duration.between(from, to).toDays() > MAX_QUERY_DAYS) {
             from.plusDays(MAX_QUERY_DAYS)
@@ -86,32 +102,17 @@ class ScheduleRepository @Inject constructor(
             to
         }
 
-        val result = safeApiCall {
+        return safeApiCall {
             scheduleApi.listScheduleItems(from = from, to = safeTo, includeCancelled = false)
         }
-        when (result) {
-            is ApiResult.Success -> {
-                _isOfflineReadOnly.value = false
-                updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
-                if (persistToRoom) {
-                    val nowMs = clock().toEpochMilli()
-                    cachedScheduleDao.replaceAll(result.data.items.map { it.toEntity(nowMs) })
-                    alarmScheduler.reconcile(result.data.items)
-                }
-            }
-
-            is ApiResult.NetworkError -> {
-                _isOfflineReadOnly.value = true
-            }
-
-            is ApiResult.HttpError -> Unit
-        }
-        return result
     }
 
-    suspend fun createItem(request: CreateScheduleItemRequest): ApiResult<ScheduleMutationResponse> {
+    suspend fun createItem(
+        request: CreateScheduleItemRequest,
+        refreshAfterSave: Boolean = true,
+    ): ApiResult<ScheduleMutationResponse> {
         val result = safeApiCall { scheduleApi.createScheduleItem(request) }
-        if (result is ApiResult.Success) {
+        if (result is ApiResult.Success && refreshAfterSave) {
             updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
             refreshRollingWindow()
         }

@@ -122,8 +122,8 @@
 | # | 方法与路径 | 鉴权 | 核心请求字段 (Query / Path / Body) | 核心响应字段 | 语义与关键状态码 |
 | --- | --- | --- | --- | --- | --- |
 | 14 | `GET /schedule/items` | Bearer | Query: `from` (RFC3339), `to` (RFC3339), `includeCancelled?` (bool) | `items[]`, `baselineLocalDay`, `baselineVersion` | **强制校验 `to - from <= 62 days`**（超限返 `422 RANGE_TOO_LARGE`）；返回时间窗内日程、乐观锁锚定日与 48h 基线版本 |
-| 15 | `POST /schedule/items` | Bearer | `title`, `notes?`, `category`, `cognitiveLoad`, `flexibility`, `startAt`, `endAt`, `deadlineAt?`, `reminderMinutes?`, `allowOverlap?` | `item`, `baselineLocalDay`, `baselineVersion` | `endAt <= startAt` 返 `422 INVALID_TIME_RANGE`；若与未取消的 `hard_locked` 或已确认 `meeting` 重叠且 `allowOverlap != true`，返 `409 CONFLICT_SCHEDULE_OVERLAP` |
-| 16 | `PATCH /schedule/items/{id}` | Bearer | Path: `id`; Body: `title?`, `notes?`, `category?`, `cognitiveLoad?`, `flexibility?`, `status?`, `startAt?`, `endAt?`, `deadlineAt?` (可传 `null`), `clearDeadline?`, `reminderMinutes?`, `allowOverlap?` | `item`, `baselineLocalDay`, `baselineVersion` | `status` 仅允许 `'planned'\|'in_progress'\|'completed'\|'cancelled'`；传 `deadlineAt: null` 或 `clearDeadline: true` 可清除截止时间；团队关联会议仅可改 `notes`/`reminderMinutes` 或标 `'completed'`（改时间或取消返 `409 MEETING_MANAGED_BY_PROPOSAL`） |
+| 15 | `POST /schedule/items` | Bearer | `title`, `notes?`, `category`, `cognitiveLoad`, `flexibility`, `startAt`, `endAt`, `deadlineAt?`, `reminderMinutes?`, `allowOverlap?`, `presentation?` | `item`, `baselineLocalDay`, `baselineVersion` | `endAt <= startAt` 返 `422 INVALID_TIME_RANGE`；若与未取消的 `hard_locked` 或已确认 `meeting` 重叠且 `allowOverlap != true`，返 `409 CONFLICT_SCHEDULE_OVERLAP` |
+| 16 | `PATCH /schedule/items/{id}` | Bearer | Path: `id`; Body: `title?`, `notes?`, `category?`, `cognitiveLoad?`, `flexibility?`, `status?`, `startAt?`, `endAt?`, `deadlineAt?` (可传 `null`), `clearDeadline?`, `reminderMinutes?`, `allowOverlap?`, `presentation?` | `item`, `baselineLocalDay`, `baselineVersion` | `status` 仅允许 `'planned'\|'in_progress'\|'completed'\|'cancelled'`；传 `deadlineAt: null` 或 `clearDeadline: true` 可清除截止时间；团队关联会议仅可改 `notes`/`reminderMinutes` 或标 `'completed'`（改时间或取消返 `409 MEETING_MANAGED_BY_PROPOSAL`） |
 | 17 | `DELETE /schedule/items/{id}` | Bearer | Path: `id` | `204 No Content` | 软删除置 `status = 'cancelled'`（释放 GiST 区间）；团队关联会议直接删返 `409 MEETING_MANAGED_BY_PROPOSAL` |
 | 18 | `POST /schedule/rescue/options` | Bearer | `day` (`YYYY-MM-DD`), `triggerReason`, `urgentTask?`: `{title, notes?, durationMinutes, cognitiveLoad, deadlineAt}` | `day`, `baselineVersion`, `options[]` (默认 3 套, `minItems: 1`) | 纯函数预演不写库；`deadlineAt <= now` 返 `422 DEADLINE_IN_PAST`；产出对比方案与 `optionHash` |
 | 19 | `POST /schedule/rescue/apply` | Bearer | Header: `Idempotency-Key?`; Body: `day`, `baselineVersion`, `strategy`, `triggerReason`, `urgentTask?`, `expectedOptionHash?` | `snapshotId`, `strategy`, `baselineLocalDay`, `baselineVersion`, `appliedItems[]` | **禁止客户端传 `afterItems[]`**；单事务锁 `users` 行、校验 48h `baselineVersion`（过期返 `409 STALE_BASELINE_VERSION`）、服务端确定性重算并落库日程与 `rescue_snapshots` |
@@ -131,6 +131,8 @@
 | 21 | `GET /schedule/rescue/history` | Bearer | Query: `limit?` (`1..50`, 默认 `20`), `cursor?` | `snapshots[]`, `nextCursor?` | 分页查看近期救援采纳与撤销历史记录 |
 
 #### 个人日程与救援契约细则
+
+- **日程显示属性**。`SchedulePresentation` 随个人日程、变更回执和救援快照返回。`attributeTag` 取 [OpenAPI 枚举](../contracts/openapi.json) 值，颜色在客户端映射。`goalId` 和 `goalTitle` 成对传递。PATCH 省略 `presentation` 时保留现有值，传对象时整体替换，传 `{}` 时清除全部显示属性。Android 编辑标签时保留已有的目标关联，团队托管日程只发送允许修改的字段。
 
 1. **`PATCH /schedule/items/{id}` 状态枚举与团队会议边界（修复枚举冲突）**：
    - `schedule_items.status` 严格对齐数据库 `CHECK` 约束，仅允许 4 个枚举值：`'planned' | 'in_progress' | 'completed' | 'cancelled'`（**不存在 `'declined'`**）。
@@ -200,6 +202,12 @@
    - `tone` 枚举固定为 `'positive' | 'neutral' | 'warning'`，前端直接映射语义徽标色，无需正则解析文案。
 
 ---
+
+### 2.5 周期复盘与穿戴摘要
+
+`GET /review/summary?from=YYYY-MM-DD&to=YYYY-MM-DD` 使用 Bearer 鉴权。查询日期按账号时区解释，包含起止日，最多 62 个自然日。返回日程完成与计划时长、已存每日精力、完整周期救援统计以及穿戴同步摘要。没有精力快照的日期不生成数据点，没有日程时完成率为 `null`。
+
+穿戴最近同步和最近采样时间是全历史真实穿戴数据的服务器入库时间和设备采样时间。周期计数按采样时间筛选，测试回放单列。Android 在「精力 → 周期复盘」查询此接口，页面前台收到日程、精力或团队会议推送及重连信号时重新读取。详细字段语义见[共享后端联调指南](app-integration-guide.md#4-周期复盘与真实同步摘要)。
 
 ## 3. 统一错误规范（RFC 9457 Problem Details）
 

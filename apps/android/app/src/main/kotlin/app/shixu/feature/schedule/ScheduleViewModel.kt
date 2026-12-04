@@ -8,6 +8,8 @@ import app.shixu.core.data.EnergyRepository
 import app.shixu.core.data.ScheduleRepository
 import app.shixu.core.network.ApiResult
 import app.shixu.core.network.ErrorMessageMapper
+import app.shixu.core.network.ShixuWebSocketManager
+import app.shixu.core.network.WsEvent
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.CreateScheduleItemRequest
 import app.shixu.core.network.generated.models.EnergyTodayResponse
@@ -19,14 +21,20 @@ import app.shixu.core.network.generated.models.RescueStrategy
 import app.shixu.core.network.generated.models.RescueTriggerReason
 import app.shixu.core.network.generated.models.ScheduleCategory
 import app.shixu.core.network.generated.models.ScheduleItemDTO
+import app.shixu.core.network.generated.models.SchedulePresentation
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.UpdateScheduleItemRequest
 import app.shixu.core.network.generated.models.UrgentTaskDTO
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +53,7 @@ data class ScheduleEditorState(
     val category: ScheduleCategory = ScheduleCategory.deep_work,
     val cognitiveLoad: CognitiveLoad = CognitiveLoad.high,
     val flexibility: Flexibility = Flexibility.flexible,
+    val attributeTag: SchedulePresentation.AttributeTag? = null,
     val status: ScheduleStatus = ScheduleStatus.planned,
     val startMinuteOfDay: Int = 9 * 60,
     val durationMinutes: Int = 60,
@@ -81,16 +90,25 @@ data class RescueSheetState(
     val successMessage: String? = null,
 )
 
+data class CalendarFeedback(val message: String, val isError: Boolean = false)
+
 data class CalendarUiState(
     val selectedDay: LocalDate = LocalDate.now(),
+    val today: LocalDate = selectedDay,
+    val view: CalendarView = CalendarView.DAY,
+    val ganttScale: GanttScale = GanttScale.WEEK,
+    val range: CalendarRange = CalendarRange.day(selectedDay),
     val showEnergyOverlay: Boolean = true,
     val dayItems: List<ScheduleItemDTO> = emptyList(),
+    val rangeItems: List<ScheduleItemDTO> = emptyList(),
     val energy: EnergyTodayResponse? = null,
     val isLoading: Boolean = false,
+    val hasCompleteRange: Boolean = false,
+    val rangeError: String? = null,
     val isOfflineReadOnly: Boolean = false,
     val baselineVersion: String? = null,
     val userZoneId: ZoneId = ZoneId.systemDefault(),
-    val feedbackMessage: String? = null,
+    val feedback: CalendarFeedback? = null,
     val editor: ScheduleEditorState? = null,
     val rescue: RescueSheetState = RescueSheetState(),
 )
@@ -100,82 +118,135 @@ class ScheduleViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository,
     private val energyRepository: EnergyRepository,
     private val authRepository: AuthRepository,
+    private val wsManager: ShixuWebSocketManager,
     private val clock: () -> Instant,
 ) : ViewModel() {
 
-    private val selectedDayFlow = MutableStateFlow(LocalDate.now())
+    private data class Selection(
+        val day: LocalDate? = null,
+        val view: CalendarView = CalendarView.DAY,
+        val scale: GanttScale = GanttScale.WEEK,
+    )
+
+    private data class WindowKey(val accountId: UUID, val zone: ZoneId, val range: CalendarRange)
+
+    private data class Window(
+        val key: WindowKey,
+        val items: List<ScheduleItemDTO>? = null,
+        val isLoading: Boolean = false,
+        val error: String? = null,
+        val isOffline: Boolean = false,
+    )
+
+    private data class DatedEnergy(val accountId: UUID, val response: EnergyTodayResponse)
+
+    private val selectionFlow = MutableStateFlow(Selection())
     private val showEnergyOverlayFlow = MutableStateFlow(true)
-    private val loadingFlow = MutableStateFlow(false)
-    private val feedbackFlow = MutableStateFlow<String?>(null)
+    private val feedbackFlow = MutableStateFlow<CalendarFeedback?>(null)
     private val editorFlow = MutableStateFlow<ScheduleEditorState?>(null)
     private val rescueFlow = MutableStateFlow(RescueSheetState())
+    private val windowFlow = MutableStateFlow<Window?>(null)
+    private val datedEnergyFlow = MutableStateFlow<DatedEnergy?>(null)
+    private var refreshJob: Job? = null
+    private var energyRefreshJob: Job? = null
 
-    val uiState: StateFlow<CalendarUiState> = combine(
-        selectedDayFlow,
-        showEnergyOverlayFlow,
-        scheduleRepository.observeCachedItems(),
-        energyRepository.todayEnergy,
-        loadingFlow,
-        scheduleRepository.isOfflineReadOnly,
-        scheduleRepository.baselineVersion,
+    private val calendarContent = combine(
+        selectionFlow,
+        windowFlow,
+        datedEnergyFlow,
         authRepository.sessionState,
-        feedbackFlow,
-        editorFlow,
-        rescueFlow,
-    ) { values ->
-        val day = values[0] as LocalDate
-        val showOverlay = values[1] as Boolean
-        @Suppress("UNCHECKED_CAST")
-        val allCached = values[2] as List<ScheduleItemDTO>
-        val energy = values[3] as EnergyTodayResponse?
-        val isLoading = values[4] as Boolean
-        val isOffline = values[5] as Boolean
-        val baseline = values[6] as String?
-        val session = values[7]
-        val feedback = values[8] as String?
-        val editor = values[9] as ScheduleEditorState?
-        val rescue = values[10] as RescueSheetState
-
-        val zone = (session as? AppSessionState.Authenticated)
-            ?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
-            ?: ZoneId.systemDefault()
-
-        val dayStart = day.atStartOfDay(zone).toInstant()
-        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
-        val filtered = allCached
-            .filter { item ->
-                item.status != ScheduleStatus.cancelled &&
-                    item.endAt.toInstant().isAfter(dayStart) &&
-                    item.startAt.toInstant().isBefore(dayEnd)
-            }
-            .sortedBy { it.startAt }
+        scheduleRepository.observeCachedItems(),
+    ) { selection, window, datedEnergy, session, cached ->
+        val zone = zoneFor(session)
+        val today = clock().atZone(zone).toLocalDate()
+        val day = selection.day ?: today
+        val range = selection.view.range(day, selection.scale)
+        val accountId = (session as? AppSessionState.Authenticated)?.user?.id
+        val activeWindow = window?.takeIf { it.key == accountId?.let { id -> WindowKey(id, zone, range) } }
+        val rangeItems = range.itemsInRange((activeWindow?.items ?: cached).filter { it.userId == accountId }, zone)
 
         CalendarUiState(
             selectedDay = day,
-            showEnergyOverlay = showOverlay,
-            dayItems = filtered,
-            energy = energy,
-            isLoading = isLoading,
-            isOfflineReadOnly = isOffline,
-            baselineVersion = baseline,
+            today = today,
+            view = selection.view,
+            ganttScale = selection.scale,
+            range = range,
+            dayItems = CalendarRange.day(day).itemsInRange(rangeItems, zone),
+            rangeItems = rangeItems,
+            energy = datedEnergy?.takeIf {
+                it.accountId == accountId && it.response.localDay == day && day != today && it.response.timezone == zone.id
+            }?.response,
+            isLoading = accountId != null && (activeWindow == null || activeWindow.isLoading),
+            hasCompleteRange = activeWindow?.items != null && activeWindow.error == null,
+            rangeError = activeWindow?.error,
+            isOfflineReadOnly = activeWindow?.isOffline == true,
             userZoneId = zone,
-            feedbackMessage = feedback,
-            editor = editor,
-            rescue = rescue,
         )
+    }
+
+    private val calendarStatus = combine(
+        calendarContent, showEnergyOverlayFlow, energyRepository.todayEnergy,
+        scheduleRepository.isOfflineReadOnly, scheduleRepository.baselineVersion,
+    ) { calendar, showEnergy, todayEnergy, offline, baseline ->
+        calendar.copy(
+            showEnergyOverlay = showEnergy,
+            energy = calendar.energy ?: todayEnergy?.takeIf {
+                calendar.selectedDay == calendar.today && it.localDay == calendar.today && it.timezone == calendar.userZoneId.id
+            },
+            isOfflineReadOnly = calendar.isOfflineReadOnly || offline,
+            baselineVersion = baseline,
+        )
+    }
+
+    val uiState: StateFlow<CalendarUiState> = combine(
+        calendarStatus, feedbackFlow, editorFlow, rescueFlow,
+    ) { calendar, feedback, editor, rescue ->
+        calendar.copy(feedback = feedback, editor = editor, rescue = rescue)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = CalendarUiState(),
     )
 
-    fun selectDay(day: LocalDate) {
-        selectedDayFlow.value = day
-        refreshDayData(day)
+    init {
+        viewModelScope.launch {
+            authRepository.sessionState.map { (it as? AppSessionState.Authenticated)?.user?.id }
+                .distinctUntilChanged().drop(1).collect {
+                    refreshJob?.cancel()
+                    energyRefreshJob?.cancel()
+                    windowFlow.value = null
+                    datedEnergyFlow.value = null
+                    selectionFlow.value = Selection()
+                    feedbackFlow.value = null
+                    editorFlow.value = null
+                    rescueFlow.value = RescueSheetState()
+                }
+        }
     }
 
-    fun shiftDay(deltaDays: Long) {
-        selectDay(selectedDayFlow.value.plusDays(deltaDays))
+    fun selectDay(day: LocalDate) {
+        selectionFlow.update { it.copy(day = day) }
+        refreshWindow(forceSchedule = false)
+    }
+
+    fun openDay(day: LocalDate) {
+        selectionFlow.update { it.copy(day = day, view = CalendarView.DAY) }
+        refreshWindow(forceSchedule = false)
+    }
+
+    fun shiftPeriod(direction: Long) {
+        val selection = selectionFlow.value
+        selectDay(selection.view.shift(currentDay(), selection.scale, direction))
+    }
+
+    fun selectView(view: CalendarView) {
+        selectionFlow.update { it.copy(view = view) }
+        refreshWindow(forceSchedule = false)
+    }
+
+    fun selectGanttScale(scale: GanttScale) {
+        selectionFlow.update { it.copy(scale = scale) }
+        refreshWindow(forceSchedule = false)
     }
 
     fun toggleEnergyOverlay() {
@@ -183,25 +254,62 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun refresh() {
-        refreshDayData(selectedDayFlow.value)
+        refreshWindow(forceSchedule = true)
     }
 
-    private fun refreshDayData(day: LocalDate) {
-        viewModelScope.launch {
-            loadingFlow.value = true
-            val zone = uiState.value.userZoneId
-            val from = day.minusDays(1).atStartOfDay(zone).toOffsetDateTime()
-            val to = day.plusDays(7).atStartOfDay(zone).toOffsetDateTime()
-            val result = scheduleRepository.refreshWindow(from, to, persistToRoom = true)
-            if (result is ApiResult.HttpError) {
-                feedbackFlow.value = ErrorMessageMapper.messageFor(result)
+    suspend fun observeRealtimeUpdates() = coroutineScope {
+        launch { wsManager.connectedSignal.collect { refresh() } }
+        launch {
+            wsManager.events.collect { event ->
+                when (event) {
+                    is WsEvent.ScheduleUpdated, is WsEvent.WorkspaceMeetingConfirmed,
+                    is WsEvent.WorkspaceMeetingCancelled, is WsEvent.WorkspaceMeetingResponded -> refresh()
+                    is WsEvent.EnergyUpdated -> if (event.payload.localDay == currentDay()) refreshWindow(forceSchedule = false)
+                    else -> Unit
+                }
             }
-            energyRepository.fetchTodayEnergy(day)
-            loadingFlow.value = false
         }
     }
 
-    fun openCreateEditor() {
+    private fun refreshWindow(forceSchedule: Boolean) {
+        val account = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
+        val zone = zoneFor(account)
+        val today = clock().atZone(zone).toLocalDate()
+        val selection = selectionFlow.value
+        val day = selection.day ?: today
+        val range = selection.view.range(day, selection.scale)
+        val key = WindowKey(account.user.id, zone, range)
+        val previous = windowFlow.value?.takeIf { it.key == key }
+        if (forceSchedule || previous?.isLoading != true && (previous?.items == null || previous.error != null)) {
+            refreshJob?.cancel()
+            windowFlow.value = Window(key, items = previous?.items, isLoading = true, isOffline = previous?.isOffline == true)
+            refreshJob = viewModelScope.launch {
+                windowFlow.value = when (val result = scheduleRepository.listCalendarItems(range.startAt(zone), range.endAt(zone))) {
+                    is ApiResult.Success -> Window(key, items = result.data.items)
+                    is ApiResult.HttpError -> Window(key, items = previous?.items, error = ErrorMessageMapper.messageFor(result))
+                    is ApiResult.NetworkError -> Window(key, items = previous?.items, error = ErrorMessageMapper.messageFor(result), isOffline = result.isOffline)
+                }
+            }
+        }
+        energyRefreshJob?.cancel()
+        energyRefreshJob = viewModelScope.launch {
+            if (day != today && (selection.view == CalendarView.DAY || selection.view == CalendarView.WEEK || selection.view == CalendarView.LIST)) {
+                val response = energyRepository.fetchEnergyForDay(day)
+                if (response is ApiResult.Success) datedEnergyFlow.value = DatedEnergy(account.user.id, response.data)
+            } else if (day == today && energyRepository.todayEnergy.value?.localDay != day) {
+                energyRepository.fetchTodayEnergy()
+            }
+        }
+    }
+
+    private fun zoneFor(session: AppSessionState): ZoneId = (session as? AppSessionState.Authenticated)
+        ?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
+        ?: ZoneId.systemDefault()
+
+    private fun currentDay() = selectionFlow.value.day ?: clock().atZone(zoneFor(authRepository.sessionState.value)).toLocalDate()
+
+    fun openCreateEditor(day: LocalDate = currentDay()) {
+        if (day != currentDay()) selectDay(day)
         editorFlow.value = ScheduleEditorState(
             startMinuteOfDay = 10 * 60,
             durationMinutes = 60,
@@ -220,9 +328,10 @@ class ScheduleViewModel @Inject constructor(
             category = item.category,
             cognitiveLoad = item.cognitiveLoad,
             flexibility = item.flexibility,
+            attributeTag = item.presentation?.attributeTag,
             status = item.status,
             startMinuteOfDay = startMin,
-            durationMinutes = item.durationMinutes.toInt().coerceIn(15, 480),
+            durationMinutes = item.durationMinutes.toInt(),
             reminderMinutes = item.reminderMinutes.toInt().coerceAtLeast(0),
             hasDeadline = item.deadlineAt != null,
             deadlineMinuteOfDay = deadlineMin,
@@ -230,7 +339,7 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun dismissEditor() {
-        editorFlow.value = null
+        if (editorFlow.value?.isSaving != true) editorFlow.value = null
     }
 
     fun updateEditor(transform: (ScheduleEditorState) -> ScheduleEditorState) {
@@ -238,30 +347,45 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun saveEditor(allowOverlap: Boolean = false) {
-        val current = editorFlow.value ?: return
-        val day = selectedDayFlow.value
+        val current = editorFlow.value?.takeUnless { it.isSaving } ?: return
+        val day = currentDay()
         val zone = uiState.value.userZoneId
+        val existing = current.editingItem
 
         if (!current.isTeamManagedMeeting && current.title.trim().isEmpty()) {
             editorFlow.value = current.copy(errorMessage = "请输入日程标题")
             return
         }
 
-        val startAt = day.atTime(LocalTime.of(current.startMinuteOfDay / 60, current.startMinuteOfDay % 60))
-            .atZone(zone)
-            .toOffsetDateTime()
+        val previousStart = existing?.startAt?.atZoneSameInstant(zone)
+        val startTime = LocalTime.of(current.startMinuteOfDay / 60, current.startMinuteOfDay % 60)
+        val startAt = if (previousStart?.toLocalTime()?.withSecond(0)?.withNano(0) == startTime) {
+            existing.startAt
+        } else {
+            (previousStart?.toLocalDate() ?: day).atTime(startTime).atZone(zone).toOffsetDateTime()
+        }
         val endAt = startAt.plusMinutes(current.durationMinutes.toLong())
         val deadlineAt: OffsetDateTime? = if (current.hasDeadline) {
-            day.atTime(LocalTime.of(current.deadlineMinuteOfDay / 60, current.deadlineMinuteOfDay % 60))
-                .atZone(zone)
-                .toOffsetDateTime()
+            val previousDeadline = existing?.deadlineAt?.atZoneSameInstant(zone)
+            val deadline = LocalTime.of(current.deadlineMinuteOfDay / 60, current.deadlineMinuteOfDay % 60)
+            if (previousDeadline?.toLocalTime()?.withSecond(0)?.withNano(0) == deadline) {
+                existing.deadlineAt
+            } else {
+                (previousDeadline?.toLocalDate() ?: startAt.atZoneSameInstant(zone).toLocalDate())
+                    .atTime(deadline).atZone(zone).toOffsetDateTime()
+            }
+        } else {
+            null
+        }
+        val previousPresentation = existing?.presentation
+        val presentation = if (current.attributeTag != previousPresentation?.attributeTag) {
+            (previousPresentation ?: SchedulePresentation()).copy(attributeTag = current.attributeTag)
         } else {
             null
         }
 
         viewModelScope.launch {
             editorFlow.update { it?.copy(isSaving = true, errorMessage = null, overlapConflictDetail = null) }
-            val existing = current.editingItem
             val result = if (existing == null) {
                 scheduleRepository.createItem(
                     CreateScheduleItemRequest(
@@ -274,6 +398,7 @@ class ScheduleViewModel @Inject constructor(
                         endAt = endAt,
                         deadlineAt = deadlineAt,
                         reminderMinutes = current.reminderMinutes.toLong(),
+                        presentation = presentation,
                         allowOverlap = allowOverlap,
                     ),
                 )
@@ -298,10 +423,13 @@ class ScheduleViewModel @Inject constructor(
                         flexibility = current.flexibility,
                         status = current.status,
                         startAt = startAt,
-                        endAt = endAt,
+                        endAt = existing.endAt.takeIf {
+                            startAt == existing.startAt && current.durationMinutes.toLong() == existing.durationMinutes
+                        } ?: endAt,
                         deadlineAt = deadlineAt,
                         clearDeadline = !current.hasDeadline && existing.deadlineAt != null,
                         reminderMinutes = current.reminderMinutes.toLong(),
+                        presentation = presentation,
                         allowOverlap = allowOverlap,
                     ),
                 )
@@ -310,8 +438,8 @@ class ScheduleViewModel @Inject constructor(
             when (result) {
                 is ApiResult.Success -> {
                     editorFlow.value = null
-                    feedbackFlow.value = if (existing == null) "已创建日程并校准闹钟" else "日程已更新"
-                    energyRepository.fetchTodayEnergy(day)
+                    feedbackFlow.value = CalendarFeedback(if (existing == null) "已创建日程" else "日程已更新")
+                    refreshAfterMutation()
                 }
 
                 is ApiResult.HttpError -> {
@@ -332,14 +460,14 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun deleteEditingItem() {
-        val existing = editorFlow.value?.editingItem ?: return
+        val existing = editorFlow.value?.takeUnless { it.isSaving }?.editingItem ?: return
         viewModelScope.launch {
             editorFlow.update { it?.copy(isSaving = true, errorMessage = null) }
             when (val res = scheduleRepository.deleteItem(existing.id)) {
                 is ApiResult.Success -> {
                     editorFlow.value = null
-                    feedbackFlow.value = "已取消日程并释放时段"
-                    energyRepository.fetchTodayEnergy(selectedDayFlow.value)
+                    feedbackFlow.value = CalendarFeedback("已取消日程并释放时段")
+                    refreshAfterMutation()
                 }
 
                 is ApiResult.HttpError -> {
@@ -353,8 +481,18 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
+    private suspend fun refreshAfterMutation() {
+        energyRepository.fetchTodayEnergy()
+        refresh()
+    }
+
     fun openRescueSheet(reason: RescueTriggerReason? = null) {
         val defaultReason = reason ?: RescueTriggerReason.urgent_task
+        if (defaultReason != RescueTriggerReason.urgent_task) {
+            val zone = zoneFor(authRepository.sessionState.value)
+            val today = clock().atZone(zone).toLocalDate()
+            if (currentDay() != today) openDay(today)
+        }
         rescueFlow.update {
             it.copy(
                 isOpen = true,
@@ -387,7 +525,7 @@ class ScheduleViewModel @Inject constructor(
 
     fun previewRescueOptions() {
         val state = rescueFlow.value
-        val day = selectedDayFlow.value
+        val day = currentDay()
         val zone = uiState.value.userZoneId
         val urgentTask = buildUrgentTaskOrError(state, day, zone)
         if (state.triggerReason == RescueTriggerReason.urgent_task && urgentTask == null) {
@@ -425,7 +563,7 @@ class ScheduleViewModel @Inject constructor(
 
     fun applySelectedRescueOption() {
         val state = rescueFlow.value
-        val day = selectedDayFlow.value
+        val day = currentDay()
         val zone = uiState.value.userZoneId
         val selectedPlan = state.options.firstOrNull { it.strategy == state.selectedStrategy }
         val baseline = state.previewBaselineVersion ?: uiState.value.baselineVersion
@@ -458,8 +596,8 @@ class ScheduleViewModel @Inject constructor(
                             successMessage = "已应用「${selectedPlan.strategy.value}」救援方案并记录快照，可随时撤销",
                         )
                     }
-                    feedbackFlow.value = "救援方案已落库并重新校准本地闹钟"
-                    energyRepository.fetchTodayEnergy(day)
+                    feedbackFlow.value = CalendarFeedback("已应用救援方案")
+                    refreshAfterMutation()
                     loadRescueHistory()
                 }
 
@@ -518,7 +656,7 @@ class ScheduleViewModel @Inject constructor(
                             successMessage = "已原子撤销该救援方案并还原受影响日程",
                         )
                     }
-                    energyRepository.fetchTodayEnergy(selectedDayFlow.value)
+                    refreshAfterMutation()
                     loadRescueHistory()
                 }
 

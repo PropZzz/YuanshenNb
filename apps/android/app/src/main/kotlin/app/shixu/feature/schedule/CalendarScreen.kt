@@ -1,5 +1,7 @@
 package app.shixu.feature.schedule
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,27 +17,26 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.Healing
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +44,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.shixu.core.network.generated.models.EnergyTier
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.HourlyEnergyPoint
@@ -55,8 +59,13 @@ import app.shixu.core.ui.components.LoadingSkeletonCard
 import app.shixu.core.ui.components.OverloadAlertCard
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
+import app.shixu.core.ui.components.workbenchSlideIn
+import app.shixu.core.ui.components.workbenchSlideOut
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
+import app.shixu.feature.schedule.importing.ScheduleImportSheet
+import app.shixu.feature.schedule.importing.ScheduleImportViewModel
+import java.time.LocalDate
 import java.time.ZoneId
 
 @Composable
@@ -64,159 +73,134 @@ fun CalendarScreen(
     viewModel: ScheduleViewModel = activityHiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val importViewModel: ScheduleImportViewModel = activityHiltViewModel()
+    var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showImport by rememberSaveable { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    val feedback = state.feedback
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val openItem: (ScheduleItemDTO) -> Unit = { detailId = it.id.toString() }
+    LaunchedEffect(lifecycle, state.userZoneId) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            viewModel.refresh()
+            viewModel.observeRealtimeUpdates()
+        }
+    }
+    LaunchedEffect(feedback) {
+        if (feedback != null && !feedback.isError) {
+            snackbar.showSnackbar(feedback.message, duration = SnackbarDuration.Short)
+            viewModel.clearFeedback()
+        }
+    }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("智能日程与救援", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        text = "本地时区 ${state.userZoneId.id}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item {
+                CalendarToolbar(
+                    state = state,
+                    onSelectView = viewModel::selectView,
+                    onSelectDay = viewModel::selectDay,
+                    onStepPeriod = viewModel::shiftPeriod,
+                    onRefresh = viewModel::refresh,
+                    onToggleEnergy = viewModel::toggleEnergyOverlay,
+                    onCreate = { viewModel.openCreateEditor() },
+                    onImport = { showImport = true },
+                    onRescue = { viewModel.openRescueSheet() },
+                )
+            }
+            if (state.isOfflineReadOnly) {
+                item {
+                    StateBanner(
+                        tone = TagTone.warning,
+                        icon = Icons.Outlined.CloudOff,
+                        title = "离线只读模式",
+                        message = "当前显示上次同步的记录，所选范围可能不完整。恢复联网后可刷新和编辑。",
+                        actionLabel = "重试",
+                        onAction = viewModel::refresh,
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(
-                        selected = state.showEnergyOverlay,
-                        onClick = viewModel::toggleEnergyOverlay,
-                        label = { Text("精力叠层") },
+            } else if (state.rangeError != null) {
+                item {
+                    StateBanner(
+                        tone = TagTone.warning,
+                        icon = Icons.Outlined.WarningAmber,
+                        title = "日程暂未同步",
+                        message = state.rangeError.orEmpty(),
+                        actionLabel = "重试",
+                        onAction = viewModel::refresh,
                     )
-                    IconButton(onClick = viewModel::refresh) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "刷新日程")
-                    }
                 }
             }
-        }
 
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { viewModel.shiftDay(-1L) }) {
-                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "前一天")
-                    }
-                    TextButton(onClick = { viewModel.selectDay(java.time.LocalDate.now(state.userZoneId)) }) {
-                        Text(
-                            text = state.selectedDay.toString(),
-                            style = MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
+            feedback?.takeIf { it.isError }?.let { error ->
+                item {
+                    StateBanner(
+                        tone = TagTone.warning,
+                        icon = Icons.Outlined.WarningAmber,
+                        title = "日程同步提示",
+                        message = error.message,
+                        actionLabel = "关闭",
+                        onAction = viewModel::clearFeedback,
+                    )
+                }
+            }
+
+            state.energy?.overloadAlert?.takeIf { state.selectedDay == state.today }?.let { alert ->
+                item {
+                    OverloadAlertCard(
+                        alert = alert,
+                        onOpenRescue = { viewModel.openRescueSheet(alert.triggerReason) },
+                    )
+                }
+            }
+
+            item(key = "calendar-pane") {
+                CalendarDiagram(state, viewModel::selectDay, viewModel::selectGanttScale, openItem)
+            }
+
+            if (!state.showRangeLoading && (state.view == CalendarView.LIST || state.view == CalendarView.MONTH || state.view == CalendarView.WEEK)) {
+                if (state.view != CalendarView.LIST) {
+                    item { SelectedDayAgendaHeader(state, onOpenDay = viewModel::openDay) }
+                }
+                if (state.dayItems.isEmpty()) {
+                    item {
+                        val canCreate = state.hasCompleteRange && !state.isOfflineReadOnly
+                        EmptyStateCard(
+                            icon = Icons.Outlined.CalendarToday,
+                            title = if (state.hasCompleteRange) "所选日期暂无日程" else "所选日期暂无缓存日程",
+                            description = if (state.hasCompleteRange) "安排一件想完成的事。" else "联网后刷新，查看完整日程。",
+                            actionLabel = if (canCreate) "新增当天日程" else null,
+                            onAction = if (canCreate) ({ viewModel.openCreateEditor() }) else null,
                         )
                     }
-                    IconButton(onClick = { viewModel.shiftDay(1L) }) {
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = "后一天")
+                } else {
+                    items(state.dayItems, key = { it.id.toString() }) { item ->
+                        ScheduleItemCard(item = item, zoneId = state.userZoneId, onClick = { openItem(item) })
                     }
                 }
             }
-        }
 
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = viewModel::openCreateEditor,
-                    enabled = !state.isOfflineReadOnly,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.Add, contentDescription = null)
-                    Text("新建日程", modifier = Modifier.padding(start = 6.dp))
-                }
-                OutlinedButton(
-                    onClick = { viewModel.openRescueSheet(RescueTriggerReason.urgent_task) },
-                    enabled = !state.isOfflineReadOnly,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(Icons.Outlined.Healing, contentDescription = null)
-                    Text("突发救援 / 撤销", modifier = Modifier.padding(start = 6.dp))
-                }
-            }
+            item { Box(modifier = Modifier.height(16.dp)) }
         }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 4.dp))
+    }
 
-        if (state.isOfflineReadOnly) {
-            item {
-                StateBanner(
-                    tone = TagTone.warning,
-                    icon = Icons.Outlined.CloudOff,
-                    title = "离线只读模式",
-                    message = "当前展示 Room 本地缓存的日程快照。恢复联网后可新建日程或应用三策略救援。",
-                )
-            }
-        }
-
-        state.feedbackMessage?.let { msg ->
-            item {
-                StateBanner(
-                    tone = TagTone.positive,
-                    icon = Icons.Outlined.CalendarToday,
-                    title = "同步回执",
-                    message = msg,
-                    actionLabel = "关闭",
-                    onAction = viewModel::clearFeedback,
-                )
-            }
-        }
-
-        state.energy?.overloadAlert?.let { alert ->
-            item {
-                OverloadAlertCard(
-                    alert = alert,
-                    onOpenRescue = { viewModel.openRescueSheet(alert.triggerReason) },
-                )
-            }
-        }
-
-        if (state.showEnergyOverlay && !state.energy?.hourlyCurve.isNullOrEmpty()) {
-            item {
-                HourlyEnergyHeatRibbon(
-                    points = state.energy!!.hourlyCurve,
-                    zoneId = state.userZoneId,
-                )
-            }
-        }
-
-        if (state.isLoading && state.dayItems.isEmpty()) {
-            item { LoadingSkeletonCard(lines = 4) }
-        } else if (state.dayItems.isEmpty()) {
-            item {
-                EmptyStateCard(
-                    icon = Icons.Outlined.CalendarToday,
-                    title = "${state.selectedDay} 暂无日程块",
-                    description = "点击「新建日程」安排深度工作或恢复缓冲；如有突发插单可直接点击「突发救援」让服务端为您计算三套重排方案。",
-                    actionLabel = if (!state.isOfflineReadOnly) "立即新建" else null,
-                    onAction = if (!state.isOfflineReadOnly) viewModel::openCreateEditor else null,
-                )
-            }
-        } else {
-            items(state.dayItems, key = { it.id.toString() }) { item ->
-                ScheduleItemCard(
-                    item = item,
-                    zoneId = state.userZoneId,
-                    onClick = { viewModel.openEditEditor(item) },
-                )
-            }
-        }
-
-        item { Box(modifier = Modifier.height(16.dp)) }
+    state.rangeItems.firstOrNull { it.id.toString() == detailId }?.let { item ->
+        ScheduleDetailSheet(
+            item = item,
+            zone = state.userZoneId,
+            canEdit = !state.isOfflineReadOnly,
+            onDismiss = { detailId = null },
+            onEdit = {
+                detailId = null
+                viewModel.openEditEditor(item)
+            },
+        )
     }
 
     state.editor?.let { editorState ->
@@ -227,6 +211,10 @@ fun CalendarScreen(
             onDelete = viewModel::deleteEditingItem,
             onDismiss = viewModel::dismissEditor,
         )
+    }
+
+    if (showImport) {
+        ScheduleImportSheet(importViewModel, state.isOfflineReadOnly, onDismiss = { showImport = false }, onChanged = viewModel::refresh)
     }
 
     if (state.rescue.isOpen) {
@@ -241,6 +229,56 @@ fun CalendarScreen(
             onApply = viewModel::applySelectedRescueOption,
             onUndoSnapshot = viewModel::undoSnapshot,
         )
+    }
+}
+
+private val CalendarUiState.showRangeLoading: Boolean
+    get() = isLoading && !hasCompleteRange && rangeItems.isEmpty()
+
+@Composable
+private fun CalendarDiagram(
+    state: CalendarUiState,
+    onSelectDay: (LocalDate) -> Unit,
+    onGanttScale: (GanttScale) -> Unit,
+    onOpenItem: (ScheduleItemDTO) -> Unit,
+) {
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it.view to it.range },
+        transitionSpec = {
+            val direction = when {
+                initialState.view != targetState.view -> if (targetState.view > initialState.view) 1 else -1
+                targetState.range.start < initialState.range.start -> -1
+                else -> 1
+            }
+            (workbenchSlideIn(direction, distance = 0.08f) togetherWith workbenchSlideOut(direction, distance = 0.04f)).using(null)
+        },
+        label = "Calendar view transition",
+    ) { pane ->
+        if (pane.showRangeLoading) {
+            LoadingSkeletonCard(lines = 4)
+        } else {
+            val isCurrent = pane.view == state.view && pane.range == state.range
+            val selectDay: (LocalDate) -> Unit = { if (isCurrent) onSelectDay(it) }
+            val openItem: (ScheduleItemDTO) -> Unit = { if (isCurrent) onOpenItem(it) }
+            when (pane.view) {
+                CalendarView.DAY -> CalendarTimeMap(
+                    day = pane.selectedDay,
+                    zone = pane.userZoneId,
+                    items = pane.dayItems,
+                    energyPoints = if (pane.showEnergyOverlay) pane.energy?.hourlyCurve.orEmpty() else emptyList(),
+                    complete = pane.hasCompleteRange,
+                    onOpenItem = openItem,
+                )
+                CalendarView.WEEK -> CalendarWeekMap(pane, onSelectDay = selectDay, onOpenItem = openItem)
+                CalendarView.MONTH -> CalendarMonthMap(pane, onSelectDay = selectDay)
+                CalendarView.GANTT -> CalendarGanttMap(pane, { if (isCurrent) onGanttScale(it) }, selectDay, openItem)
+                CalendarView.LIST -> {
+                    val points = pane.energy?.hourlyCurve.orEmpty()
+                    if (pane.showEnergyOverlay && points.isNotEmpty()) HourlyEnergyHeatRibbon(points, pane.userZoneId)
+                }
+            }
+        }
     }
 }
 
@@ -360,6 +398,8 @@ private fun ScheduleItemCard(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TagPill(ShixuFormatters.categoryLabel(item.category))
+                item.presentation?.attributeTag?.let { TagPill(it.appearance.label) }
+                item.presentation?.goalTitle?.let { TagPill(it) }
                 TagPill(ShixuFormatters.cognitiveLoadLabel(item.cognitiveLoad))
                 TagPill(ShixuFormatters.flexibilityLabel(item.flexibility))
                 if (item.reminderMinutes > 0L) {

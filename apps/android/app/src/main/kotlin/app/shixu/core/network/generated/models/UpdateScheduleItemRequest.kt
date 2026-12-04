@@ -26,6 +26,7 @@ package app.shixu.core.network.generated.models
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.ScheduleCategory
+import app.shixu.core.network.generated.models.SchedulePresentation
 import app.shixu.core.network.generated.models.ScheduleStatus
 
 import kotlinx.serialization.Serializable
@@ -45,6 +46,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param endAt
  * @param flexibility
  * @param notes
+ * @param presentation 提供对象会替换显示属性；空对象清除属性与目标关联，省略则保留
  * @param reminderMinutes
  * @param startAt
  * @param status
@@ -79,6 +81,10 @@ data class UpdateScheduleItemRequest (
 
     @SerialName(value = "notes")
     val notes: kotlin.String? = null,
+
+    /* 提供对象会替换显示属性；空对象清除属性与目标关联，省略则保留 */
+    @SerialName(value = "presentation")
+    val presentation: SchedulePresentation? = null,
 
     @SerialName(value = "reminderMinutes")
     val reminderMinutes: kotlin.Long? = null,

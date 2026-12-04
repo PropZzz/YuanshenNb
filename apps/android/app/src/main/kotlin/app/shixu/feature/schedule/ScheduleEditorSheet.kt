@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,14 +26,21 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.ScheduleCategory
+import app.shixu.core.network.generated.models.SchedulePresentation.AttributeTag
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.TagTone
 import app.shixu.core.ui.components.ShixuFormatters
@@ -50,6 +58,10 @@ fun ScheduleEditorSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTeamManaged = state.isTeamManagedMeeting
+    val itemKey = state.editingItem?.id?.toString()
+    var title by rememberSaveable(itemKey) { mutableStateOf(state.title) }
+    var notes by rememberSaveable(itemKey) { mutableStateOf(state.notes) }
+    var confirmingCancellation by rememberSaveable { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -82,8 +94,11 @@ fun ScheduleEditorSheet(
             }
 
             OutlinedTextField(
-                value = state.title,
-                onValueChange = { txt -> onUpdate { it.copy(title = txt, errorMessage = null) } },
+                value = title,
+                onValueChange = { text ->
+                    title = text
+                    onUpdate { it.copy(title = text, errorMessage = null) }
+                },
                 label = { Text("日程标题") },
                 enabled = !isTeamManaged,
                 singleLine = true,
@@ -91,14 +106,34 @@ fun ScheduleEditorSheet(
             )
 
             OutlinedTextField(
-                value = state.notes,
-                onValueChange = { txt -> onUpdate { it.copy(notes = txt) } },
+                value = notes,
+                onValueChange = { text ->
+                    notes = text
+                    onUpdate { it.copy(notes = text) }
+                },
                 label = { Text("备注说明") },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
 
             if (!isTeamManaged) {
+                Text("显示属性", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = state.attributeTag == null,
+                        onClick = { onUpdate { it.copy(attributeTag = null) } },
+                        label = { Text("无标签") },
+                    )
+                    AttributeTag.entries.forEach { tag ->
+                        FilterChip(
+                            selected = state.attributeTag == tag,
+                            onClick = { onUpdate { it.copy(attributeTag = tag) } },
+                            label = { Text(tag.appearance.label) },
+                        )
+                    }
+                }
+                state.editingItem?.presentation?.goalTitle?.let { Text("关联目标 · $it") }
+
                 Text("类别", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ScheduleCategory.entries.forEach { cat ->
@@ -133,31 +168,8 @@ fun ScheduleEditorSheet(
                 }
 
                 Text("开始时间与持续时长", style = MaterialTheme.typography.labelLarge)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "开始：${ShixuFormatters.formatMinuteOfDay(state.startMinuteOfDay.toLong())}",
-                        style = MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                onUpdate {
-                                    it.copy(startMinuteOfDay = (it.startMinuteOfDay - 30).coerceAtLeast(0))
-                                }
-                            },
-                        ) { Text("-30m") }
-                        OutlinedButton(
-                            onClick = {
-                                onUpdate {
-                                    it.copy(startMinuteOfDay = (it.startMinuteOfDay + 30).coerceAtMost(23 * 60 + 30))
-                                }
-                            },
-                        ) { Text("+30m") }
-                    }
+                EditorTimeField("开始时间", state.startMinuteOfDay) { minute ->
+                    onUpdate { it.copy(startMinuteOfDay = minute) }
                 }
 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,7 +187,7 @@ fun ScheduleEditorSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("设置硬截止时间 (Deadline)", style = MaterialTheme.typography.bodyMedium)
+                    Text("设置截止时间", style = MaterialTheme.typography.bodyMedium)
                     Switch(
                         checked = state.hasDeadline,
                         onCheckedChange = { checked -> onUpdate { it.copy(hasDeadline = checked) } },
@@ -183,31 +195,8 @@ fun ScheduleEditorSheet(
                 }
 
                 if (state.hasDeadline) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "截止：${ShixuFormatters.formatMinuteOfDay(state.deadlineMinuteOfDay.toLong())}",
-                            style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(
-                                onClick = {
-                                    onUpdate {
-                                        it.copy(deadlineMinuteOfDay = (it.deadlineMinuteOfDay - 60).coerceAtLeast(60))
-                                    }
-                                },
-                            ) { Text("-1h") }
-                            OutlinedButton(
-                                onClick = {
-                                    onUpdate {
-                                        it.copy(deadlineMinuteOfDay = (it.deadlineMinuteOfDay + 60).coerceAtMost(23 * 60 + 55))
-                                    }
-                                },
-                            ) { Text("+1h") }
-                        }
+                    EditorTimeField("截止时间", state.deadlineMinuteOfDay) { minute ->
+                        onUpdate { it.copy(deadlineMinuteOfDay = minute) }
                     }
                 }
             }
@@ -267,7 +256,7 @@ fun ScheduleEditorSheet(
             ) {
                 if (state.editingItem != null && !isTeamManaged) {
                     OutlinedButton(
-                        onClick = onDelete,
+                        onClick = { confirmingCancellation = true },
                         enabled = !state.isSaving,
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
@@ -291,5 +280,46 @@ fun ScheduleEditorSheet(
                 Text("关闭")
             }
         }
+    }
+    if (confirmingCancellation) {
+        AlertDialog(
+            onDismissRequest = { confirmingCancellation = false },
+            title = { Text("取消这项日程？") },
+            text = { Text("「${state.title}」将从时间地图移除，其提前提醒也会取消。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmingCancellation = false
+                    onDelete()
+                }) { Text("取消日程", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirmingCancellation = false }) { Text("保留日程") } },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EditorTimeField(label: String, minute: Int, onTimeSelected: (Int) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(onClick = { editing = true }, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(label)
+            Text(ShixuFormatters.formatMinuteOfDay(minute.toLong()), style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle))
+        }
+    }
+    if (editing) {
+        val time = rememberTimePickerState(initialHour = minute / 60, initialMinute = minute % 60, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { editing = false },
+            title = { Text(label) },
+            text = { TimeInput(state = time) },
+            dismissButton = { TextButton(onClick = { editing = false }) { Text("返回") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    onTimeSelected(time.hour * 60 + time.minute)
+                    editing = false
+                }) { Text("确定") }
+            },
+        )
     }
 }

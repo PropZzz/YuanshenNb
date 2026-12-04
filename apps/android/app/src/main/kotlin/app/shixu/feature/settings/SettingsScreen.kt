@@ -1,5 +1,6 @@
 package app.shixu.feature.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.Add
@@ -29,12 +33,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shixu.BuildConfig
@@ -46,7 +55,31 @@ import app.shixu.core.network.generated.models.ThemeMode
 import app.shixu.core.ui.activityHiltViewModel
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
+import app.shixu.core.ui.components.WorkbenchCard
 import app.shixu.core.ui.theme.TabularNumeralStyle
+
+@Composable
+private fun ThemeChoice(mode: ThemeMode, title: String, selected: Boolean, onSelect: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.small
+    Surface(
+        modifier = Modifier.fillMaxWidth().clip(shape).selectable(selected, role = Role.RadioButton, onClick = onSelect),
+        shape = shape,
+        color = colors.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(1.dp, if (selected) colors.primary else colors.outlineVariant),
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.size(width = 56.dp, height = 28.dp).clip(MaterialTheme.shapes.extraSmall)) {
+                val dark = Color(0xFF111C1F)
+                val light = Color(0xFFE5EDEF)
+                Box(Modifier.weight(1f).size(height = 28.dp, width = 28.dp).background(if (mode == ThemeMode.dark) dark else light))
+                Box(Modifier.weight(1f).size(height = 28.dp, width = 28.dp).background(if (mode == ThemeMode.light) Color.White else dark))
+            }
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            RadioButton(selected, onClick = null)
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -62,28 +95,6 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column {
-                    Text("账号与隐私配置", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        text = state.user?.email ?: "未登录",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = viewModel::refreshAllSettings) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新配置")
-                }
-            }
-        }
-
         draft.feedbackMessage?.let { msg ->
             item {
                 StateBanner(
@@ -111,49 +122,54 @@ fun SettingsScreen(
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            ) {
+            WorkbenchCard(modifier = Modifier.padding(top = 12.dp)) {
                 Column(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("账号档案与外观主题", style = MaterialTheme.typography.titleMedium)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Surface(color = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary, shape = CircleShape) {
+                            Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                                Text(state.user?.displayName?.trim()?.take(1).orEmpty().ifEmpty { "时" }, style = MaterialTheme.typography.titleLarge)
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text("个人账户通行证", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(state.user?.displayName.orEmpty(), style = MaterialTheme.typography.headlineSmall)
+                            Text(state.user?.email.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = viewModel::refreshAllSettings) { Icon(Icons.Outlined.Refresh, "刷新配置") }
+                    }
                     OutlinedTextField(
                         value = draft.displayName,
                         onValueChange = { txt -> viewModel.updateDraft { it.copy(displayName = txt) } },
-                        label = { Text("显示昵称") },
+                        label = { Text("显示名称") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     OutlinedTextField(
                         value = draft.timezone,
                         onValueChange = { txt -> viewModel.updateDraft { it.copy(timezone = txt) } },
-                        label = { Text("IANA 时区（如 Asia/Shanghai）") },
+                        label = { Text("所在时区") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Text("主题模式（双端同步）", style = MaterialTheme.typography.labelLarge)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(
-                            ThemeMode.system to "跟随系统",
-                            ThemeMode.light to "浅色瓷白",
-                            ThemeMode.dark to "深色护眼",
-                        ).forEach { (mode, label) ->
-                            FilterChip(
-                                selected = draft.themeMode == mode,
-                                onClick = { viewModel.selectThemeMode(mode) },
-                                label = { Text(label) },
-                            )
-                        }
-                    }
                     Button(
                         onClick = viewModel::saveUserProfile,
                         enabled = !draft.isSavingProfile,
                         modifier = Modifier.fillMaxWidth(),
+                        shape = MaterialTheme.shapes.small,
                     ) {
-                        Text(if (draft.isSavingProfile) "保存中..." else "保存档案与时区")
+                        Text(if (draft.isSavingProfile) "保存中…" else "保存账户信息")
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Text("工作台外观", style = MaterialTheme.typography.titleMedium)
+                    listOf(
+                        ThemeMode.light to "浅色",
+                        ThemeMode.dark to "深色",
+                        ThemeMode.system to "跟随系统",
+                    ).forEach { (mode, label) ->
+                        ThemeChoice(mode, label, draft.themeMode == mode) { viewModel.selectThemeMode(mode) }
                     }
                 }
             }
@@ -335,35 +351,43 @@ fun SettingsScreen(
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("同步诊断与离线队列", style = MaterialTheme.typography.titleMedium)
-                    Text("API Base: ${BuildConfig.API_BASE_URL}", style = MaterialTheme.typography.bodySmall)
+                    Text("连接诊断", style = MaterialTheme.typography.titleMedium)
+                    Text(BuildConfig.API_BASE_URL, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     val wsLabel = when (state.wsState) {
-                        WsConnectionState.Connected -> "WebSocket 已连接"
-                        WsConnectionState.Connecting -> "WebSocket 握手中"
-                        is WsConnectionState.Reconnecting -> "WebSocket 指数退避重连中 (#${(state.wsState as WsConnectionState.Reconnecting).attempt})"
-                        WsConnectionState.Disconnected -> "WebSocket 已断开"
+                        WsConnectionState.Connected -> "实时通道已连接"
+                        WsConnectionState.Connecting -> "正在连接实时通道"
+                        is WsConnectionState.Reconnecting -> "实时通道重连中"
+                        WsConnectionState.Disconnected -> "实时通道已断开"
                     }
-                    Text("实时通道：$wsLabel", style = MaterialTheme.typography.bodySmall)
+                    Text(wsLabel, style = MaterialTheme.typography.bodySmall)
                     Text(
-                        text = "Room 待补传生理队列：${state.pendingQueueCount} 条",
+                        text = "待上传穿戴样本 ${state.pendingQueueCount} 条",
                         style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle),
                     )
                     state.syncMetadata.lastHealthSyncSummary?.let { summary ->
-                        Text("穿戴同步：$summary", style = MaterialTheme.typography.bodySmall)
+                        Text(summary, style = MaterialTheme.typography.bodySmall)
                     }
                     draft.healthProbeResult?.let { probe ->
-                        Text("健康探针：$probe", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        if (probe.healthy) {
+                            Text(probe.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        } else {
+                            StateBanner(TagTone.warning, Icons.Outlined.WarningAmber, title = "服务检查未通过", message = probe.message)
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = viewModel::probeHealth, modifier = Modifier.weight(1f)) {
-                            Text("测试 /health")
+                        OutlinedButton(
+                            onClick = viewModel::probeHealth,
+                            enabled = !draft.isCheckingHealth,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(if (draft.isCheckingHealth) "检查中…" else "检查服务")
                         }
                         OutlinedButton(
                             onClick = viewModel::flushPendingBiometrics,
                             enabled = !draft.isFlushingQueue,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(if (draft.isFlushingQueue) "补传中..." else "立即补传队列")
+                            Text(if (draft.isFlushingQueue) "补传中…" else "补传样本")
                         }
                     }
                 }

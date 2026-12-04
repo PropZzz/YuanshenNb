@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
         PendingBiometricEntity::class,
         CachedScheduleItemEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class ShixuDatabase : RoomDatabase() {
