@@ -29,6 +29,8 @@
 ## 2. 分层测试金字塔与验收门禁
 
 ### 2.1 Go 服务端 (`services/server`)
+
+GitHub 门禁入口为 `.github/workflows/v2-backend.yml`（V2 PR/push/手动触发）。每次运行创建独立 PG16 服务，开启 CGO/race 并检查依赖；`cmd/check-test-results` 拒绝任何被跳过、失败或未完成的测试报告，且要求真实 PostgreSQL 测试通过，避免缺失 TEST_DATABASE_URL 导致“全绿假象”。OpenAPI 重导出必须与版本文件一致；测试证据限期保存，不携带生产配置。token 仅 contents:read，Actions 固定完整 SHA，不使用 pull_request_target，不运行部署。需要管理员另行将检查设置为受保护分支必需项。
 - **引擎纯函数黄金测试（Unit + Table-Driven）**：
   - 精力模型测试：覆盖正常睡眠、连续熬夜（$S_{\text{sleep}}$ 骤降）、HRV 低于基线 $-1.5\sigma$ 触发 `wearable_fatigue`、缺失穿戴数据降级 `baseline_only` 等边界向量。
   - 协同排会求解器测试：覆盖跨时区交集、避开 `focus_shield`、高/低认知负荷会议匹配不同精力窗口、防碎片化打分、完全无解时输出精准 `blocking_diagnostics`。

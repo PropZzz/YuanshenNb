@@ -1,0 +1,77 @@
+name: V2 backend checks
+
+on:
+  pull_request:
+    branches: [refactor/v2-rebuild]
+  push:
+    branches: [refactor/v2-rebuild]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-backend-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Go vet, PostgreSQL race and OpenAPI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: shixu_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d shixu_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgres://postgres:ci-only-password@127.0.0.1:5432/shixu_ci?sslmode=disable
+      CGO_ENABLED: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: services/server
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: services/server/go.mod
+          cache-dependency-path: services/server/go.sum
+      - name: Verify dependencies
+        run: go mod verify
+      - name: Static analysis
+        run: go vet ./...
+      - name: Race tests with real PostgreSQL
+        run: |
+          set -euo pipefail
+          test -n "$TEST_DATABASE_URL"
+          go test -race -count=1 -timeout=5m -json ./... | tee "$RUNNER_TEMP/go-test-results.jsonl"
+      - name: Reject skipped or incomplete tests
+        run: go run ./cmd/check-test-results < "$RUNNER_TEMP/go-test-results.jsonl"
+      - name: Verify OpenAPI consistency
+        run: |
+          set -euo pipefail
+          go run ./cmd/export-openapi -out "$RUNNER_TEMP/openapi.json"
+          diff -u ../../contracts/openapi.json "$RUNNER_TEMP/openapi.json" > "$RUNNER_TEMP/openapi.diff"
+      - name: Upload check evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: v2-backend-evidence
+          path: |
+            ${{ runner.temp }}/go-test-results.jsonl
+            ${{ runner.temp }}/openapi.json
+            ${{ runner.temp }}/openapi.diff
+          if-no-files-found: ignore
+          retention-days: 7
