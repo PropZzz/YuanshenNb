@@ -100,6 +100,52 @@ test('command actions return keyboard focus after animated and reduced-motion di
  expect(writes).toEqual([]); expect(errors).toEqual([]);
 });
 
+test('account switching keeps the scrolled workspace and fixed navigation stationary', async ({ page }, info) => {
+ const { writes, errors } = await prepare(page);
+ const output = path.resolve('.impeccable/review/web-motion'); await mkdir(output, { recursive: true });
+ for (const theme of ['light', 'dark']) {
+  await page.goto('/calendar');
+  await expect(page.locator('.time-map-body')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(dark => { document.documentElement.classList.toggle('dark', dark); scrollTo(0, document.documentElement.scrollHeight); }, theme === 'dark');
+  const nav = page.locator(info.project.name === 'desktop' ? '.workbench-sidebar' : '.mobile-navigation');
+  const before = (await nav.boundingBox())!;
+  const scrollBefore = await page.evaluate(() => scrollY);
+  if (info.project.name === 'desktop') await page.getByRole('button', { name: '切换账户', exact: true }).click();
+  else {
+   await page.locator('#main-content').focus(); await page.keyboard.press('Control+k');
+   await page.getByLabel('搜索命令').fill('切换账户'); await page.keyboard.press('Enter');
+  }
+  const dialog = page.getByRole('dialog', { name: '切换账户', exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(page.locator('.workbench-shell')).toHaveAttribute('inert', '');
+  const samples = await page.evaluate(async selector => {
+   const result: { transform: string; top: number; left: number; scroll: number }[] = [];
+   const shell = document.querySelector('.workbench-shell')!, nav = document.querySelector(selector)!;
+   await new Promise<void>(resolve => {
+    const start = performance.now();
+    const sample = () => {
+     const bounds = nav.getBoundingClientRect();
+     result.push({ transform: getComputedStyle(shell).transform, top: bounds.top, left: bounds.left, scroll: scrollY });
+     if (performance.now() - start < 400) requestAnimationFrame(sample); else resolve();
+    }; requestAnimationFrame(sample);
+   }); return result;
+  }, info.project.name === 'desktop' ? '.workbench-sidebar' : '.mobile-navigation');
+  for (const sample of samples) {
+   expect(sample.transform).toBe('none');
+   expect(Math.abs(sample.top - before.y)).toBeLessThanOrEqual(1);
+   expect(Math.abs(sample.left - before.x)).toBeLessThanOrEqual(1);
+   expect(sample.scroll).toBe(scrollBefore);
+  }
+  await expect(dialog).toHaveAttribute('data-motion-state', 'open');
+  await page.screenshot({ path: path.join(output, `${info.project.name}-account-${theme}.png`) });
+  await page.keyboard.press('Escape'); await expect(dialog).toHaveCount(0);
+  await expect(page.locator('.workbench-shell')).not.toHaveAttribute('inert');
+  expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+ }
+ expect(writes).toEqual([]); expect(errors).toEqual([]);
+});
+
 test('mobile drawer follows the pointer, settles, cancels and dismisses from its current position',async({page},info)=>{
  test.skip(info.project.name!=='mobile','Bottom-sheet gesture coverage');
  const {writes,errors}=await prepare(page);await page.goto('/calendar');

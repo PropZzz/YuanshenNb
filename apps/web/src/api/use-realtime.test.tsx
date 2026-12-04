@@ -6,6 +6,7 @@ import { useRealtime } from "./use-realtime";
 import { ToastProvider } from "@/components/ui/toast";
 import { useAuthStore } from "@/stores/auth-store";
 import { queryKeys } from "./query-keys";
+import { useRealtimeConnection } from "./realtime-status";
 
 const sockets = vi.hoisted(() => [] as ShixuWsClientOptions[]);
 vi.mock("./ws", () => ({ ShixuWsClient: class {
@@ -14,7 +15,7 @@ vi.mock("./ws", () => ({ ShixuWsClient: class {
 } }));
 const user = { id: "realtime-user", displayName: "同步测试", email: "sync@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
 let cache: QueryClient;
-function Realtime({ locked = false }) { useRealtime(locked); return null; }
+function Realtime({ locked = false }) { useRealtime(locked); return <span data-testid="connection">{useRealtimeConnection()}</span>; }
 function mount(locked = false) {
   cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={cache}><ToastProvider><Realtime locked={locked}/></ToastProvider></QueryClientProvider>);
@@ -51,4 +52,25 @@ it("does not connect for signed-out users and ignores events from a previous acc
   act(() => useAuthStore.getState().setSession("other", { ...user, id: "other-user" }));
   act(() => previous.onEvent({ type: "energy.updated", payload: {}, version: 1, eventId: "old", occurredAt: "2026-11-30T00:00:00Z" } as WsEvent));
   expect(screen.queryByLabelText("操作提示")).toBeNull(); view.unmount();
+});
+
+it("shares the existing socket state and ignores late state changes from an old account", () => {
+  mount(); const previous = sockets.at(-1)!;
+  expect(screen.getByTestId("connection").textContent).toBe("connecting");
+  act(() => previous.onStateChange?.("connected"));
+  expect(screen.getByTestId("connection").textContent).toBe("connected");
+  expect(sockets).toHaveLength(1);
+  act(() => useAuthStore.getState().setSession("other", { ...user, id: "other-user" }));
+  expect(screen.getByTestId("connection").textContent).toBe("connecting");
+  act(() => previous.onStateChange?.("connected"));
+  expect(screen.getByTestId("connection").textContent).toBe("connecting");
+  act(() => sockets.at(-1)!.onStateChange?.("disconnected"));
+  expect(screen.getByTestId("connection").textContent).toBe("disconnected");
+});
+
+it.each(["energy.updated", "energy.overload_alert", "schedule.updated", "workspace.meeting_confirmed", "workspace.meeting_cancelled", "workspace.meeting_responded"] as const)("invalidates review summaries on %s", type => {
+  mount(); const key = queryKeys.review.summary("2026-11-01", "2026-11-30");
+  cache.setQueryData(key, { marker: true });
+  receive(type);
+  expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
 });

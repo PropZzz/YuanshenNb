@@ -34,7 +34,7 @@ export function AccountSettings({ user }: { user: User }) {
   function acceptUser(saved: User) {
     cache.setQueryData(queryKeys.auth.me, saved);
     const auth = useAuthStore.getState(); if (auth.accessToken && auth.user?.id === saved.id) auth.setSession(auth.accessToken, saved);
-    void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot });
+    void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }); void cache.invalidateQueries({ queryKey: queryKeys.review.all });
     void cache.invalidateQueries({ queryKey: ["workspace"] });
   }
   const account = useMutation({ mutationFn: async (body: ApiComponents["UpdateMeRequest"]) => unwrap(await apiClient.PATCH("/api/v1/auth/me", { body })), onSuccess: saved => { acceptUser(saved); setName(saved.displayName); setTimezone(saved.timezone); } });
@@ -61,7 +61,7 @@ export function RhythmSettings({ profile, timezone }: { profile: ApiComponents["
   const [start, setStart] = useState(clockValue(profile.workStartMinute)), [end, setEnd] = useState(clockValue(profile.workEndMinute)), [chronotype, setChronotype] = useState(profile.chronotype), [buffer, setBuffer] = useState(String(profile.minRecoveryBufferMin));
   const [windows, setWindows] = useState<FocusDraft[]>(() => profile.preferredFocusWindows.map((window, index) => ({ id: index, start: clockValue(window.startMinute), end: clockValue(window.endMinute) })));
   const nextWindowId = useRef(profile.preferredFocusWindows.length), [validation, setValidation] = useState<Error | null>(null);
-  const save = useMutation({ mutationFn: async (body: ApiComponents["UpdateEnergyProfileRequest"]) => unwrap(await apiClient.PUT("/api/v1/energy/profile", { body })), onSuccess: saved => { cache.setQueryData(queryKeys.energy.profile, saved); void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }); void cache.invalidateQueries({ queryKey: ["workspace"] }); } });
+  const save = useMutation({ mutationFn: async (body: ApiComponents["UpdateEnergyProfileRequest"]) => unwrap(await apiClient.PUT("/api/v1/energy/profile", { body })), onSuccess: saved => { cache.setQueryData(queryKeys.energy.profile, saved); void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); void cache.invalidateQueries({ queryKey: ["workspace"] }); } });
   function changed() { save.reset(); setValidation(null); }
   function updateWindow(id: number, key: "start" | "end", value: string) { changed(); setWindows(current => current.map(window => window.id === id ? { ...window, [key]: value } : window)); }
   function submit(event: FormEvent<HTMLFormElement>) {

@@ -1,7 +1,7 @@
 import type { ApiComponents, ProblemDetail } from "@/api/client";
 import { dayRange, isValidDay } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
-import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
+import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
 
 export const GUEST_READONLY_DETAIL = "游客预览模式为只读体验，登录正式账号后可保存更改并同步至云端。";
 
@@ -36,6 +36,16 @@ export async function handleGuestPreviewRequest(input: RequestInfo | URL, init?:
   switch (path) {
     case "/api/v1/auth/me": return json(user);
     case "/api/v1/health": return json({ ok: true, dbStatus: "up", version: "guest-preview-local-sample", serverTime: timestamp } satisfies ApiComponents["HealthResponse"]);
+    case "/api/v1/review/summary": {
+      const from = url.searchParams.get("from"), to = url.searchParams.get("to");
+      if (!isValidDay(from) || !isValidDay(to) || from > to) {
+        return json({ type: "urn:shixu:guest-preview:invalid-review-range", title: "无效的复盘日期范围", status: 422, code: "VALIDATION_FAILED", detail: "from 与 to 必须是有效的 YYYY-MM-DD 本地日期，且 from 不得晚于 to。" } satisfies ProblemDetail, 422, true);
+      }
+      if ((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000 + 1 > 62) {
+        return json({ type: "urn:shixu:guest-preview:review-range-too-large", title: "复盘日期范围过大", status: 422, code: "RANGE_TOO_LARGE", detail: "单次复盘最多查询 62 个自然日，包含起止日期。" } satisfies ProblemDetail, 422, true);
+      }
+      return json(guestReviewSummary(from, to));
+    }
     case "/api/v1/energy/today": {
       const requested = url.searchParams.get("day");
       return json(guestEnergy(isValidDay(requested) ? requested : undefined));

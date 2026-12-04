@@ -1,5 +1,5 @@
 import type { ApiComponents } from "@/api/client";
-import { dayRange, localDate, localDateTimeToISO, localTime } from "@/lib/datetime";
+import { dayRange, localDate, localDateTimeToISO, localTime, shiftDay } from "@/lib/datetime";
 import { GUEST_PREVIEW_USER, useAuthStore } from "@/stores/auth-store";
 
 export const GUEST_SAMPLE_LABEL = "游客预览演示样本";
@@ -14,6 +14,10 @@ const curveSamples: ReadonlyArray<readonly [number, ApiComponents["EnergyTier"]]
   [65, "steady"], [58, "steady"], [66, "steady"], [79, "peak"],
   [82, "peak"], [73, "steady"], [64, "steady"], [58, "steady"],
   [52, "steady"], [46, "strained"], [41, "strained"], [38, "strained"],
+];
+const reviewSamples: ReadonlyArray<readonly [number, ApiComponents["EnergyTier"], number]> = [
+  [72, "steady", 24], [78, "peak", 24], [68, "steady", 24], [82, "peak", 24],
+  [76, "peak", 24], [72, "steady", 24], [86, "peak", 24],
 ];
 
 export function guestSampleContext() {
@@ -69,6 +73,46 @@ export function guestSchedules(): ApiComponents["ScheduleItemDTO"][] {
     status: "planned", reminderMinutes: 10, createdAt: timestamp, updatedAt: timestamp,
     ...(template.category === "meeting" ? { workspaceId: GUEST_WORKSPACE_ID, meetingProposalId: "guest-meeting" } : {}),
   }));
+}
+
+export function guestReviewSummary(from: string, to: string): ApiComponents["ReviewSummaryResponse"] {
+  const { user, day, at, timestamp } = guestSampleContext();
+  // One fixed trailing-week sample set, never re-anchored to the requested period.
+  const samples = reviewSamples.map(([score, tier, replaySampleCount], index) => {
+    const localDay = shiftDay(day, index - reviewSamples.length + 1);
+    return { point: { localDay, score, tier, dataFreshness: "replay_demo" as const, computedAt: localDay === day ? timestamp : at("23:00", localDay) }, replaySampleCount };
+  }).filter(sample => sample.point.localDay >= from && sample.point.localDay <= to);
+  const daily: ApiComponents["ReviewEnergyDailyPoint"][] = samples.map(sample => sample.point);
+  // Every existing authored guest schedule is within the current local day.
+  const schedules = from <= day && day <= to ? guestSchedules() : [];
+  const items = schedules.filter(item => item.status !== "cancelled"), completed = items.filter(item => item.status === "completed");
+  const categories = new Map<ApiComponents["ScheduleCategory"], ApiComponents["ReviewScheduleCategory"]>();
+  for (const item of items) {
+    const category = categories.get(item.category) ?? { category: item.category, itemCount: 0, completedCount: 0, plannedMinutes: 0 };
+    category.itemCount++; category.plannedMinutes += item.durationMinutes;
+    if (item.status === "completed") category.completedCount++;
+    categories.set(item.category, category);
+  }
+  return {
+    from, to, timezone: user.timezone,
+    schedule: {
+      totalItems: items.length, completedItems: completed.length, pendingItems: items.length - completed.length,
+      cancelledItems: schedules.length - items.length, completionRate: items.length ? completed.length / items.length : null,
+      totalPlannedMinutes: items.reduce((sum, item) => sum + item.durationMinutes, 0), completedPlannedMinutes: completed.reduce((sum, item) => sum + item.durationMinutes, 0),
+      byCategory: [...categories.values()].sort((a, b) => a.category.localeCompare(b.category)),
+    },
+    energy: {
+      daily, recordedDays: daily.length, averageScore: daily.length ? daily.reduce((sum, point) => sum + point.score, 0) / daily.length : null,
+      peakDay: daily.reduce<ApiComponents["ReviewEnergyDailyPoint"] | null>((peak, point) => !peak || point.score > peak.score ? point : peak, null),
+      lowestDay: daily.reduce<ApiComponents["ReviewEnergyDailyPoint"] | null>((lowest, point) => !lowest || point.score < lowest.score ? point : lowest, null),
+    },
+    // Guest rescue history is empty; no audit events are fabricated for the chart.
+    rescue: { totalCount: 0, appliedCount: 0, revertedCount: 0, byReason: { urgent_task: 0, team_meeting_overload: 0, wearable_fatigue: 0 }, byStrategy: { protect_deadline: 0, protect_recovery: 0, minimize_changes: 0 } },
+    wearable: {
+      latestWearableSyncAt: null, latestWearableRecordedAt: null, latestReplaySeedAt: timestamp, primaryWearableSource: "none",
+      periodSampleCounts: { health_connect: 0, ble_gatt: 0, replay_demo: samples.reduce((sum, sample) => sum + sample.replaySampleCount, 0) },
+    },
+  };
 }
 
 export function guestWorkspace(): ApiComponents["WorkspaceDTO"] {

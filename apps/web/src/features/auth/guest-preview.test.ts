@@ -4,6 +4,7 @@ import { unwrap } from "@/api/unwrap";
 import { useAuthStore } from "@/stores/auth-store";
 import { restoreSession } from "./session";
 import { dayRange, localDate } from "@/lib/datetime";
+import { handleGuestPreviewRequest } from "./guest-preview-api";
 
 const marker = "shixu:guest-preview";
 const realUser = { id: "real-user", displayName: "正式账户", email: "real@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
@@ -76,6 +77,69 @@ describe("guest API boundary", () => {
     const energy = unwrap(await client.GET("/api/v1/energy/today")); expect(energy.localDay).toBe("2026-11-29");
     const nextDay = dayRange("2026-11-30", energy.timezone);
     expect(unwrap(await client.GET("/api/v1/schedule/items", { params: { query: nextDay } })).items).toEqual([]);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("serves seven fixed replay review days and honest local schedule totals without network", async () => {
+    const { client, fetcher } = setup();
+    const response = await client.GET("/api/v1/review/summary", { params: { query: { from: "2026-11-24", to: "2026-11-30" } } });
+    expect(response.response.status).toBe(200);
+    const summary = unwrap(response);
+    expect(summary).toMatchObject({ from: "2026-11-24", to: "2026-11-30", timezone: "Asia/Shanghai" });
+    expect(summary.energy.recordedDays).toBe(7);
+    expect(summary.energy.averageScore).toBeCloseTo(534 / 7);
+    expect(summary.energy.peakDay).toEqual(summary.energy.daily[6]);
+    expect(summary.energy.lowestDay).toEqual(summary.energy.daily[2]);
+    expect(summary.energy.daily.map(point => point.localDay)).toEqual(["2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30"]);
+    for (const point of summary.energy.daily) expect(point).toMatchObject({ dataFreshness: "replay_demo", computedAt: expect.any(String) });
+    expect(summary.schedule).toMatchObject({ totalItems: 4, completedItems: 0, pendingItems: 4, cancelledItems: 0, completionRate: 0, totalPlannedMinutes: 225, completedPlannedMinutes: 0 });
+    expect(summary.schedule.byCategory).toEqual(expect.arrayContaining([
+      { category: "deep_work", itemCount: 1, completedCount: 0, plannedMinutes: 90 },
+      { category: "meeting", itemCount: 1, completedCount: 0, plannedMinutes: 60 },
+      { category: "recovery", itemCount: 1, completedCount: 0, plannedMinutes: 15 },
+      { category: "routine", itemCount: 1, completedCount: 0, plannedMinutes: 60 },
+    ]));
+    expect(summary.rescue).toEqual({ totalCount: 0, appliedCount: 0, revertedCount: 0, byReason: { urgent_task: 0, team_meeting_overload: 0, wearable_fatigue: 0 }, byStrategy: { protect_deadline: 0, protect_recovery: 0, minimize_changes: 0 } });
+    expect(summary.wearable).toMatchObject({ primaryWearableSource: "none", latestWearableSyncAt: null, latestWearableRecordedAt: null, latestReplaySeedAt: expect.any(String), periodSampleCounts: { health_connect: 0, ble_gatt: 0, replay_demo: 168 } });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("filters review samples to the requested dates without moving or inventing demo points", async () => {
+    const { client, fetcher } = setup();
+    const read = async (from: string, to: string) => {
+      const result = await client.GET("/api/v1/review/summary", { params: { query: { from, to } } });
+      expect(result.response.status).toBe(200);
+      return unwrap(result);
+    };
+    const full = await read("2026-11-24", "2026-11-30"), partial = await read("2026-11-26", "2026-11-28");
+    expect(partial.energy.daily).toEqual(full.energy.daily.slice(2, 5));
+    expect(partial.energy.recordedDays).toBe(3);
+    expect(partial.wearable.periodSampleCounts).toEqual({ health_connect: 0, ble_gatt: 0, replay_demo: 72 });
+    expect(partial.schedule).toMatchObject({ totalItems: 0, completionRate: null, totalPlannedMinutes: 0, byCategory: [] });
+    const empty = await read("2026-12-01", "2026-12-07");
+    expect(empty.energy).toEqual({ daily: [], recordedDays: 0, averageScore: null, peakDay: null, lowestDay: null });
+    expect(empty.schedule).toMatchObject({ totalItems: 0, completionRate: null, totalPlannedMinutes: 0, byCategory: [] });
+    expect(empty.wearable.periodSampleCounts).toEqual({ health_connect: 0, ble_gatt: 0, replay_demo: 0 });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("anchors review demo dates to the guest timezone and accepts a 62-day inclusive period", async () => {
+    const { client, fetcher } = setup("America/Los_Angeles");
+    const response = await client.GET("/api/v1/review/summary", { params: { query: { from: "2026-10-01", to: "2026-12-01" } } });
+    expect(response.response.status).toBe(200);
+    const summary = unwrap(response);
+    expect(summary.timezone).toBe("America/Los_Angeles");
+    expect(summary.energy.daily.map(point => point.localDay)).toEqual(["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29"]);
+    expect(summary.schedule.totalItems).toBe(4);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it.each([
+    "", "from=2026-11-24", "to=2026-11-30", "from=&to=2026-11-30",
+    "from=2026-02-30&to=2026-03-01", "from=2026-2-01&to=2026-03-01", "from=2026-11-30T00:00:00Z&to=2026-11-30",
+    "from=2026-12-01&to=2026-11-30", "from=2026-10-01&to=2026-12-02",
+  ])("rejects invalid guest review periods locally with 422 Problem Details: %s", async query => {
+    const { fetcher } = setup();
+    const response = await handleGuestPreviewRequest(`http://localhost/api/v1/review/summary?${query}`);
+    expect(response.status).toBe(422);
+    expect(response.headers.get("Content-Type")).toContain("application/problem+json");
+    expect(await response.json()).toMatchObject({ type: expect.any(String), title: expect.any(String), status: 422, code: expect.stringMatching(/VALIDATION_FAILED|RANGE_TOO_LARGE/), detail: expect.any(String) });
     expect(fetcher).not.toHaveBeenCalled();
   });
   it("returns the current local theme from auth/me", async () => {

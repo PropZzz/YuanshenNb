@@ -1,5 +1,5 @@
 {
-  "day": "2026-12-01",
+  "day": "2026-12-04",
   "fixture": "read-only visual test data; not production data",
   "routes": [
     {
@@ -7,12 +7,12 @@
       "route": "/focus",
       "filename": "desktop-focus.png",
       "kind": "route",
-      "title": "12月1日星期二",
+      "title": "12月4日星期五",
       "dialogTitle": null,
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1472,
+      "mainHeight": 1494,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -453,7 +453,7 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1893,
+      "mainHeight": 2386,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -530,7 +530,7 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1312,
+      "mainHeight": 1737,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -684,7 +684,7 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 2220,
+      "mainHeight": 2661,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -1020,7 +1020,7 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1472,
+      "mainHeight": 1494,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -1097,7 +1097,7 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1472,
+      "mainHeight": 1494,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -1638,12 +1638,12 @@
       "route": "/focus",
       "filename": "desktop-dark-focus.png",
       "kind": "route",
-      "title": "12月1日星期二",
+      "title": "12月4日星期五",
       "dialogTitle": null,
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1472,
+      "mainHeight": 1494,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -2084,7 +2084,7 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1893,
+      "mainHeight": 2386,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -2161,7 +2161,7 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1312,
+      "mainHeight": 1737,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -2315,7 +2315,7 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 2220,
+      "mainHeight": 2661,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -2651,7 +2651,7 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1472,
+      "mainHeight": 1494,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -2728,7 +2728,7 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1472,
+      "mainHeight": 1494,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -3269,12 +3269,12 @@
       "route": "/focus",
       "filename": "mobile-focus.png",
       "kind": "route",
-      "title": "12月1日星期二",
+      "title": "12月4日星期五",
       "dialogTitle": null,
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2481,
+      "mainHeight": 2968,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -3715,7 +3715,7 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 3251,
+      "mainHeight": 3284,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -3792,7 +3792,7 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2655,
+      "mainHeight": 3198,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -3946,7 +3946,7 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 3696,
+      "mainHeight": 4260,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -4282,7 +4282,7 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2481,
+      "mainHeight": 2968,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -4359,7 +4359,7 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2481,
+      "mainHeight": 2968,
       "bodyBackground": "rgb(246, 248, 249)",
       "overflow": false,
       "refinement": {
@@ -4900,12 +4900,12 @@
       "route": "/focus",
       "filename": "mobile-dark-focus.png",
       "kind": "route",
-      "title": "12月1日星期二",
+      "title": "12月4日星期五",
       "dialogTitle": null,
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2481,
+      "mainHeight": 2968,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -5346,7 +5346,7 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 3251,
+      "mainHeight": 3284,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -5423,7 +5423,7 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2655,
+      "mainHeight": 3198,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -5577,7 +5577,7 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 3696,
+      "mainHeight": 4260,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -5913,7 +5913,7 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2481,
+      "mainHeight": 2968,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {
@@ -5990,7 +5990,7 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2481,
+      "mainHeight": 2968,
       "bodyBackground": "rgb(10, 17, 19)",
       "overflow": false,
       "refinement": {

@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from "@playwright/test";
 import type { components } from "../src/api/schema";
 import { assertVisualRefinement } from "./visual-refinement-checks.mjs";
+import { emptyReviewSummary } from "../src/features/review/__fixtures__/summary";
 
 async function touchTargets(locator: Locator, violations: string[]) {
   for (const button of await locator.all()) {
@@ -33,6 +34,12 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       } satisfies components["schemas"]["EnergyTodayResponse"];
       else if (pathname.endsWith("/schedule/items")) body = { items: [] };
       else if (pathname.endsWith("/rescue/history")) body = { snapshots: [] };
+      else if (pathname.endsWith("/review/summary")) {
+        const from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
+        const summary = emptyReviewSummary(from, to);
+        const point: components["schemas"]["ReviewEnergyDailyPoint"] = { localDay: from, score: 60, tier: "steady", dataFreshness: "baseline_only", computedAt: `${from}T01:00:00Z` };
+        body = { ...summary, energy: { daily: [point], recordedDays: 1, averageScore: 60, peakDay: point, lowestDay: point } } satisfies components["schemas"]["ReviewSummaryResponse"];
+      }
       else if (pathname.endsWith("/workspaces")) body = { workspaces: [] };
       return route.fulfill({ json: body });
     });
@@ -41,6 +48,11 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       await expect(page.locator(".workbench-content .state-panel[role=status]")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
       await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
+      if (route === "/review") {
+        await expect(page.getByText("周期精力均值", { exact: true })).toBeVisible();
+        await expect(page.getByRole("img", { name: "周期精力走势", exact: true })).toBeVisible();
+      }
+      if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await touchTargets(page.locator(".calendar-toolbar button, .legacy-page button, .workbench-topbar button:visible"), violations);
       if (route === "/calendar") {
@@ -76,6 +88,8 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
     await expect(page).toHaveURL(/\/energy$/);
     await expect(nav.getByRole("link", { name: "情绪与能量", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "情绪与能量追踪" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "独立 App 穿戴同步通道" })).toBeVisible();
+    await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
     await assertVisualRefinement(page, "/energy", theme);
     await expect(page.locator(".mobile-quick-add")).toBeVisible();
     await page.locator(".mobile-quick-add").click();

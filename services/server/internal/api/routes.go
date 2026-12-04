@@ -340,6 +340,7 @@ type RouteHandlers struct {
 	Auth       AuthHandlers
 	Biometrics BiometricsHandlers
 	Energy     EnergyHandlers
+	Review     ReviewHandlers
 	Schedule   ScheduleHandlers
 	Workspaces WorkspacesHandlers
 }
@@ -396,12 +397,28 @@ func RegisterContractRoutes(humaAPI huma.API, h RouteHandlers, opts RouteOptions
 	if h.Energy != nil || opts.AllowUnimplementedStubs {
 		registerEnergyRoutes(protectedGroup, h.Energy)
 	}
+	if h.Review != nil || opts.AllowUnimplementedStubs {
+		registerReviewRoutes(protectedGroup, h.Review)
+	}
 	if h.Schedule != nil || opts.AllowUnimplementedStubs {
 		registerScheduleRoutes(protectedGroup, h.Schedule)
 	}
 	if h.Workspaces != nil || opts.AllowUnimplementedStubs {
 		registerWorkspacesRoutes(protectedGroup, h.Workspaces)
 	}
+}
+
+func registerReviewRoutes(api huma.API, h ReviewHandlers) {
+	huma.Register(api, huma.Operation{
+		OperationID: "getReviewSummary",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/review/summary",
+		Summary:     "按用户本地日期汇总最多 62 天的日程、已存精力、全量救援审计与真实穿戴同步诊断",
+		Tags:        []string{"Review"},
+		Errors:      []int{http.StatusUnauthorized, http.StatusUnprocessableEntity},
+	}, pick(h, h == nil, func(x ReviewHandlers) func(context.Context, *ReviewSummaryInput) (*ReviewSummaryOutput, error) {
+		return x.GetReviewSummary
+	}))
 }
 
 func registerSystemRoutes(api huma.API, h SystemHandlers) {
@@ -511,12 +528,14 @@ func registerBiometricsRoutes(api huma.API, h BiometricsHandlers) {
 	isNil := h == nil
 
 	huma.Register(api, huma.Operation{
-		OperationID: "ingestBiometricSamplesBatch",
-		Method:      http.MethodPost,
-		Path:        "/api/v1/biometrics/samples/batch",
-		Summary:     "批量上报穿戴生理样本（按 externalId 幂等去重并触发精力重算）",
-		Tags:        []string{"Biometrics"},
-		Errors:      []int{http.StatusUnauthorized, http.StatusUnprocessableEntity},
+		OperationID:  "ingestBiometricSamplesBatch",
+		Method:       http.MethodPost,
+		Path:         "/api/v1/biometrics/samples/batch",
+		MaxBodyBytes: 2 << 20,
+		Summary:      "批量上报穿戴生理样本（按 externalId 幂等去重并触发精力重算）",
+		Description:  "完整 JSON 请求体最大 2 MiB（2,097,152 字节），超限返回 413；每批最多 500 条样本。",
+		Tags:         []string{"Biometrics"},
+		Errors:       []int{http.StatusUnauthorized, http.StatusRequestEntityTooLarge, http.StatusUnprocessableEntity},
 	}, pick(h, isNil, func(x BiometricsHandlers) func(context.Context, *BiometricBatchInput) (*BiometricBatchOutput, error) {
 		return x.IngestBiometricSamplesBatch
 	}))

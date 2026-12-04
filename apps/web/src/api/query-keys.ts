@@ -15,6 +15,10 @@ export const queryKeys = {
     items: (from: string, to: string) => ["schedule", "items", from, to] as const,
     rescueHistory: ["schedule", "rescue", "history"] as const,
   },
+  review: {
+    all: ["review"] as const,
+    summary: (from: string, to: string) => ["review", "summary", from, to] as const,
+  },
   workspaces: {
     all: ["workspaces"] as const,
     members: (workspaceId: string) => ["workspace", workspaceId, "members"] as const,

@@ -133,7 +133,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** 批量上报穿戴生理样本（按 externalId 幂等去重并触发精力重算） */
+        /**
+         * 批量上报穿戴生理样本（按 externalId 幂等去重并触发精力重算）
+         * @description 完整 JSON 请求体最大 2 MiB（2,097,152 字节），超限返回 413；每批最多 500 条样本。
+         */
         post: operations["ingestBiometricSamplesBatch"];
         delete?: never;
         options?: never;
@@ -185,6 +188,23 @@ export interface paths {
         };
         /** 数据库与服务连通性探针 */
         get: operations["getHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/review/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按用户本地日期汇总最多 62 天的日程、已存精力、全量救援审计与真实穿戴同步诊断 */
+        get: operations["getReviewSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1012,6 +1032,151 @@ export interface components {
             /** Format: uuid */
             userId: string;
         };
+        ReviewEnergyDailyPoint: {
+            /**
+             * Format: date-time
+             * @description 已存快照的 UTC 计算时间
+             */
+            computedAt: string;
+            dataFreshness: components["schemas"]["DataFreshness"];
+            /** Format: date */
+            localDay: string;
+            /** Format: int64 */
+            score: number;
+            tier: components["schemas"]["EnergyTier"];
+        };
+        ReviewEnergySummary: {
+            /**
+             * Format: double
+             * @description daily 分数的算术均值；无记录时为 null
+             */
+            averageScore: number | null;
+            /** @description 按本地日期升序，每日仅取 computed_at 最新的已存快照；不重算、不补造缺失日期 */
+            daily: components["schemas"]["ReviewEnergyDailyPoint"][];
+            /** @description 最低分已存日期，平分时取最早日期；无记录时为 null */
+            lowestDay: components["schemas"]["ReviewEnergyDailyPoint"] | null;
+            /** @description 最高分已存日期，平分时取最早日期；无记录时为 null */
+            peakDay: components["schemas"]["ReviewEnergyDailyPoint"] | null;
+            /** Format: int64 */
+            recordedDays: number;
+        };
+        ReviewRescueByReason: {
+            /** Format: int64 */
+            team_meeting_overload: number;
+            /** Format: int64 */
+            urgent_task: number;
+            /** Format: int64 */
+            wearable_fatigue: number;
+        };
+        ReviewRescueByStrategy: {
+            /** Format: int64 */
+            minimize_changes: number;
+            /** Format: int64 */
+            protect_deadline: number;
+            /** Format: int64 */
+            protect_recovery: number;
+        };
+        ReviewRescueSummary: {
+            /** Format: int64 */
+            appliedCount: number;
+            /** @description 周期全部快照按触发原因分组，包含 applied 与 reverted */
+            byReason: components["schemas"]["ReviewRescueByReason"];
+            /** @description 周期全部快照按采纳策略分组，包含 applied 与 reverted */
+            byStrategy: components["schemas"]["ReviewRescueByStrategy"];
+            /** Format: int64 */
+            revertedCount: number;
+            /** Format: int64 */
+            totalCount: number;
+        };
+        ReviewScheduleCategory: {
+            category: components["schemas"]["ScheduleCategory"];
+            /** Format: int64 */
+            completedCount: number;
+            /** Format: int64 */
+            itemCount: number;
+            /** Format: int64 */
+            plannedMinutes: number;
+        };
+        ReviewScheduleSummary: {
+            /** @description 仅含相交非取消日程中存在的类别，按 category 排序；plannedMinutes 使用完整日程时长 */
+            byCategory: components["schemas"]["ReviewScheduleCategory"][];
+            /**
+             * Format: int64
+             * @description 与周期相交的 cancelled 条数，不计入 totalItems 与时长
+             */
+            cancelledItems: number;
+            /** Format: int64 */
+            completedItems: number;
+            /**
+             * Format: int64
+             * @description 相交已完成日程的完整 duration_minutes 之和，不按周期边界裁剪
+             */
+            completedPlannedMinutes: number;
+            /**
+             * Format: double
+             * @description completedItems / totalItems，0..1 浮点占比；无有效日程时为 null
+             */
+            completionRate: number | null;
+            /**
+             * Format: int64
+             * @description planned 与 in_progress 条数之和
+             */
+            pendingItems: number;
+            /**
+             * Format: int64
+             * @description 与周期相交且非 cancelled 的日程条数；跨边界日程只计一次
+             */
+            totalItems: number;
+            /**
+             * Format: int64
+             * @description 相交非取消日程的完整 duration_minutes 之和，不按周期边界裁剪
+             */
+            totalPlannedMinutes: number;
+        };
+        ReviewSummaryResponse: {
+            energy: components["schemas"]["ReviewEnergySummary"];
+            /** Format: date */
+            from: string;
+            rescue: components["schemas"]["ReviewRescueSummary"];
+            schedule: components["schemas"]["ReviewScheduleSummary"];
+            /** @description 解释日期边界的用户 IANA 时区；无效或缺失时回退 Asia/Shanghai */
+            timezone: string;
+            /** Format: date */
+            to: string;
+            wearable: components["schemas"]["ReviewWearableSummary"];
+        };
+        ReviewWearableSampleCounts: {
+            /** Format: int64 */
+            ble_gatt: number;
+            /** Format: int64 */
+            health_connect: number;
+            /** Format: int64 */
+            replay_demo: number;
+        };
+        ReviewWearableSummary: {
+            /**
+             * Format: date-time
+             * @description 全历史 replay_demo 样本的 MAX(created_at)（最近回放写入时间），UTC；无记录为 null
+             */
+            latestReplaySeedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 全历史真实 health_connect/ble_gatt 的 MAX(recorded_at)，UTC；无记录为 null
+             */
+            latestWearableRecordedAt: string | null;
+            /**
+             * Format: date-time
+             * @description 全历史真实 health_connect/ble_gatt 的 MAX(created_at)，UTC；不含 replay_demo；无记录为 null
+             */
+            latestWearableSyncAt: string | null;
+            /** @description 按 recorded_at 落在用户本地周期换算的 UTC 半开区间内计数，不按 created_at */
+            periodSampleCounts: components["schemas"]["ReviewWearableSampleCounts"];
+            /**
+             * @description 全历史真实样本按 created_at DESC、recorded_at DESC、id DESC 排序的首条来源；无真实样本为 none
+             * @enum {string}
+             */
+            primaryWearableSource: "health_connect" | "ble_gatt" | "none";
+        };
         /** @enum {string} */
         ScheduleCategory: "deep_work" | "meeting" | "recovery" | "routine" | "urgent";
         ScheduleItemDTO: {
@@ -1768,6 +1933,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["ProblemDetail"];
                 };
             };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
             /** @description Unprocessable Entity */
             422: {
                 headers: {
@@ -1956,6 +2130,58 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getReviewSummary: {
+        parameters: {
+            query: {
+                /** @description 用户本地起始日期 YYYY-MM-DD；闭区间最多 62 个自然日 */
+                from: string;
+                /** @description 用户本地结束日期 YYYY-MM-DD（含当日），不得早于 from */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewSummaryResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

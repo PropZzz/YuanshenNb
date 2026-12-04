@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useAuthStore } from "@/stores/auth-store";
 import { BluetoothPage, DiagnosticsPage, GoalsPage, IntegrationsPage, MicrotasksPage, ReviewPage } from "./legacy-pages";
+import { emptyReviewSummary } from "@/features/review/__fixtures__/summary";
 import { exportLocalData, localWorkspaceKey, makeLocalTask } from "./local-data";
 
 const clients: QueryClient[] = [];
@@ -18,6 +19,7 @@ beforeEach(() => {
   useAuthStore.getState().setSession("access", { id: "local-user", displayName: "测试用户", email: "local@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname;
+    if (path.endsWith("/review/summary")) return json(emptyReviewSummary());
     if (path.endsWith("/health")) return json({ ok: true, dbStatus: "up", serverTime: "2026-11-19T06:00:00Z", version: "2.4-real" });
     if (path.endsWith("/energy/today")) return json({ score: 37, tier: "strained", dataFreshness: "baseline_only", localDay: "2026-11-19", timezone: "Asia/Shanghai", computedAt: "2026-11-19T06:00:00Z", diagnostics: { baselineReadyDays: 0 }, drivers: { summary: "节律基线" }, hourlyCurve: [], focusShields: [] });
     if (path.endsWith("/rescue/history")) return json({ snapshots: [] });

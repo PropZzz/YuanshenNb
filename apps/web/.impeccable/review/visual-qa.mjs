@@ -11,9 +11,30 @@ const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Shanghai", year: 
 const user = { id: "visual-qa-user", displayName: "时序验收", email: "visual@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-20T00:00:00Z" };
 const workspace = { id: "visual-qa-team", name: "节律协作组", description: "", ownerId: user.id, inviteCode: "QA-TEAM", memberCount: 1, myRole: "owner", myPrivacyLevel: "busy_only", createdAt: user.createdAt, updatedAt: user.updatedAt };
 const member = { workspaceId: workspace.id, userId: user.id, displayName: user.displayName, timezone: user.timezone, role: "owner", privacyLevel: "busy_only", joinedAt: user.createdAt };
+/** @type {import("../../src/api/schema").components["schemas"]["ScheduleItemDTO"]} */
 const task = { id: "visual-qa-schedule", userId: user.id, title: "准备季度路线图", notes: "整理核心议题与决策材料", category: "deep_work", cognitiveLoad: "medium", flexibility: "flexible", status: "planned", startAt: new Date(`${day}T09:00:00+08:00`).toISOString(), endAt: new Date(`${day}T10:30:00+08:00`).toISOString(), durationMinutes: 90, reminderMinutes: 10, createdAt: user.createdAt, updatedAt: user.updatedAt };
 const energy = { localDay: day, timezone: user.timezone, computedAt: new Date().toISOString(), score: 72, tier: "steady", dataFreshness: "baseline_only", drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 31, cognitiveLoadDrainScore: -2, recoveryBufferBonusScore: 13, summary: "使用服务端节律基线与今日安排生成估算；尚未连接穿戴样本。" }, diagnostics: { baselineReadyDays: 0 }, focusShields: [], hourlyCurve: [1, 2, 3, 4, 5, 6].map((hour, index) => ({ hourStartAt: new Date(`${day}T${String(hour).padStart(2, "0")}:00:00+08:00`).toISOString(), score: [54, 61, 72, 68, 57, 48][index], tier: ["strained", "steady", "steady", "steady", "steady", "strained"][index] })) };
 const energyProfile = { userId: user.id, chronotype: "balanced", workStartMinute: 540, workEndMinute: 1080, minRecoveryBufferMin: 15, preferredFocusWindows: [], updatedAt: user.updatedAt };
+const reviewSamples = /** @type {const} */ ([[64, "steady"], [78, "peak"], [68, "steady"], [82, "peak"], [57, "steady"], [69, "steady"], [72, "steady"]]);
+/** @type {import("../../src/api/schema").components["schemas"]["ReviewEnergyDailyPoint"][]} */
+const reviewDaily = reviewSamples.map(([score, tier], index) => {
+  const date = new Date(`${day}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + index - 6);
+  const localDay = date.toISOString().slice(0, 10);
+  return { localDay, score, tier, dataFreshness: "baseline_only", computedAt: localDay === day ? energy.computedAt : new Date(`${localDay}T23:00:00+08:00`).toISOString() };
+});
+/** @returns {import("../../src/api/schema").components["schemas"]["ReviewSummaryResponse"]} */
+function reviewSummary(from, to) {
+  const daily = reviewDaily.filter(point => point.localDay >= from && point.localDay <= to);
+  const included = from <= day && day <= to;
+  return {
+    from, to, timezone: user.timezone,
+    schedule: { totalItems: included ? 1 : 0, completedItems: 0, pendingItems: included ? 1 : 0, cancelledItems: 0, completionRate: included ? 0 : null, totalPlannedMinutes: included ? task.durationMinutes : 0, completedPlannedMinutes: 0, byCategory: included ? [{ category: task.category, itemCount: 1, completedCount: 0, plannedMinutes: task.durationMinutes }] : [] },
+    energy: { daily, recordedDays: daily.length, averageScore: daily.length ? daily.reduce((sum, point) => sum + point.score, 0) / daily.length : null, peakDay: daily.length ? daily.reduce((peak, point) => point.score > peak.score ? point : peak) : null, lowestDay: daily.length ? daily.reduce((lowest, point) => point.score < lowest.score ? point : lowest) : null },
+    rescue: { totalCount: 0, appliedCount: 0, revertedCount: 0, byReason: { urgent_task: 0, team_meeting_overload: 0, wearable_fatigue: 0 }, byStrategy: { protect_deadline: 0, protect_recovery: 0, minimize_changes: 0 } },
+    wearable: { latestWearableSyncAt: null, latestWearableRecordedAt: null, latestReplaySeedAt: null, primaryWearableSource: "none", periodSampleCounts: { health_connect: 0, ble_gatt: 0, replay_demo: 0 } },
+  };
+}
 const ok = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, locale: "zh-CN", timezoneId: user.timezone, colorScheme: "light" });
@@ -29,7 +50,8 @@ await page.route("**/api/v1/**", async route => {
   if (pathname === "/api/v1/health") return ok(route, { ok: true, version: "2.0.0", dbStatus: "up", serverTime: new Date().toISOString() });
   if (pathname === "/api/v1/energy/today") return ok(route, energy);
   if (pathname === "/api/v1/energy/profile") return ok(route, energyProfile);
-  if (pathname === "/api/v1/schedule/items") return ok(route, { items: [task], baselineVersion: "qa-baseline", baselineLocalDay: day });
+  if (pathname === "/api/v1/review/summary") return ok(route, reviewSummary(url.searchParams.get("from"), url.searchParams.get("to")));
+  if (pathname === "/api/v1/schedule/items") return ok(route, { items: [task].filter(item => Date.parse(item.startAt) < Date.parse(url.searchParams.get("to")) && Date.parse(item.endAt) > Date.parse(url.searchParams.get("from"))), baselineVersion: "qa-baseline", baselineLocalDay: day });
   if (pathname.endsWith("/rescue/history")) return ok(route, { snapshots: [] });
   if (pathname === "/api/v1/workspaces") return ok(route, { workspaces: [workspace] });
   if (pathname.endsWith("/members")) return ok(route, { workspaceId: workspace.id, members: [member] });
@@ -51,7 +73,8 @@ const drawers = [
   ["goals", "/goals?panel=new", "新建目标"],
   ["integrations", "/integrations", "跨平台接入与文本解析"],
 ];
-const sizes = [["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]];
+const sizes = /** @type {const} */ ([["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]]);
+const themes = /** @type {const} */ (["light", "dark"]);
 const reports = [], authRequests = [], fontChecks = [];
 
 async function ready(target, dialog) {
@@ -97,7 +120,7 @@ async function capture(target, { size, theme, route, filename, kind = "route", d
 try {
   for (const [size, viewport] of sizes) {
     await page.setViewportSize(viewport);
-    for (const theme of ["light", "dark"]) {
+    for (const theme of themes) {
       user.themeMode = theme;
       const prefix = `${size}-${theme === "dark" ? "dark-" : ""}`;
       for (const [name, route] of routes) {
@@ -121,7 +144,7 @@ try {
   }
 
   // Separate signed-out contexts prove the auth preview does not query protected APIs or WS tickets.
-  for (const [size, viewport] of sizes) for (const theme of ["light", "dark"]) {
+  for (const [size, viewport] of sizes) for (const theme of themes) {
     const guest = await browser.newContext({ viewport, locale: "zh-CN", timezoneId: user.timezone, colorScheme: theme });
     const auth = await guest.newPage();
     auth.on("pageerror", error => errors.push(error.message));

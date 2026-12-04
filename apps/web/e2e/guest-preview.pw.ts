@@ -139,6 +139,15 @@ for (const theme of ["light", "dark"] as const) {
 
     for (const [label, route] of [["微任务", "/microtasks"], ["目标", "/goals"], ["智能复盘", "/review"], ["接入与诊断", "/diagnostics"], ["我的", "/profile"], ["账户设置", "/settings"], ["蓝牙设备", "/bluetooth"], ["跨平台接入", "/integrations"]]) {
       await visit(page, label); await expect(page).toHaveURL(new RegExp(`${route}$`)); await fits(page);
+      if (route === "/review") {
+        await expect(page.getByText("周期精力均值", { exact: true })).toBeVisible();
+        await expect(page.getByRole("img", { name: "周期精力走势", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "月度概览", exact: true }).click(); await ready(page);
+        await page.getByRole("button", { name: "上个周期", exact: true }).click(); await ready(page); await fits(page);
+        await page.getByRole("button", { name: "当前月", exact: true }).click(); await ready(page);
+        await page.getByRole("button", { name: "周度审计", exact: true }).click(); await ready(page);
+      }
+      if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
       if (route === "/integrations") {
         await expect(page.getByRole("dialog", { name: "跨平台接入与文本解析" })).toBeVisible();
         await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);

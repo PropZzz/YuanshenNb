@@ -114,6 +114,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     : { type: "spring" as const, bounce: 0, visualDuration: 0.24 };
   const desktopPath = desktopParent[location.pathname] ?? location.pathname;
   const mobilePath = mobileParent[location.pathname] ?? location.pathname;
+  // Blocking interactions must not scale the live page and its fixed navigation.
   const modalRecessed = Boolean(previewLocked || switchAccountOpen);
 
   useEffect(() => {
@@ -300,7 +301,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     <LayoutGroup id={navigationId}>
       <div
         ref={shellRef}
-        className={`workbench-shell ${collapsed ? "sidebar-collapsed" : ""} ${modalRecessed ? "is-recessed" : ""}`}
+        className={`workbench-shell ${collapsed ? "sidebar-collapsed" : ""} ${previewLocked ? "is-recessed" : ""}`}
         aria-hidden={modalRecessed || undefined}
         onClickCapture={followLink}
       >

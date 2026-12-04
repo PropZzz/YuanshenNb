@@ -9,6 +9,7 @@ import (
 	"github.com/shixu-app/server/internal/config"
 	"github.com/shixu-app/server/internal/engine"
 	"github.com/shixu-app/server/internal/realtime"
+	"github.com/shixu-app/server/internal/review"
 	"github.com/shixu-app/server/internal/schedule"
 	"github.com/shixu-app/server/internal/workspace"
 )
@@ -23,6 +24,7 @@ func newRuntimeDeps(cfg config.Config, pool *pgxpool.Pool) RouterDeps {
 	rescue := schedule.NewRescueService(pool, energyEngine, engine.NewRescueEngine(), biometrics.LoadInput)
 	personal := apiadapter.NewPersonal(pool, biometricsService, calendar, rescue, hub)
 	team := apiadapter.NewTeam(workspace.NewService(pool, engine.NewTeamPlannerEngine(), biometricsService), personal)
+	reviewHTTP := apiadapter.NewReview(review.NewService(pool))
 	authHTTP.OnChange = personal.Recompute
-	return RouterDeps{Pinger: pool, Handlers: api.RouteHandlers{Auth: authHTTP, Biometrics: personal, Energy: personal, Schedule: personal, Workspaces: team}, AuthMiddleware: authHTTP.Middleware, WSHandler: hub}
+	return RouterDeps{Pinger: pool, Handlers: api.RouteHandlers{Auth: authHTTP, Biometrics: personal, Energy: personal, Review: reviewHTTP, Schedule: personal, Workspaces: team}, AuthMiddleware: authHTTP.Middleware, WSHandler: hub}
 }

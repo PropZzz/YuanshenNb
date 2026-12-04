@@ -1890,6 +1890,398 @@
         ],
         "type": "object"
       },
+      "ReviewEnergyDailyPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "computedAt": {
+            "description": "已存快照的 UTC 计算时间",
+            "format": "date-time",
+            "type": "string"
+          },
+          "dataFreshness": {
+            "$ref": "#/components/schemas/DataFreshness"
+          },
+          "localDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "score": {
+            "format": "int64",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tier": {
+            "$ref": "#/components/schemas/EnergyTier"
+          }
+        },
+        "required": [
+          "localDay",
+          "score",
+          "tier",
+          "dataFreshness",
+          "computedAt"
+        ],
+        "type": "object"
+      },
+      "ReviewEnergySummary": {
+        "additionalProperties": false,
+        "properties": {
+          "averageScore": {
+            "description": "daily 分数的算术均值；无记录时为 null",
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "daily": {
+            "description": "按本地日期升序，每日仅取 computed_at 最新的已存快照；不重算、不补造缺失日期",
+            "items": {
+              "$ref": "#/components/schemas/ReviewEnergyDailyPoint"
+            },
+            "type": "array"
+          },
+          "lowestDay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEnergyDailyPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最低分已存日期，平分时取最早日期；无记录时为 null"
+          },
+          "peakDay": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewEnergyDailyPoint"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "最高分已存日期，平分时取最早日期；无记录时为 null"
+          },
+          "recordedDays": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "daily",
+          "recordedDays",
+          "averageScore",
+          "peakDay",
+          "lowestDay"
+        ],
+        "type": "object"
+      },
+      "ReviewRescueByReason": {
+        "additionalProperties": false,
+        "properties": {
+          "team_meeting_overload": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "urgent_task": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "wearable_fatigue": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "urgent_task",
+          "team_meeting_overload",
+          "wearable_fatigue"
+        ],
+        "type": "object"
+      },
+      "ReviewRescueByStrategy": {
+        "additionalProperties": false,
+        "properties": {
+          "minimize_changes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protect_deadline": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "protect_recovery": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "protect_deadline",
+          "protect_recovery",
+          "minimize_changes"
+        ],
+        "type": "object"
+      },
+      "ReviewRescueSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "appliedCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "byReason": {
+            "$ref": "#/components/schemas/ReviewRescueByReason",
+            "description": "周期全部快照按触发原因分组，包含 applied 与 reverted"
+          },
+          "byStrategy": {
+            "$ref": "#/components/schemas/ReviewRescueByStrategy",
+            "description": "周期全部快照按采纳策略分组，包含 applied 与 reverted"
+          },
+          "revertedCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "totalCount",
+          "appliedCount",
+          "revertedCount",
+          "byReason",
+          "byStrategy"
+        ],
+        "type": "object"
+      },
+      "ReviewScheduleCategory": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ScheduleCategory"
+          },
+          "completedCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "itemCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "plannedMinutes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "category",
+          "itemCount",
+          "completedCount",
+          "plannedMinutes"
+        ],
+        "type": "object"
+      },
+      "ReviewScheduleSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "byCategory": {
+            "description": "仅含相交非取消日程中存在的类别，按 category 排序；plannedMinutes 使用完整日程时长",
+            "items": {
+              "$ref": "#/components/schemas/ReviewScheduleCategory"
+            },
+            "type": "array"
+          },
+          "cancelledItems": {
+            "description": "与周期相交的 cancelled 条数，不计入 totalItems 与时长",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "completedItems": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "completedPlannedMinutes": {
+            "description": "相交已完成日程的完整 duration_minutes 之和，不按周期边界裁剪",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "completionRate": {
+            "description": "completedItems / totalItems，0..1 浮点占比；无有效日程时为 null",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pendingItems": {
+            "description": "planned 与 in_progress 条数之和",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalItems": {
+            "description": "与周期相交且非 cancelled 的日程条数；跨边界日程只计一次",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalPlannedMinutes": {
+            "description": "相交非取消日程的完整 duration_minutes 之和，不按周期边界裁剪",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "totalItems",
+          "completedItems",
+          "pendingItems",
+          "cancelledItems",
+          "completionRate",
+          "totalPlannedMinutes",
+          "completedPlannedMinutes",
+          "byCategory"
+        ],
+        "type": "object"
+      },
+      "ReviewSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "energy": {
+            "$ref": "#/components/schemas/ReviewEnergySummary"
+          },
+          "from": {
+            "format": "date",
+            "type": "string"
+          },
+          "rescue": {
+            "$ref": "#/components/schemas/ReviewRescueSummary"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/ReviewScheduleSummary"
+          },
+          "timezone": {
+            "description": "解释日期边界的用户 IANA 时区；无效或缺失时回退 Asia/Shanghai",
+            "type": "string"
+          },
+          "to": {
+            "format": "date",
+            "type": "string"
+          },
+          "wearable": {
+            "$ref": "#/components/schemas/ReviewWearableSummary"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timezone",
+          "schedule",
+          "energy",
+          "rescue",
+          "wearable"
+        ],
+        "type": "object"
+      },
+      "ReviewWearableSampleCounts": {
+        "additionalProperties": false,
+        "properties": {
+          "ble_gatt": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "health_connect": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "replay_demo": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "health_connect",
+          "ble_gatt",
+          "replay_demo"
+        ],
+        "type": "object"
+      },
+      "ReviewWearableSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "latestReplaySeedAt": {
+            "description": "全历史 replay_demo 样本的 MAX(created_at)（最近回放写入时间），UTC；无记录为 null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestWearableRecordedAt": {
+            "description": "全历史真实 health_connect/ble_gatt 的 MAX(recorded_at)，UTC；无记录为 null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latestWearableSyncAt": {
+            "description": "全历史真实 health_connect/ble_gatt 的 MAX(created_at)，UTC；不含 replay_demo；无记录为 null",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "periodSampleCounts": {
+            "$ref": "#/components/schemas/ReviewWearableSampleCounts",
+            "description": "按 recorded_at 落在用户本地周期换算的 UTC 半开区间内计数，不按 created_at"
+          },
+          "primaryWearableSource": {
+            "description": "全历史真实样本按 created_at DESC、recorded_at DESC、id DESC 排序的首条来源；无真实样本为 none",
+            "enum": [
+              "health_connect",
+              "ble_gatt",
+              "none"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "latestWearableSyncAt",
+          "latestWearableRecordedAt",
+          "latestReplaySeedAt",
+          "primaryWearableSource",
+          "periodSampleCounts"
+        ],
+        "type": "object"
+      },
       "ScheduleCategory": {
         "enum": [
           "deep_work",
@@ -3479,6 +3871,7 @@
     },
     "/api/v1/biometrics/samples/batch": {
       "post": {
+        "description": "完整 JSON 请求体最大 2 MiB（2,097,152 字节），超限返回 413；每批最多 500 条样本。",
         "operationId": "ingestBiometricSamplesBatch",
         "requestBody": {
           "content": {
@@ -3510,6 +3903,16 @@
               }
             },
             "description": "Unauthorized"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           },
           "422": {
             "content": {
@@ -3760,6 +4163,90 @@
         "summary": "数据库与服务连通性探针",
         "tags": [
           "System"
+        ]
+      }
+    },
+    "/api/v1/review/summary": {
+      "get": {
+        "operationId": "getReviewSummary",
+        "parameters": [
+          {
+            "description": "用户本地起始日期 YYYY-MM-DD；闭区间最多 62 个自然日",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "description": "用户本地起始日期 YYYY-MM-DD；闭区间最多 62 个自然日",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "用户本地结束日期 YYYY-MM-DD（含当日），不得早于 from",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "description": "用户本地结束日期 YYYY-MM-DD（含当日），不得早于 from",
+              "format": "date",
+              "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewSummaryResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "按用户本地日期汇总最多 62 天的日程、已存精力、全量救援审计与真实穿戴同步诊断",
+        "tags": [
+          "Review"
         ]
       }
     },
@@ -5467,6 +5954,10 @@
     {
       "description": "个人精力电量、24h 节律曲线、保护窗与基线档案",
       "name": "Energy"
+    },
+    {
+      "description": "个人多日只读复盘与独立 App 真实穿戴同步诊断",
+      "name": "Review"
     },
     {
       "description": "个人统一时间块 CRUD 与突发/疲劳可撤销救援",

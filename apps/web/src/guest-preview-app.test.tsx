@@ -57,6 +57,22 @@ it("renders energy, calendar and all three team privacy projections through the 
   expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
 });
 
+it("browses review periods and replay trends through the local guest boundary without fetch or WebSocket", async () => {
+  const user = await enter("/review");
+  expect(await screen.findByRole("heading", { name: "智能复盘与调度审计" })).toBeTruthy();
+  expect(await screen.findByText("周期精力均值")).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "周期精力走势" })).toBeTruthy();
+  expect((await screen.findAllByText(/回放测试/)).length).toBeGreaterThan(0);
+  expect(screen.queryByText("穿戴实时")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "月度概览" }));
+  expect(await screen.findByRole("button", { name: "当前月" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "上个周期" }));
+  await user.click(screen.getByRole("button", { name: "下个周期" }));
+  await user.click(screen.getByRole("button", { name: "周度审计" }));
+  expect(await screen.findByRole("button", { name: "当前周" })).toBeTruthy();
+  expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
+});
+
 it("blocks a schedule write visibly and previews dark appearance only for this guest session", async () => {
   const user = await enter(); await user.click(await screen.findByRole("button", { name: "开始专注" }));
   expect(await screen.findByText(/游客预览模式为只读体验，登录正式账号后可保存/)).toBeTruthy();

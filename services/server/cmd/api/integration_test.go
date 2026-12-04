@@ -60,6 +60,11 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 			t.Fatal("authentication rejection lost RFC 9457 content type")
 		}
 	}
+	reviewUnauthenticated := call("GET", "/api/v1/review/summary?from=2026-11-01&to=2026-11-01", "", nil)
+	expect(reviewUnauthenticated, 401)
+	if reviewUnauthenticated.Header().Get("Content-Type") != "application/problem+json" {
+		t.Fatal("review authentication rejection lost RFC 9457 content type")
+	}
 	expect(call("GET", "/api/v1/health", "", nil), 200)
 	register := call("POST", "/api/v1/auth/register", "", api.RegisterRequest{Email: "runtime@example.com", DisplayName: "Runtime", Password: "runtime-password", Timezone: "UTC"})
 	expect(register, 201)
@@ -87,6 +92,12 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	expect(call("PATCH", "/api/v1/schedule/items/"+item.Item.ID.String(), tokens.AccessToken, api.UpdateScheduleItemRequest{Title: &updatedTitle}), 200)
 	expect(call("GET", "/api/v1/schedule/items?from="+start.Add(-time.Hour).Format(time.RFC3339)+"&to="+start.Add(3*time.Hour).Format(time.RFC3339), tokens.AccessToken, nil), 200)
 	expect(call("GET", "/api/v1/energy/today", tokens.AccessToken, nil), 200)
+	review := call("GET", "/api/v1/review/summary?from="+now.Format("2006-01-02")+"&to="+start.Format("2006-01-02"), tokens.AccessToken, nil)
+	expect(review, 200)
+	var reviewBody api.ReviewSummaryResponse
+	if err := json.Unmarshal(review.Body.Bytes(), &reviewBody); err != nil || reviewBody.Schedule.TotalItems != 1 || reviewBody.Schedule.CompletionRate == nil || *reviewBody.Schedule.CompletionRate != 0 || reviewBody.Wearable.PrimaryWearableSource != "none" {
+		t.Fatalf("review runtime did not return stored owned aggregates: %s", review.Body.String())
+	}
 	expect(call("GET", "/api/v1/energy/profile", tokens.AccessToken, nil), 200)
 	sample := api.BiometricSampleDTO{SourceType: "replay_demo", MetricType: "hrv_rmssd", RecordedAt: now.Add(-time.Minute), NumericValue: 55, Unit: "ms", ExternalID: "http-sample"}
 	invalid := sample
@@ -173,7 +184,7 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(call("POST", "/api/v1/auth/logout", tokens.AccessToken, api.LogoutRequest{RefreshToken: tokens.RefreshToken}), 204)
-	if len(successfulOperations) != 32 {
-		t.Fatalf("expected successful database-backed coverage of all 32 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
+	if len(successfulOperations) != 33 {
+		t.Fatalf("expected successful database-backed coverage of all 33 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
 	}
 }
