@@ -124,6 +124,7 @@ go run ./cmd/export-openapi -out ../../contracts/openapi.json
 ## 部署边界
 
 - 生产环境必须覆盖至少 32 字节的 `JWT_SECRET`，通过 HTTPS 提供服务，设 `COOKIE_SECURE=true`，配置精确的 `CORS_ALLOWED_ORIGINS`，并使用适当的 PostgreSQL TLS/凭证配置。
+- 显式设置的 `COOKIE_SECURE`、三个令牌 TTL 和 `MAX_REQUEST_BODY_BYTES` 若格式错误，启动校验会拒绝运行，不再静默回退默认值；未设置或空白仍使用开发默认值。`CORS_ALLOWED_ORIGINS` 只接受逗号分隔的精确 HTTP(S) Origin（如 `https://app.example.com`），不接受通配符、路径、尾斜杠、用户名/密码、查询串或片段。诊断只显示配置键/条目序号，不回显非法原值。显式 `COOKIE_SECURE=false` 的 HTTP 内网测试模式仍保留，不能据此认定公网 HTTPS 配置安全。
 - 默认 Access Token 15 分钟、Refresh Token 14 天、WS Ticket 30 秒；票据只保存 SHA-256 摘要并以 `DELETE ... RETURNING` 原子消费。WS 每 30 秒发送 Ping，10 秒内没有匹配 Pong 即断开。
 - 当前 WS 客户端集合和事件广播位于单 API 进程内。数据库票据支持跨实例消费，但横向扩展实时事件投递仍需共享发布订阅通道；当前演示按单 API 实例部署。
 - 每连接事件队列为 32 条，慢客户端可能丢弃队列满时的事件。客户端重连后必须重新拉取精力与可见日程，实时事件不作为持久化事实来源。
