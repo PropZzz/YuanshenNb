@@ -61,6 +61,10 @@ go run ./cmd/api
 
 ## 测试与质量门禁
 
+GitHub 工作流 `.github/workflows/v2-backend.yml` 对指向 `refactor/v2-rebuild` 的 PR、该分支 push 和手动运行执行后端门禁：固定依赖校验、go vet、独立 PostgreSQL 16 全量 race 测试、JSON 报告防漏测、OpenAPI 文件一致性。任一失败均阻止本次检查通过；报告有跳过/失败/未完成用例或没有实际通过的 TestPostgres 测试也会失败。无测试文件的工具包允许存在。仅限定测试证据保存 7 天，不执行部署。
+
+工作流合并后，仓库管理员可将 `Go vet, PostgreSQL race and OpenAPI` 设为 V2 分支保护必需检查；本 PR 不修改分支保护。已有 PR 应在工作流进入 V2 后更新分支以触发检查。流水线使用一次性容器测试密码，不需要生产数据库或仓库 Secrets。
+
 集成测试**只读取 `TEST_DATABASE_URL`**。缺失该变量时会明确跳过 PostgreSQL 测试，因此未设置时的普通 `go test` 不能证明并发事务通过。
 
 准备独立测试库（例如 `shixu_v2_test`），为测试用户授予建 schema 以及安装 `pgcrypto`、`btree_gist` 扩展的权限。测试为每个用例建立随机 `test_<uuid>` schema，执行全部迁移并在结束时仅删除该 schema；不依赖或清空开发库业务表。
