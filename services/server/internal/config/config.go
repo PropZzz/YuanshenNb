@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -32,10 +33,12 @@ type Config struct {
 	RefreshTokenTTL     time.Duration
 	WSTicketTTL         time.Duration
 	MaxRequestBodyBytes int64
+	loadErr             error
 }
 
 // Load 从进程环境变量加载配置，缺失项回退到开发环境安全默认值。
 func Load() Config {
+	var loadErrors []error
 	appEnv := strings.TrimSpace(os.Getenv("APP_ENV"))
 	if appEnv == "" {
 		appEnv = defaultAppEnv
@@ -60,13 +63,23 @@ func Load() Config {
 	if raw := strings.TrimSpace(os.Getenv("COOKIE_SECURE")); raw != "" {
 		if parsed, err := strconv.ParseBool(raw); err == nil {
 			cookieSecure = parsed
+		} else {
+			loadErrors = append(loadErrors, errors.New("COOKIE_SECURE must be a valid boolean"))
 		}
 	}
 
 	origins := parseCSV(os.Getenv("CORS_ALLOWED_ORIGINS"))
 	if len(origins) == 0 {
+		if strings.TrimSpace(os.Getenv("CORS_ALLOWED_ORIGINS")) != "" {
+			loadErrors = append(loadErrors, errors.New("CORS_ALLOWED_ORIGINS must contain an origin"))
+		}
 		origins = []string{"http://localhost:5173"}
 	}
+	accessTTL, accessErr := parseDurationEnv("ACCESS_TOKEN_TTL", defaultAccessTokenTTL)
+	refreshTTL, refreshErr := parseDurationEnv("REFRESH_TOKEN_TTL", defaultRefreshTokenTTL)
+	ticketTTL, ticketErr := parseDurationEnv("WS_TICKET_TTL", defaultWSTicketTTL)
+	maxBody, bodyErr := parseInt64Env("MAX_REQUEST_BODY_BYTES", defaultMaxRequestBodyBytes)
+	loadErrors = append(loadErrors, accessErr, refreshErr, ticketErr, bodyErr)
 
 	return Config{
 		AppEnv:              appEnv,
@@ -75,15 +88,36 @@ func Load() Config {
 		JWTSecret:           jwtSecret,
 		CookieSecure:        cookieSecure,
 		CORSAllowedOrigins:  origins,
-		AccessTokenTTL:      parseDurationEnv("ACCESS_TOKEN_TTL", defaultAccessTokenTTL),
-		RefreshTokenTTL:     parseDurationEnv("REFRESH_TOKEN_TTL", defaultRefreshTokenTTL),
-		WSTicketTTL:         parseDurationEnv("WS_TICKET_TTL", defaultWSTicketTTL),
-		MaxRequestBodyBytes: parseInt64Env("MAX_REQUEST_BODY_BYTES", defaultMaxRequestBodyBytes),
+		AccessTokenTTL:      accessTTL,
+		RefreshTokenTTL:     refreshTTL,
+		WSTicketTTL:         ticketTTL,
+		MaxRequestBodyBytes: maxBody,
+		loadErr:             errors.Join(loadErrors...),
 	}
 }
 
 // Validate 校验运行配置安全性与合法性；生产环境强制要求非默认且长度足够的 JWT_SECRET。
 func (c Config) Validate() error {
+	if c.loadErr != nil {
+		return c.loadErr
+	}
+	if len(c.CORSAllowedOrigins) == 0 {
+		return errors.New("CORS_ALLOWED_ORIGINS must contain an origin")
+	}
+	for i, origin := range c.CORSAllowedOrigins {
+		u, err := url.Parse(origin)
+		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" ||
+			u.User != nil || u.Path != "" || u.RawQuery != "" || u.ForceQuery ||
+			u.Fragment != "" || strings.ContainsAny(origin, "*#") || strings.TrimSpace(origin) != origin || strings.HasSuffix(u.Host, ":") {
+			return fmt.Errorf("CORS_ALLOWED_ORIGINS entry %d must be an exact HTTP(S) origin", i+1)
+		}
+		if port := u.Port(); port != "" {
+			n, err := strconv.Atoi(port)
+			if err != nil || n > 65535 {
+				return fmt.Errorf("CORS_ALLOWED_ORIGINS entry %d has an invalid port", i+1)
+			}
+		}
+	}
 	if strings.TrimSpace(c.DatabaseURL) == "" {
 		return errors.New("DATABASE_URL must not be empty")
 	}
@@ -110,28 +144,28 @@ func (c Config) Validate() error {
 	return nil
 }
 
-func parseDurationEnv(key string, fallback time.Duration) time.Duration {
+func parseDurationEnv(key string, fallback time.Duration) (time.Duration, error) {
 	raw := strings.TrimSpace(os.Getenv(key))
 	if raw == "" {
-		return fallback
+		return fallback, nil
 	}
 	d, err := time.ParseDuration(raw)
 	if err != nil {
-		return fallback
+		return fallback, fmt.Errorf("%s must be a valid duration", key)
 	}
-	return d
+	return d, nil
 }
 
-func parseInt64Env(key string, fallback int64) int64 {
+func parseInt64Env(key string, fallback int64) (int64, error) {
 	raw := strings.TrimSpace(os.Getenv(key))
 	if raw == "" {
-		return fallback
+		return fallback, nil
 	}
 	v, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil {
-		return fallback
+		return fallback, fmt.Errorf("%s must be a valid integer", key)
 	}
-	return v
+	return v, nil
 }
 
 func parseCSV(raw string) []string {
