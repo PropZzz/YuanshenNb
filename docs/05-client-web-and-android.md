@@ -96,7 +96,36 @@ apps/android/
 
 ---
 
-## 3. 双端能力边界对照（严禁越界）
+### 3. Android 移动工作台页面与接口
+
+界面沿用 [移动 Web 设计](../apps/web/DESIGN.md) 的专注、智能日历、精力、团队、我的五个入口。顶栏显示 WebSocket 连接状态，精力来源在专注摘要和精力主卡内显示。日历页的新增操作集中在工具栏，其他页面可从顶栏快速新增今日日程。
+
+| 页面或动作 | Android 交互 | 当前 V2 接口 |
+| --- | --- | --- |
+| 账户通行证 | 登录、注册、密码可见切换、重新认证 | `POST /auth/login`、`POST /auth/register`、`POST /auth/refresh`、`GET /auth/me` |
+| 专注 | 今日精力摘要、番茄／正向计时、任务完成 | `GET /energy/today`、`GET /schedule/items`、`PATCH /schedule/items/{id}`。计时使用本机截止时间。 |
+| 智能日历 | 日／周时间地图、月网格及当日清单、按日／周缩放的甘特图、日期跳转、详情及编辑底部面板 | `GET /schedule/items?from=…&to=…`、`GET /energy/today?day=…`、`POST /schedule/items`、`PATCH /schedule/items/{id}`、`DELETE /schedule/items/{id}`。 |
+| 日程导入 | 系统文件选择器、本机解析与预览、勾选后确认、逐条结果 | 分时间段 `GET /schedule/items` 核对重复，通过 `POST /schedule/items` 逐条提交。 |
+| 紧急救援 | 预览和对比方案，显式应用或按历史撤销 | `POST /schedule/rescue/options`、`POST /schedule/rescue/apply`、`GET /schedule/rescue/history`、`POST /schedule/rescue/undo` |
+| 精力 | 分数与来源、服务端节律曲线、Health Connect 和 BLE 诊断 | `GET /energy/today`、`POST /biometrics/samples/batch`、`POST /biometrics/replay-seed` |
+| 周期复盘 | 精力页进入。周度、月度、自定义日期，查看计划完成、精力趋势、日程分类、救援与穿戴摘要 | `GET /review/summary?from=…&to=…`。使用账号时区与服务端统计口径。 |
+| 团队 | 工作区切换、授权后的成员状态、排会与回执 | `/workspaces/*` 成员、可用性、排会及回执接口，详见[团队契约](04-api-and-realtime-contracts.md) |
+| 我的 | 修改名称与时区、选择主题、工作节律与团队共享设置 | `GET /auth/me`、`PATCH /auth/me`、`GET /energy/profile`、`PUT /energy/profile`、`PATCH /workspaces/{id}/me` |
+| 连接诊断 | 登录页与「我的」检查服务；「我的」显示实时通道状态与本机穿戴待上传队列 | `GET /health`、`POST /biometrics/samples/batch` |
+
+Android 调用当前 OpenAPI 声明的 33 个 REST 操作。登录后的自动续签与实时通道由拦截器及连接管线处理，分别调用 `POST /auth/refresh` 与 `POST /auth/ws-ticket`，实时事件走 `GET /api/v1/ws`。退出账户调用 `POST /auth/logout`，离线采集补传由 WorkManager 及手动入口共用同一队列。
+
+复盘仅在当前页面处于前台时接收刷新信号。切换账号、时区或日期范围时重新查询，相同范围刷新失败时保留该范围的最近结果并明确提示。图表保留无精力快照的断点，选择日期后显示相应来源。
+
+Android 日历根据活动视图计算账户时区的半开区间 `[from, to)`。周以周一为起点，月视图包含两端补齐的日期，甘特图可在当地自然日与整周之间切换。时间地图和甘特图使用实际经过时间裁剪跨日事件，并处理夏令时日期。周时间地图支持横向滑动，精力色带对应所选日期。月网格与周时间地图下方提供所选日期日程清单，所有视图复用同一详情及编辑面板。
+
+浏览结果按账号、时区和查询范围保留在当前页面状态。日历在前台显示时，日程／会议变更与 WebSocket 重连触发当前范围重查。今日精力、Room 滚动快照与本地提醒使用独立的同步窗口。断网后显示缓存并提示范围可能不完整。Room v2 的可空 `presentationJson` 保存日程显示属性，已有日程与待上传生理样本经 `1 → 2` 迁移保留。日历可编辑 Web 的属性标签，已有关联目标以服务端返回的名称展示。
+
+Android 导入支持 XLSX、CSV、TSV、分隔文本、ICS 和 JSON，每个文件最多 5 MiB，每次最多 2000 条。表格填写 `日程名称,日期,开始时间,结束时间,属性标签,备注` 或对应英文字段，结束时间也可用 `时长` 代替。XLSX 自动选取首张含有效日程的可见工作表，可切换工作表并重新核对预览。日期和时间支持 Excel 数值单元格。JSON 可使用日程数组，或含 `events`／`schedules`／`items`／`data` 数组的对象。ICS 的重复事件需先在来源日历展开。无时区的本地时间使用账户时区，时钟切换造成的歧义需在文件中显式给出偏移。文件内容在设备上解析，用户确认后才提交所选条目的表单字段。
+
+导入前按标题、开始和结束时刻比对文件内和服务端的重复项。保存继续遵循现有日程冲突规则。写入途中遇到连接中断或 5xx 时暂停，将该条标记为待核对并保留已成功条目的反馈。重新选择文件时会重新核对服务端已存在的日程。
+
+## 4. 双端能力边界对照（严禁越界）
 
 | 能力项 | React Web | Android Compose | 共同唯一后端 (Go) |
 | --- | --- | --- | --- |

@@ -7,9 +7,11 @@ import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.MetricType
 import app.shixu.core.network.generated.models.ScheduleCategory
 import app.shixu.core.network.generated.models.ScheduleItemDTO
+import app.shixu.core.network.generated.models.SchedulePresentation
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.SleepStage
 import app.shixu.core.network.generated.models.SourceType
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonElement
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
@@ -62,6 +64,7 @@ fun ScheduleItemDTO.toEntity(nowEpochMs: Long = System.currentTimeMillis()): Cac
         createdAtIso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(createdAt),
         updatedAtIso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(updatedAt),
         cachedAtEpochMs = nowEpochMs,
+        presentationJson = presentation?.let { ShixuJson.json.encodeToString(it) },
     )
 
 fun CachedScheduleItemEntity.toDto(): ScheduleItemDTO =
@@ -83,4 +86,7 @@ fun CachedScheduleItemEntity.toDto(): ScheduleItemDTO =
         reminderMinutes = reminderMinutes,
         createdAt = OffsetDateTime.parse(createdAtIso, DateTimeFormatter.ISO_OFFSET_DATE_TIME),
         updatedAt = OffsetDateTime.parse(updatedAtIso, DateTimeFormatter.ISO_OFFSET_DATE_TIME),
+        presentation = presentationJson?.let {
+            runCatching { ShixuJson.json.decodeFromString<SchedulePresentation>(it) }.getOrNull()
+        },
     )

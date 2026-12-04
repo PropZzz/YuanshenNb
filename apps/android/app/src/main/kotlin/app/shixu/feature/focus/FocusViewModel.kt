@@ -8,8 +8,6 @@ import app.shixu.core.data.EnergyRepository
 import app.shixu.core.data.ScheduleRepository
 import app.shixu.core.network.ApiResult
 import app.shixu.core.network.ErrorMessageMapper
-import app.shixu.core.network.ShixuWebSocketManager
-import app.shixu.core.network.WsConnectionState
 import app.shixu.core.network.generated.models.EnergyTodayResponse
 import app.shixu.core.network.generated.models.ScheduleItemDTO
 import app.shixu.core.network.generated.models.ScheduleStatus
@@ -51,7 +49,6 @@ data class FocusUiState(
     val energy: EnergyTodayResponse? = null,
     val isOfflineEnergy: Boolean = false,
     val isOfflineSchedule: Boolean = false,
-    val wsState: WsConnectionState = WsConnectionState.Disconnected,
     val todayItems: List<ScheduleItemDTO> = emptyList(),
     val timer: FocusTimerState = FocusTimerState(),
     val isMutatingTask: Boolean = false,
@@ -64,7 +61,6 @@ class FocusViewModel @Inject constructor(
     private val energyRepository: EnergyRepository,
     private val scheduleRepository: ScheduleRepository,
     private val authRepository: AuthRepository,
-    private val wsManager: ShixuWebSocketManager,
     private val clock: () -> Instant,
 ) : ViewModel() {
 
@@ -77,7 +73,6 @@ class FocusViewModel @Inject constructor(
         energyRepository.isOfflineSnapshot,
         scheduleRepository.observeCachedItems(),
         scheduleRepository.isOfflineReadOnly,
-        wsManager.connectionState,
         timerInternal,
         mutationBusy,
         feedback,
@@ -88,20 +83,18 @@ class FocusViewModel @Inject constructor(
         @Suppress("UNCHECKED_CAST")
         val allItems = values[2] as List<ScheduleItemDTO>
         val offlineSchedule = values[3] as Boolean
-        val wsState = values[4] as WsConnectionState
-        val timer = values[5] as FocusTimerState
-        val mutating = values[6] as Boolean
-        val msg = values[7] as String?
-        val session = values[8]
+        val timer = values[4] as FocusTimerState
+        val mutating = values[5] as Boolean
+        val msg = values[6] as String?
+        val session = values[7] as? AppSessionState.Authenticated
 
-        val zone = (session as? AppSessionState.Authenticated)
-            ?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
+        val zone = session?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
             ?: ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val todayItems = allItems
             .filter { item ->
                 val itemDate = item.startAt.atZoneSameInstant(zone).toLocalDate()
-                itemDate == today && item.status != ScheduleStatus.cancelled
+                item.userId == session?.user?.id && itemDate == today && item.status != ScheduleStatus.cancelled
             }
             .sortedBy { it.startAt }
 
@@ -109,7 +102,6 @@ class FocusViewModel @Inject constructor(
             energy = energy,
             isOfflineEnergy = offlineEnergy,
             isOfflineSchedule = offlineSchedule,
-            wsState = wsState,
             todayItems = todayItems,
             timer = timer,
             isMutatingTask = mutating,

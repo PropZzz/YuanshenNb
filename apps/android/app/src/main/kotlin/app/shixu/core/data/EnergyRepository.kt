@@ -56,9 +56,12 @@ class EnergyRepository @Inject constructor(
         syncPreferencesStore.saveCachedEnergyJson(ShixuJson.json.encodeToString(energy))
     }
 
-    suspend fun fetchTodayEnergy(day: LocalDate? = null): ApiResult<EnergyTodayResponse> {
+    suspend fun fetchEnergyForDay(day: LocalDate): ApiResult<EnergyTodayResponse> =
+        safeApiCall { energyApi.getTodayEnergy(day) }
+
+    suspend fun fetchTodayEnergy(): ApiResult<EnergyTodayResponse> {
         hydrateFromCache()
-        val result = safeApiCall { energyApi.getTodayEnergy(day) }
+        val result = safeApiCall { energyApi.getTodayEnergy(null) }
         when (result) {
             is ApiResult.Success -> {
                 _todayEnergy.value = result.data

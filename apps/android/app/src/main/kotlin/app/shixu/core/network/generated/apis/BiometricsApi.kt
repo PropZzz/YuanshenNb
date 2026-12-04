@@ -17,10 +17,11 @@ interface BiometricsApi {
     /**
      * POST api/v1/biometrics/samples/batch
      * 批量上报穿戴生理样本（按 externalId 幂等去重并触发精力重算）
-     * 
+     * 完整 JSON 请求体最大 2 MiB（2,097,152 字节），超限返回 413；每批最多 500 条样本。
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
+     *  - 413: Request Entity Too Large
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *

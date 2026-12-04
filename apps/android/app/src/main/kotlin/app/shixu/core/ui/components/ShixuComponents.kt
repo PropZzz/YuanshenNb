@@ -394,9 +394,9 @@ object ShixuFormatters {
     }
 
     fun privacyLevelLabel(privacy: PrivacyLevel): String = when (privacy) {
-        PrivacyLevel.busy_only -> "仅忙闲 (busy_only)"
-        PrivacyLevel.energy_tier -> "精力档位 (energy_tier)"
-        PrivacyLevel.full_title -> "完整日程标题 (full_title)"
+        PrivacyLevel.busy_only -> "仅忙闲"
+        PrivacyLevel.energy_tier -> "忙闲与精力等级"
+        PrivacyLevel.full_title -> "共享日程标题"
     }
 
     fun chronotypeLabel(chronotype: Chronotype): String = when (chronotype) {

@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -59,6 +60,10 @@ import app.shixu.core.ui.components.EmptyStateCard
 import app.shixu.core.ui.components.LoadingSkeletonCard
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
+import app.shixu.core.ui.components.WorkbenchCard
+import app.shixu.core.ui.components.WorkbenchHero
+import app.shixu.core.ui.components.WorkbenchHeroAccent
+import app.shixu.core.ui.components.WorkbenchHeroMuted
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import java.time.ZoneId
@@ -86,10 +91,10 @@ fun TeamScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text("团队协同排会", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "严格脱敏投影 · 绝不暴露成员 HR/HRV/睡眠原始数值",
+                        text = "按成员授权查看忙闲，寻找合适的会议时间",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -170,10 +175,7 @@ fun TeamScreen(
             }
         } else {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                ) {
+                WorkbenchCard {
                     Column(
                         modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -184,20 +186,16 @@ fun TeamScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(activeWorkspace.name, style = MaterialTheme.typography.titleLarge)
+                                Text(activeWorkspace.name, style = MaterialTheme.typography.headlineSmall)
                                 Text(
                                     text = "邀请码：${activeWorkspace.inviteCode} · ${activeWorkspace.memberCount} 名成员",
                                     style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle),
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
-                            Button(onClick = viewModel::openMeetingWizard) {
-                                Icon(Icons.AutoMirrored.Outlined.ScheduleSend, contentDescription = null)
-                                Text("发起排会", modifier = Modifier.padding(start = 6.dp))
-                            }
                         }
 
-                        Text("我在本工作区的隐私投影等级：", style = MaterialTheme.typography.labelLarge)
+                        Text("我的共享范围", style = MaterialTheme.typography.labelLarge)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             PrivacyLevel.entries.forEach { level ->
                                 FilterChip(
@@ -212,7 +210,35 @@ fun TeamScreen(
             }
 
             item {
-                Text("团队会议提案与回执 (${state.meetings.size})", style = MaterialTheme.typography.titleMedium)
+                WorkbenchHero {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                        Text("黄金协作窗口", style = MaterialTheme.typography.headlineSmall)
+                        Text("在成员工作时段内，避开已占用时段和专注保护窗口。", color = WorkbenchHeroMuted, style = MaterialTheme.typography.bodyMedium)
+                        Button(
+                            onClick = viewModel::openMeetingWizard,
+                            shape = MaterialTheme.shapes.small,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WorkbenchHeroAccent,
+                                contentColor = androidx.compose.ui.graphics.Color(0xFF092828),
+                            ),
+                        ) {
+                            Icon(Icons.AutoMirrored.Outlined.ScheduleSend, contentDescription = null)
+                            Text("发起排会", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text("成员共享状态 (${state.availability.size})", style = MaterialTheme.typography.titleMedium)
+            }
+
+            items(state.availability, key = { it.userId.toString() }) { member ->
+                SanitizedMemberAvailabilityCard(member = member, zoneId = state.userZoneId)
+            }
+
+            item {
+                Text("会议与邀请 (${state.meetings.size})", style = MaterialTheme.typography.titleMedium)
             }
 
             if (state.meetings.isEmpty()) {
@@ -220,9 +246,7 @@ fun TeamScreen(
                     EmptyStateCard(
                         icon = Icons.AutoMirrored.Outlined.ScheduleSend,
                         title = "暂无团队会议提案",
-                        description = "点击「发起排会」，服务端将在不泄漏个人生理原值的前提下求解全员精力最佳的 Top 3 黄金窗口。",
-                        actionLabel = "发起协同排会",
-                        onAction = viewModel::openMeetingWizard,
+                        description = "发起排会并确认后，会议与成员回执将显示在这里。",
                     )
                 }
             } else {
@@ -239,16 +263,6 @@ fun TeamScreen(
                 }
             }
 
-            item {
-                Text("成员脱敏可用性网格 (${state.availability.size})", style = MaterialTheme.typography.titleMedium)
-            }
-
-            items(state.availability, key = { it.userId.toString() }) { member ->
-                SanitizedMemberAvailabilityCard(
-                    member = member,
-                    zoneId = state.userZoneId,
-                )
-            }
         }
 
         item { Box(modifier = Modifier.height(16.dp)) }

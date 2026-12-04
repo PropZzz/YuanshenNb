@@ -26,6 +26,7 @@ package app.shixu.core.network.generated.models
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.ScheduleCategory
+import app.shixu.core.network.generated.models.SchedulePresentation
 import app.shixu.core.network.generated.models.ScheduleStatus
 
 import kotlinx.serialization.Serializable
@@ -53,6 +54,7 @@ import kotlinx.serialization.encoding.Encoder
  * @param userId
  * @param deadlineAt
  * @param meetingProposalId
+ * @param presentation
  * @param workspaceId
  */
 @Serializable
@@ -106,6 +108,9 @@ data class ScheduleItemDTO (
 
     @Contextual @SerialName(value = "meetingProposalId")
     val meetingProposalId: java.util.UUID? = null,
+
+    @SerialName(value = "presentation")
+    val presentation: SchedulePresentation? = null,
 
     @Contextual @SerialName(value = "workspaceId")
     val workspaceId: java.util.UUID? = null

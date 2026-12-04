@@ -12,6 +12,7 @@ import app.shixu.core.network.TokenStore
 import app.shixu.core.network.generated.apis.AuthApi
 import app.shixu.core.network.generated.apis.BiometricsApi
 import app.shixu.core.network.generated.apis.EnergyApi
+import app.shixu.core.network.generated.apis.ReviewApi
 import app.shixu.core.network.generated.apis.ScheduleApi
 import app.shixu.core.network.generated.apis.SystemApi
 import app.shixu.core.network.generated.apis.WorkspacesApi
@@ -146,6 +147,10 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideEnergyApi(retrofit: Retrofit): EnergyApi = retrofit.create(EnergyApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideReviewApi(retrofit: Retrofit): ReviewApi = retrofit.create(ReviewApi::class.java)
 
     @Provides
     @Singleton

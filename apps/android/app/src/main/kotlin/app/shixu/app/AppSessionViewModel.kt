@@ -6,6 +6,7 @@ import app.shixu.core.data.AppSessionState
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.data.EnergyRepository
 import app.shixu.core.data.RealtimeSyncCoordinator
+import app.shixu.core.network.ShixuWebSocketManager
 import app.shixu.core.network.generated.models.EnergyTodayResponse
 import app.shixu.core.network.generated.models.WsEnergyOverloadAlertPayload
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,7 +29,10 @@ class AppSessionViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val energyRepository: EnergyRepository,
     private val realtimeSyncCoordinator: RealtimeSyncCoordinator,
+    wsManager: ShixuWebSocketManager,
 ) : ViewModel() {
+
+    val connectionState = wsManager.connectionState
 
     val uiState: StateFlow<AppRootUiState> = combine(
         authRepository.sessionState,

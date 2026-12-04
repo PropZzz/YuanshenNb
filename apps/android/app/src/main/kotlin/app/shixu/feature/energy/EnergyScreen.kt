@@ -3,6 +3,8 @@ package app.shixu.feature.energy
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.BluetoothConnected
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.HealthAndSafety
 import androidx.compose.material.icons.outlined.Refresh
@@ -30,10 +33,12 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -52,6 +57,8 @@ import app.shixu.core.ble.BleConnectionState
 import app.shixu.core.health.HealthConnectPermissions
 import app.shixu.core.health.HealthConnectSdkStatus
 import app.shixu.core.network.generated.models.EnergyDrivers
+import app.shixu.core.network.generated.models.EnergySourceDiagnostics
+import app.shixu.core.network.generated.models.DataFreshness
 import app.shixu.core.network.generated.models.EnergyTier
 import app.shixu.core.network.generated.models.HourlyEnergyPoint
 import app.shixu.core.network.generated.models.ReplayScenario
@@ -62,6 +69,11 @@ import app.shixu.core.ui.components.EmptyStateCard
 import app.shixu.core.ui.components.EnergyTierBadge
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
+import app.shixu.core.ui.components.WorkbenchEasing
+import app.shixu.core.ui.components.WorkbenchHero
+import app.shixu.core.ui.components.WorkbenchHeroAccent
+import app.shixu.core.ui.components.WorkbenchHeroMuted
+import app.shixu.core.ui.components.WorkbenchHeroTrack
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import java.time.ZoneId
@@ -70,6 +82,7 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EnergyScreen(
+    onOpenReview: () -> Unit,
     viewModel: EnergyViewModel = activityHiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -103,14 +116,15 @@ fun EnergyScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text("穿戴精力洞察", style = MaterialTheme.typography.headlineSmall)
+                Column(Modifier.weight(1f)) {
+                    Text("精力洞察", style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        text = "诚实来源打标 · Health Connect 与 BLE 0x180D 双通道",
+                        text = "今日节律与穿戴同步",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                TextButton(onClick = onOpenReview) { Text("周期复盘") }
                 IconButton(onClick = viewModel::refreshEnergy) {
                     Icon(Icons.Outlined.Refresh, contentDescription = "刷新精力状态")
                 }
@@ -154,10 +168,12 @@ fun EnergyScreen(
                     onAction = viewModel::refreshEnergy,
                 )
             } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-                ) {
+                val scoreBar by animateFloatAsState(
+                    targetValue = energy.score.coerceIn(0, 100).toFloat() / 100f,
+                    animationSpec = tween(500, easing = WorkbenchEasing),
+                    label = "Energy battery",
+                )
+                WorkbenchHero {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -167,12 +183,8 @@ fun EnergyScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            EnergyTierBadge(energy.tier)
-                            DataFreshnessChip(
-                                freshness = energy.dataFreshness,
-                                isOffline = state.isOfflineSnapshot,
-                                onClick = viewModel::refreshEnergy,
-                            )
+                            Text("个人精力电量", style = MaterialTheme.typography.titleMedium, color = WorkbenchHeroMuted)
+                            Icon(Icons.Outlined.Bolt, contentDescription = null, tint = WorkbenchHeroAccent)
                         }
                         Row(
                             verticalAlignment = Alignment.Bottom,
@@ -181,22 +193,36 @@ fun EnergyScreen(
                             Text(
                                 text = energy.score.toString(),
                                 style = MaterialTheme.typography.displayLarge.merge(TabularNumeralStyle),
-                                color = MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                text = "/ 100 · ${energy.localDay}",
+                                text = "/ 100 分",
                                 style = MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = WorkbenchHeroMuted,
                                 modifier = Modifier.padding(bottom = 8.dp),
                             )
                         }
-                        Text(energy.drivers.summary, style = MaterialTheme.typography.bodyMedium)
+                        LinearProgressIndicator(
+                            progress = { scoreBar },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = WorkbenchHeroAccent,
+                            trackColor = WorkbenchHeroTrack,
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.Center) {
+                            EnergyTierBadge(energy.tier)
+                            DataFreshnessChip(
+                                freshness = energy.dataFreshness,
+                                isOffline = state.isOfflineSnapshot,
+                                compact = true,
+                                onClick = viewModel::refreshEnergy,
+                            )
+                        }
                         Text(
-                            text = "14 日生理基线就绪 ${energy.diagnostics.baselineReadyDays} 天" +
-                                (energy.diagnostics.hrvBaselineMs?.let { " · HRV 基线 %.1f ms".format(it) }.orEmpty()) +
-                                (energy.diagnostics.rhrBaselineBpm?.let { " · RHR 基线 %.0f bpm".format(it) }.orEmpty()),
-                            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = when (energy.dataFreshness) {
+                                DataFreshness.baseline_only -> "基于个人节律与日程估算。"
+                                DataFreshness.replay_demo -> "基于测试回放样本。"
+                                DataFreshness.live_wearable, DataFreshness.recent_wearable -> "结合已同步的穿戴样本、个人节律与日程。"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
@@ -214,7 +240,7 @@ fun EnergyScreen(
             }
 
             item {
-                DriversBreakdownCard(drivers = energy.drivers)
+                DriversBreakdownCard(drivers = energy.drivers, diagnostics = energy.diagnostics)
             }
         }
 
@@ -381,7 +407,7 @@ private fun HourlyEnergyCurveCard(
 }
 
 @Composable
-private fun DriversBreakdownCard(drivers: EnergyDrivers) {
+private fun DriversBreakdownCard(drivers: EnergyDrivers, diagnostics: EnergySourceDiagnostics) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
@@ -390,7 +416,7 @@ private fun DriversBreakdownCard(drivers: EnergyDrivers) {
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("四因子透明贡献拆解", style = MaterialTheme.typography.titleMedium)
+            Text("精力影响因子", style = MaterialTheme.typography.titleMedium)
             DriverMetricRow(
                 label = "A · 睡眠恢复基线",
                 value = "+${drivers.sleepRecoveryScore.roundToInt()} 分",
@@ -413,6 +439,14 @@ private fun DriversBreakdownCard(drivers: EnergyDrivers) {
                 label = "D · 日内认知负荷与恢复回补",
                 value = "-%.1f / +%.1f 分".format(drivers.cognitiveLoadDrainScore, drivers.recoveryBufferBonusScore),
                 detail = null,
+            )
+            HorizontalDivider()
+            Text(
+                text = "14 日生理基线就绪 ${diagnostics.baselineReadyDays} 天" +
+                    (diagnostics.hrvBaselineMs?.let { " · HRV 基线 %.1f ms".format(it) }.orEmpty()) +
+                    (diagnostics.rhrBaselineBpm?.let { " · RHR 基线 %.0f bpm".format(it) }.orEmpty()),
+                style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
