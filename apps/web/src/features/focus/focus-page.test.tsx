@@ -11,15 +11,17 @@ import { useFocusSession } from "./focus-session";
 const profile: ApiComponents["UserProfile"] = { id: "focus-user", displayName: "专注测试", email: "focus@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" };
 const task = { id: "task-1", userId: profile.id, title: "真实专注任务", notes: "实际任务说明", category: "deep_work", cognitiveLoad: "high", flexibility: "flexible", status: "planned", startAt: "2026-11-19T02:00:00Z", endAt: "2026-11-19T03:00:00Z", durationMinutes: 60, reminderMinutes: 0, createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" };
 const energy = { localDay: "2026-11-19", timezone: "Asia/Shanghai", computedAt: "2026-11-19T06:00:00Z", score: 55, tier: "steady", dataFreshness: "baseline_only", drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 25, cognitiveLoadDrainScore: 0, recoveryBufferBonusScore: 0, summary: "服务端节律基线" }, diagnostics: { baselineReadyDays: 0 }, focusShields: [], hourlyCurve: [] };
-const caches: QueryClient[] = []; let requests: Request[];
+const caches: QueryClient[] = []; let requests: Request[]; let microtasks: ApiComponents["MicrotaskDTO"][];
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
 function Location() { return <output aria-label="当前路径">{useLocation().pathname}</output>; }
 function mount() { const cache = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); caches.push(cache); return render(<QueryClientProvider client={cache}><MemoryRouter><FocusPage /><Location /></MemoryRouter></QueryClientProvider>); }
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-19T02:30:00Z"));
-  localStorage.clear(); requests = []; useAuthStore.getState().setSession("access", profile);
+  localStorage.clear(); requests = []; microtasks = []; useAuthStore.getState().setSession("access", profile);
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => { requests.push(request); const path = new URL(request.url).pathname;
     if (path.endsWith("/schedule/items")) return json({ items: [task, { ...task, id: "task-2", title: "下一项真实任务", startAt: "2026-11-19T04:00:00Z", endAt: "2026-11-19T05:00:00Z" }], baselineVersion: "v", baselineLocalDay: "2026-11-19" });
+    if (path.endsWith("/mood/entries")) { if (request.method === "GET") return json({ items: [] }); const body = await request.clone().json(); return json({ id: "cloud-mood", userId: profile.id, recordedAt: "2026-11-19T02:30:00Z", createdAt: "2026-11-19T02:30:00Z", ...body }); }
+    if (path.endsWith("/microtasks")) return json({ items: microtasks });
     if (path.endsWith("/rescue/history")) return json({ snapshots: [] });
     return json(energy);
   }));
@@ -179,15 +181,21 @@ describe("restored local focus tools", () => {
     await act(async () => useAuthStore.getState().setSession("next-access", { ...profile, id: "another-account" }));
     expect(screen.queryByText("稍后核对材料")).toBeNull();
   });
-  it("records a quick subjective feeling locally then opens energy without changing the server score", async () => {
+  it("records a quick subjective feeling in the cloud then opens energy without changing the server score", async () => {
     mount(); await screen.findByRole("heading", { name: task.title });
     await userEvent.setup().click(screen.getByRole("button", { name: "☕ 疲惫" }));
-    expect(screen.getByLabelText("当前路径").textContent).toBe("/energy");
-    const stored = JSON.parse(localStorage.getItem(`shixu:mood-journal:${profile.id}`) ?? "[]");
-    expect(stored[0]).toMatchObject({ emotion: "Fatigued", kind: "checkin" });
-    expect(requests.every(request => request.method === "GET")).toBe(true);
+    await waitFor(() => expect(screen.getByLabelText("当前路径").textContent).toBe("/energy"));
+    const saved = requests.find(request => request.method === "POST" && new URL(request.url).pathname === "/api/v1/mood/entries");
+    expect(await saved!.clone().json()).toMatchObject({ emotion: "Fatigued", kind: "checkin" });
+    expect(localStorage.getItem(`shixu:mood-journal:${profile.id}`)).toBeNull();
+    expect(requests.filter(request => request.method !== "GET")).toHaveLength(1);
   });
-  it("offers four honest synthesized soundscapes and reports unsupported audio instead of pretending to play", async () => {
+  it("keeps focus open and reports a failed quick feeling cloud save", async () => {
+    const previous = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => request.method === "POST" ? new Response(JSON.stringify({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", status: 503, code: "SERVICE_UNAVAILABLE", detail: "体感暂未保存" }), { status: 503, headers: { "Content-Type": "application/json" } }) : previous(request)));
+    mount(); await screen.findByRole("heading", { name: task.title }); await userEvent.setup().click(screen.getByRole("button", { name: "☕ 疲惫" }));
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("体感暂未保存")); expect(screen.getByLabelText("当前路径").textContent).not.toBe("/energy");
+  });  it("offers four honest synthesized soundscapes and reports unsupported audio instead of pretending to play", async () => {
     vi.stubGlobal("AudioContext", undefined); mount(); await screen.findByRole("heading", { name: task.title });
     const section = screen.getByRole("region", { name: "沉浸白噪音伴侣" });
     for (const name of ["森林细雨", "咖啡杂音", "深海波动", "布朗噪声"]) expect(within(section).getByRole("button", { name: new RegExp(name) })).toBeTruthy();
@@ -212,15 +220,11 @@ describe("restored local focus tools", () => {
     expect(screen.getByRole("link", { name: /前往团队协作/ }).getAttribute("href")).toBe("/team");
     expect(screen.queryByText(/正在静默冲刺|探测到 15m 缝隙/)).toBeNull();
   });
-  it("lists real user-saved local short microtasks when present without modifying schedules", async () => {
-    localStorage.setItem(`shixu:local-workspace:v1:${profile.id}`, JSON.stringify({
-      version: 1,
-      tasks: [{ id: "m1", title: "核对文档链接", description: "", duration: 10, priority: "P2", load: "low", tags: [], completed: false, createdAt: "2026-11-19T00:00:00Z" }],
-      goals: [],
-      drafts: {},
-    }));
+  it("lists cloud short microtasks and does not treat unimported local tasks as cloud records", async () => {
+    localStorage.setItem(`shixu:local-workspace:v1:${profile.id}`, JSON.stringify({ version: 1, tasks: [{ id: "old-local", title: "未导入的本机小事", description: "", duration: 5, priority: "P2", load: "low", tags: [], completed: false, createdAt: "2026-11-19T00:00:00Z" }], goals: [], drafts: {} }));
+    microtasks = [{ id: "m1", userId: profile.id, title: "核对文档链接", description: "", durationMinutes: 10, priority: "P2", cognitiveLoad: "low", tags: [], completed: false, completedAt: null, goalId: null, archived: false, createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" }];
     mount(); await screen.findByRole("heading", { name: task.title });
-    expect(screen.getByText("核对文档链接")).toBeTruthy();
+    expect(await screen.findByText("核对文档链接")).toBeTruthy(); expect(screen.queryByText("未导入的本机小事")).toBeNull();
     expect(screen.getByRole("link", { name: "将 核对文档链接 排入日历" }).getAttribute("href")).toContain("/calendar?new=1");
-  });
-});
+    expect(requests.some(request => new URL(request.url).pathname === "/api/v1/microtasks")).toBe(true);
+  });});

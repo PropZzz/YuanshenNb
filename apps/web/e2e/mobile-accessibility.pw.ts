@@ -33,6 +33,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         diagnostics: { baselineReadyDays: 0 }, hourlyCurve: [], focusShields: [],
       } satisfies components["schemas"]["EnergyTodayResponse"];
       else if (pathname.endsWith("/schedule/items")) body = { items: [] };
+      else if (["/api/v1/goals", "/api/v1/microtasks", "/api/v1/mood/entries"].includes(pathname)) body = { items: [] };
       else if (pathname.endsWith("/rescue/history")) body = { snapshots: [] };
       else if (pathname.endsWith("/review/summary")) {
         const from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
@@ -53,6 +54,11 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await expect(page.getByRole("img", { name: "周期精力走势", exact: true })).toBeVisible();
       }
       if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
+      for (const select of await page.locator("select:visible").all()) {
+        await expect(select).toHaveCSS("background-repeat", "no-repeat");
+        expect(await select.evaluate(node => getComputedStyle(node).backgroundPosition)).toBe("right 12px 50%");
+        expect(await select.evaluate(node => getComputedStyle(node).backgroundImage)).toContain("data:image/svg+xml");
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await touchTargets(page.locator(".calendar-toolbar button, .legacy-page button, .workbench-topbar button:visible"), violations);
       if (route === "/calendar") {

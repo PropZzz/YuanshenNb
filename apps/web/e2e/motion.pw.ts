@@ -17,6 +17,7 @@ async function prepare(page:Page){
   else if(url.pathname.endsWith('/auth/me'))body=user;
   else if(url.pathname.endsWith('/health'))body={ok:true,dbStatus:'up'};
   else if(url.pathname.endsWith('/schedule/items'))body={items:[]};
+  else if(['/api/v1/goals','/api/v1/microtasks','/api/v1/mood/entries'].includes(url.pathname))body={items:[]};
   else if(url.pathname.endsWith('/rescue/history'))body={snapshots:[]};
   else if(url.pathname.endsWith('/energy/today'))body={localDay:url.searchParams.get('day')!,timezone:user.timezone,computedAt:'2026-12-01T01:00:00Z',score:70,tier:'steady',dataFreshness:'baseline_only',hourlyCurve:[],focusShields:[],drivers:{sleepRecoveryScore:30,autonomicDeltaScore:0,circadianScore:40,cognitiveLoadDrainScore:0,recoveryBufferBonusScore:0,summary:'动效验收的基线样本'},diagnostics:{baselineReadyDays:0}} satisfies components['schemas']['EnergyTodayResponse'];
   else if(url.pathname.endsWith('/workspaces'))body={workspaces:[]};

@@ -53,6 +53,10 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	}
 	id := "00000000-0000-0000-0000-000000000001"
 	protected := [][2]string{{"GET", "/auth/me"}, {"PATCH", "/auth/me"}, {"POST", "/auth/logout"}, {"POST", "/auth/ws-ticket"}, {"POST", "/biometrics/samples/batch"}, {"POST", "/biometrics/replay-seed"}, {"GET", "/energy/today"}, {"GET", "/energy/profile"}, {"PUT", "/energy/profile"}, {"GET", "/schedule/items"}, {"POST", "/schedule/items"}, {"PATCH", "/schedule/items/" + id}, {"DELETE", "/schedule/items/" + id}, {"POST", "/schedule/rescue/options"}, {"POST", "/schedule/rescue/apply"}, {"POST", "/schedule/rescue/undo"}, {"GET", "/schedule/rescue/history"}, {"POST", "/workspaces"}, {"GET", "/workspaces"}, {"POST", "/workspaces/join"}, {"PATCH", "/workspaces/" + id + "/me"}, {"GET", "/workspaces/" + id + "/members"}, {"GET", "/workspaces/" + id + "/availability"}, {"POST", "/workspaces/" + id + "/meetings/recommend"}, {"POST", "/workspaces/" + id + "/meetings/confirm"}, {"GET", "/workspaces/" + id + "/meetings"}, {"POST", "/workspaces/" + id + "/meetings/" + id + "/respond"}, {"POST", "/workspaces/" + id + "/meetings/" + id + "/cancel"}}
+	protected = append(protected, [2]string{"GET", "/review/summary"}, [2]string{"GET", "/goals"}, [2]string{"POST", "/goals"}, [2]string{"PATCH", "/goals/" + id}, [2]string{"DELETE", "/goals/" + id}, [2]string{"GET", "/microtasks"}, [2]string{"POST", "/microtasks"}, [2]string{"POST", "/microtasks/batch"}, [2]string{"PATCH", "/microtasks/" + id}, [2]string{"DELETE", "/microtasks/" + id}, [2]string{"GET", "/mood/entries"}, [2]string{"POST", "/mood/entries"}, [2]string{"DELETE", "/mood/entries/" + id})
+	if len(protected) != 41 {
+		t.Fatalf("expected all 41 protected operations, got %d", len(protected))
+	}
 	for _, route := range protected {
 		res := call(route[0], "/api/v1"+route[1], "", nil)
 		expect(res, 401)
@@ -183,8 +187,35 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	if err := json.Unmarshal(refreshed.Body.Bytes(), &tokens); err != nil {
 		t.Fatal(err)
 	}
+	goalCreated := call("POST", "/api/v1/goals", tokens.AccessToken, map[string]any{"title": "HTTP goal"})
+	expect(goalCreated, 201)
+	var goal api.GoalDTO
+	if err := json.Unmarshal(goalCreated.Body.Bytes(), &goal); err != nil {
+		t.Fatal(err)
+	}
+	expect(call("GET", "/api/v1/goals", tokens.AccessToken, nil), 200)
+	expect(call("PATCH", "/api/v1/goals/"+goal.ID.String(), tokens.AccessToken, map[string]any{"priority": "P0"}), 200)
+	taskCreated := call("POST", "/api/v1/microtasks", tokens.AccessToken, map[string]any{"title": "HTTP microtask", "goalId": goal.ID.String()})
+	expect(taskCreated, 201)
+	var task api.MicrotaskDTO
+	if err := json.Unmarshal(taskCreated.Body.Bytes(), &task); err != nil {
+		t.Fatal(err)
+	}
+	expect(call("POST", "/api/v1/microtasks/batch", tokens.AccessToken, map[string]any{"items": []any{map[string]any{"title": "HTTP batch"}}}), 201)
+	expect(call("GET", "/api/v1/microtasks", tokens.AccessToken, nil), 200)
+	expect(call("PATCH", "/api/v1/microtasks/"+task.ID.String(), tokens.AccessToken, map[string]any{"completed": true}), 200)
+	expect(call("DELETE", "/api/v1/microtasks/"+task.ID.String(), tokens.AccessToken, nil), 204)
+	expect(call("DELETE", "/api/v1/goals/"+goal.ID.String(), tokens.AccessToken, nil), 204)
+	moodCreated := call("POST", "/api/v1/mood/entries", tokens.AccessToken, map[string]any{"emotion": "Serene"})
+	expect(moodCreated, 201)
+	var mood api.MoodEntryDTO
+	if err := json.Unmarshal(moodCreated.Body.Bytes(), &mood); err != nil {
+		t.Fatal(err)
+	}
+	expect(call("GET", "/api/v1/mood/entries", tokens.AccessToken, nil), 200)
+	expect(call("DELETE", "/api/v1/mood/entries/"+mood.ID.String(), tokens.AccessToken, nil), 204)
 	expect(call("POST", "/api/v1/auth/logout", tokens.AccessToken, api.LogoutRequest{RefreshToken: tokens.RefreshToken}), 204)
-	if len(successfulOperations) != 33 {
-		t.Fatalf("expected successful database-backed coverage of all 33 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
+	if len(successfulOperations) != 45 {
+		t.Fatalf("expected successful database-backed coverage of all 45 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
 	}
 }

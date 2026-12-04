@@ -1,4 +1,10 @@
 export const queryKeys = {
+  goals: { all: (ownerId: string, sessionEpoch: number) => ["goals", ownerId, sessionEpoch] as const },
+  microtasks: { all: (ownerId: string, sessionEpoch: number) => ["microtasks", ownerId, sessionEpoch] as const },
+  mood: {
+    all: (ownerId: string, sessionEpoch: number) => ["mood", ownerId, sessionEpoch] as const,
+    entries: (ownerId: string, sessionEpoch: number, filters: { from?: string; to?: string; limit?: number }) => ["mood", ownerId, sessionEpoch, "entries", filters] as const,
+  },
   system: {
     health: ["system", "health"] as const,
   },

@@ -201,6 +201,27 @@
 
 ---
 
+### 2.5 个人规划与主观心境 (`/goals`, `/microtasks`, `/mood/entries`)
+
+DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/planning.go) 定义，全部走 `AuthMiddleware`。独立 App 字段与时间约定见 [共享后端联调指南第 8 节](app-integration-guide.md#8-目标微任务与主观心境跨端持久化)。
+
+| 方法与路径 | operationId | 语义 |
+| --- | --- | --- |
+| `GET /goals` | `listGoals` | 当前用户目标 `{items: GoalDTO[]}` |
+| `POST /goals` | `createGoal` | 创建，返回 201 |
+| `PATCH /goals/{id}` | `updateGoal` | 部分更新；`deadline:null` 清除日期，`steps` 整体替换 |
+| `DELETE /goals/{id}` | `deleteGoal` | 204；微任务关联置空 |
+| `GET /microtasks` | `listMicrotasks` | `{items: MicrotaskDTO[]}`；`includeArchived` 默认 true |
+| `POST /microtasks` | `createMicrotask` | 创建，返回 201 |
+| `POST /microtasks/batch` | `createMicrotasksBatch` | `{items:[1..100]}`，单事务全成 / 全回滚，返回 201 |
+| `PATCH /microtasks/{id}` | `updateMicrotask` | 部分更新；`goalId:null` 解除关联，服务端维护 `completedAt` |
+| `DELETE /microtasks/{id}` | `deleteMicrotask` | 204 |
+| `GET /mood/entries` | `listMoodEntries` | `{items: MoodEntryDTO[]}`；`from` / `to` RFC 3339 含端点；`limit` 默认100、最大500；按记录时间倒序 |
+| `POST /mood/entries` | `createMoodEntry` | 创建主观记录，返回 201；`recordedAt` 可用于显式旧记录导入 |
+| `DELETE /mood/entries/{id}` | `deleteMoodEntry` | 204 |
+
+所有资源仅本人可访问；跨账户 ID 更新 / 删除返回 404；关联不存在或他人的 `goalId` 返回 422。非法枚举、空白标题、超长文本、非法范围或超量批次返回 422 RFC 9457。`Priority`、`CognitiveLoad`、`Emotion`、`MoodEntryKind` 为生成契约的枚举组件。目标与微任务按创建时间倒序。心境只独立保存，不写生理数据或精力分数；这些操作不发送新增 WS 事件，跨端回到前台时重新查询。
+
 ## 3. 统一错误规范（RFC 9457 Problem Details）
 
 `Huma v2` 统一返回 `Content-Type: application/problem+json`，所有业务异常均携带机器可读的顶层 `code` 枚举与可选的字段级 `errors[]`：

@@ -341,6 +341,7 @@ type RouteHandlers struct {
 	Biometrics BiometricsHandlers
 	Energy     EnergyHandlers
 	Review     ReviewHandlers
+	Planning   PlanningHandlers
 	Schedule   ScheduleHandlers
 	Workspaces WorkspacesHandlers
 }
@@ -399,6 +400,9 @@ func RegisterContractRoutes(humaAPI huma.API, h RouteHandlers, opts RouteOptions
 	}
 	if h.Review != nil || opts.AllowUnimplementedStubs {
 		registerReviewRoutes(protectedGroup, h.Review)
+	}
+	if h.Planning != nil || opts.AllowUnimplementedStubs {
+		registerPlanningRoutes(protectedGroup, h.Planning)
 	}
 	if h.Schedule != nil || opts.AllowUnimplementedStubs {
 		registerScheduleRoutes(protectedGroup, h.Schedule)

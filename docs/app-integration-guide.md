@@ -2,7 +2,7 @@
 
 独立 App 与本仓库 Web 共用 `services/server` Go 服务端；App 不需要依赖本仓库 `apps/android` 的代码。REST 的唯一传输契约是 [`contracts/openapi.json`](../contracts/openapi.json)，应从该文件生成客户端类型。本文说明运行语义，字段最终以当前契约及服务端实现为准；示例是联调数据，不代表真实穿戴测量或生产验收结果。
 
-相关实现：[`api/contracts.go`](../services/server/internal/api/contracts.go)、[`api/review.go`](../services/server/internal/api/review.go)、[`api/routes.go`](../services/server/internal/api/routes.go)、[`api/ws.go`](../services/server/internal/api/ws.go)。后端契约更新后，重新获取 OpenAPI 并生成 App 类型，不要复制 Web 私有类型。
+相关实现：[`api/contracts.go`](../services/server/internal/api/contracts.go)、[`api/planning.go`](../services/server/internal/api/planning.go)、[`api/review.go`](../services/server/internal/api/review.go)、[`api/routes.go`](../services/server/internal/api/routes.go)、[`api/ws.go`](../services/server/internal/api/ws.go)。后端契约更新后，重新获取 OpenAPI 并生成 App 类型，不要复制 Web 私有类型。
 
 ## 1. 地址、时间与认证
 
@@ -321,7 +321,7 @@ Authorization: Bearer <accessToken>
 
 ### 启动方式（二选一）
 
-**已有本地 8080 服务：** 按 [`services/server/README.md`](../services/server/README.md) 设置 `DATABASE_URL` 等进程环境变量，确保对目标库应用现有 `0001`、`0002`、`0003` 迁移后，在 `services/server` 执行 `go run ./cmd/api`。服务不会自动读取 `.env`、建表或清理数据；不要在已有业务库重建表。
+**已有本地 8080 服务：** 按 [`services/server/README.md`](../services/server/README.md) 设置 `DATABASE_URL` 等进程环境变量，确保对目标库按序应用 `0001` 至 `0004` 迁移后，在 `services/server` 执行 `go run ./cmd/api`。服务不会自动读取 `.env`、建表或清理数据；不要在已有业务库重建表。
 
 **使用仓库现有 Compose：** 在仓库根目录为本次终端设置下列环境变量，再运行现有文件；不需要修改部署文件。以下是只绑定本机的 HTTP 联调配置，真实 HTTPS 环境保持安全 Cookie 配置并使用自己的密钥。
 
@@ -388,3 +388,36 @@ printf '%s' "$(jq -n --arg r "$REFRESH" '{refreshToken:$r}')" |
 - 使用专用测试账号显式回放后，`latestReplaySeedAt` 改变，真穿戴 `latestWearableSyncAt` 与 `primaryWearableSource` 不被回放污染。
 - 同一 WS ticket 第二次握手失败；断线重新取票、重连并全量刷新。确认原生客户端能响应 Ping 控制帧。
 - 仅在可丢弃的会话测试 Refresh Token 旧值重放，确认 `TOKEN_REUSE_DETECTED` 后新值也不能再刷新；不要在日常账号重复此破坏性会话测试。
+
+## 8. 目标、微任务与主观心境跨端持久化
+
+这些接口均需 Bearer 登录，按当前账户隔离，Web 与独立 App 读取同一份 PostgreSQL 记录。先通过迁移工具应用 [`0004_personal_planning_and_mood.sql`](../services/server/migrations/0004_personal_planning_and_mood.sql)，再更新 API 与生成客户端类型。接口不会自动拆解目标、智能排期或创建日程。
+
+| 方法与路径（前缀 `/api/v1`） | operationId | 请求与响应 |
+| --- | --- | --- |
+| `GET /goals` | `listGoals` | `{items: GoalDTO[]}`，按 `createdAt` 倒序 |
+| `POST /goals` | `createGoal` | `CreateGoalRequest` → `201 GoalDTO` |
+| `PATCH /goals/{id}` | `updateGoal` | `UpdateGoalRequest` → 更新后的 `GoalDTO` |
+| `DELETE /goals/{id}` | `deleteGoal` | `204`；关联微任务保留，`goalId` 置 `null` |
+| `GET /microtasks` | `listMicrotasks` | `includeArchived` 默认 `true`；`{items: MicrotaskDTO[]}`，按 `createdAt` 倒序 |
+| `POST /microtasks` | `createMicrotask` | `CreateMicrotaskRequest` → `201 MicrotaskDTO` |
+| `POST /microtasks/batch` | `createMicrotasksBatch` | `{items: CreateMicrotaskRequest[]}`，1–100 条；`201 {items: MicrotaskDTO[]}`，单事务全成或全回滚 |
+| `PATCH /microtasks/{id}` | `updateMicrotask` | `UpdateMicrotaskRequest` → 更新后的 `MicrotaskDTO` |
+| `DELETE /microtasks/{id}` | `deleteMicrotask` | `204` |
+| `GET /mood/entries` | `listMoodEntries` | 可选 `from` / `to` 为 RFC 3339，含两端；`limit` 默认 100、范围 1–500；按 `recordedAt` 倒序返回 `{items: MoodEntryDTO[]}` |
+| `POST /mood/entries` | `createMoodEntry` | `CreateMoodEntryRequest` → `201 MoodEntryDTO` |
+| `DELETE /mood/entries/{id}` | `deleteMoodEntry` | `204` |
+
+共享枚举：`Priority = P0 | P1 | P2 | P3`；`CognitiveLoad = low | medium | high`；`Emotion = Serene | Focused | Fatigued | Anxious | Exhausted`；`MoodEntryKind = checkin | breathing`。
+
+目标创建必填 `title`，其余字段为 `description`（默认空）、`deadline`（可空 `YYYY-MM-DD`）、`priority`（默认 `P1`）、`steps`（默认空）。标题去除首尾空白后为 1–240 字符，说明最多 4000 字符。步骤最多 100 个，每项为 `{id, title, completed}`；`id` 1–128 字符且同一目标内唯一，步骤标题 1–240 字符。PATCH 省略字段保持原值，`deadline: null` 清空日期，传 `steps` 完整替换步骤数组，勾选里程碑时保留其他步骤。
+
+微任务创建必填 `title`，可选 `description`、`goalId`、`durationMinutes`（默认 15，整数 1–1440）、`priority`（默认 `P1`）、`cognitiveLoad`（默认 `medium`）、`tags`（默认空）、`completed` / `archived`（默认 `false`）。标题与说明限制同目标。标签最多 20 个、单个最多 40 字符，服务端去除空白并去重。`goalId` 必须属于当前账户；不存在或不属于当前账户的目标返回 `422 VALIDATION_FAILED`，不能引用其他账户的目标。PATCH `goalId: null` 解除关联，省略保留原值。`completedAt` 由服务端在首次完成时设置；重复设为已完成保留时间，恢复未完成时清空，不接收客户端伪造时间。
+
+心境创建必填 `emotion`，可选 `note`（最多 1000 字符）、`kind`（默认 `checkin`）、`recordedAt`（默认服务端当前时间；导入旧记录时可保留原始时间）。`recordedAt`、`createdAt`、`updatedAt` 均按 UTC RFC 3339 传输；`deadline` 是日历日期，不做时区转换。对象 ID 由服务端生成，响应带 `userId`；账户身份始终取认证上下文，不能由请求体指定。
+
+**主观心境独立云端保存，不作为生理测量或调度算法输入。** 打卡、呼吸完成记录的写入与删除均不修改 `biometric_samples`、精力推理分数或日程；界面应说明仅本人可见。呼吸练习需计时完成且用户确认后才创建完成记录。
+
+无效枚举、空白标题、超长备注、非法日期 / 范围或超过 100 条批量请求返回 `422 application/problem+json`；跨账户更新 / 删除返回 `404`，未登录返回 `401`。每次成功写入后重新拉取对应集合；这些资源目前没有新增 WS 推送事件，另一设备回到前台时应重新读取。新建 POST 没有通用幂等键保证，遇到响应丢失先重新查询确认，避免盲目重复提交。
+
+Web 对旧本机记录仅展示导入提示，用户明确确认后才上传。确认所有条目保存成功后清理该域旧数据，保留编辑器草稿与其他域；部分失败保留原始记录并记录已确认的导入进度；响应结果未知时保留待核对状态，避免盲目重复上传。旧目标 / 微任务的创建和完成时间由服务端重新维护；心境导入保留原始 recordedAt。游客只读取本地固定演示样本，所有写操作在本地返回 `403 GUEST_PREVIEW_READONLY`，不发送真实网络请求。

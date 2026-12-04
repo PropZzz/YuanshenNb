@@ -1,59 +1,70 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import type { ApiComponents } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { Drawer } from "@/components/ui/drawer";
 import { Dialog } from "@/components/ui/dialog";
-import { InlineError, Notice } from "@/components/ui/states";
+import { ErrorState, InlineError, LoadingState, Notice } from "@/components/ui/states";
 import { localDate, localTime } from "@/lib/datetime";
+import type { MoodEntry, MoodJournal } from "./mood-queries";
 import "./mood-journal.css";
 
 const emotions = [{ value: "Serene", label: "平静" }, { value: "Focused", label: "专注" }, { value: "Fatigued", label: "轻微疲倦" }, { value: "Anxious", label: "焦虑烦躁" }, { value: "Exhausted", label: "深度倦怠" }] as const;
-type Emotion = typeof emotions[number]["value"];
-type MoodEntry = { id: string; at: string; emotion: Emotion; note: string; kind: "checkin" | "breathing" };
 function Symbol({ children }: { children: string }) { return <SemanticIcon name={children} />; }
-function validEntry(value: unknown): value is MoodEntry {
-  if (!value || typeof value !== "object") return false;
-  const entry = value as Partial<MoodEntry>;
-  return typeof entry.id === "string" && typeof entry.at === "string" && Number.isFinite(Date.parse(entry.at)) && emotions.some(emotion => emotion.value === entry.emotion) && typeof entry.note === "string" && (entry.kind === "checkin" || entry.kind === "breathing");
+
+export function LegacyMoodImport({ journal }: { journal: MoodJournal }) {
+  const [open, setOpen] = useState(false), [done, setDone] = useState(false);
+  async function confirm() { if (await journal.importLegacy()) { setOpen(false); setDone(true); } }
+  return <>
+    <InlineError error={journal.legacyError} />
+    {journal.legacyCount > 0 && <div className="mood-import-notice"><p>检测到 {journal.legacyCount} 条旧本机记录。只有你确认后才会上传到云端，仅本人可见。</p><Button variant="outline" size="sm" disabled={journal.isSaving || journal.isDeleting} onClick={() => { journal.resetImport(); setOpen(true); }}>导入旧本机记录</Button></div>}
+    {done && <p role="status" className="mood-save-note">旧本机记录已全部导入云端，对应本机旧数据已清除。</p>}
+    <Dialog open={open} onOpenChange={next => { if (!journal.isImporting) setOpen(next); }} title="导入旧本机心境记录？" description={`将 ${journal.legacyCount} 条旧本机记录上传到当前账号的私有云端。全部上传成功后才清除对应本机旧数据。`}>
+      <p>主观心境独立云端保存，不作为生理测量或调度算法输入。导入失败会保留原始本机记录；重试时会跳过已成功上传的记录。</p>
+      <InlineError error={journal.importError} />
+      <div className="form-actions"><Button variant="ghost" disabled={journal.isImporting} onClick={() => setOpen(false)}>取消</Button><Button pending={journal.isImporting} onClick={() => void confirm()}>确认导入云端</Button></div>
+    </Dialog>
+  </>;
 }
 
-export function useLocalMoodJournal(userId: string) {
-  const storageKey = `shixu:mood-journal:${userId}`;
-  const [state, setState] = useState<{ owner: string; entries: MoodEntry[] }>({ owner: storageKey, entries: [] });
-  const [error, setError] = useState<unknown>(null);
-  const entries = state.owner === storageKey ? state.entries : [];
-  useEffect(() => {
-    try {
-      const raw: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
-      setState({ owner: storageKey, entries: Array.isArray(raw) ? raw.filter(validEntry).slice(0, 500) : [] }); setError(null);
-    } catch { setState({ owner: storageKey, entries: [] }); setError(new Error("无法读取此浏览器的心情记录。记录未同步到服务器。")); }
-  }, [storageKey]);
-  function record(emotion: Emotion, note: string, kind: MoodEntry["kind"] = "checkin") {
-    const id = typeof globalThis.crypto?.randomUUID === "function" ? globalThis.crypto.randomUUID() : `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-    const entry: MoodEntry = { id, at: new Date().toISOString(), emotion, note: note.trim().slice(0, 1000), kind };
-    try { const next = [entry, ...entries].slice(0, 500); localStorage.setItem(storageKey, JSON.stringify(next)); setState({ owner: storageKey, entries: next }); setError(null); return true; }
-    catch { setError(new Error("本机记录保存失败，请检查浏览器存储权限。此条尚未保存。")); return false; }
+export function MoodCheckIn({ journal, timezone, day }: { journal: MoodJournal; timezone: string; day: string }) {
+  const [selected, setSelected] = useState<MoodEntry["emotion"]>("Focused"), [note, setNote] = useState(""), [saved, setSaved] = useState(false);
+  const editVersion = useRef(0);
+  const todayCount = journal.entries.filter(entry => localDate(entry.recordedAt, timezone) === day).length;
+  async function submit(event: FormEvent) {
+    event.preventDefault(); setSaved(false);
+    const version = editVersion.current;
+    if (await journal.record(selected, note)) { if (version === editVersion.current) setNote(""); setSaved(true); }
   }
-  return { entries, record, error };
-}
-type Journal = ReturnType<typeof useLocalMoodJournal>;
-
-export function MoodCheckIn({ journal, timezone, day }: { journal: Journal; timezone: string; day: string }) {
-  const [selected, setSelected] = useState<Emotion>("Focused"), [note, setNote] = useState(""), [saved, setSaved] = useState(false);
-  const todayCount = journal.entries.filter(entry => localDate(entry.at, timezone) === day).length;
-  function submit(event: FormEvent) { event.preventDefault(); if (journal.record(selected, note)) { setNote(""); setSaved(true); } }
-  return <article className="surface-card mood-checkin"><header><div><h2>即时心境打卡记录</h2><p>选择当下感受，记录仅保存在此浏览器，不改变服务端精力分数。</p></div><span>今日 {todayCount} 次 · 仅本机</span></header><div className="mood-options" aria-label="选择当下心境">{emotions.map(emotion => <button type="button" key={emotion.value} className={`mood-option mood-${emotion.value} ${selected === emotion.value ? "selected" : ""}`} aria-label={`${emotion.label} ${emotion.value}`} aria-pressed={selected === emotion.value} onClick={() => { setSelected(emotion.value); setSaved(false); }}><i /><strong>{emotion.label}</strong><small>{emotion.value}</small></button>)}</div><form onSubmit={submit} className="mood-note-form"><label className="sr-only" htmlFor="mood-note-input">添加状态笔记</label><input id="mood-note-input" value={note} maxLength={1000} onChange={event => { setNote(event.target.value); setSaved(false); }} autoComplete="off" placeholder="添加简短状态笔记，记录此刻的感受…" /><Button type="submit" variant="secondary"><Symbol>check</Symbol>记录打卡</Button></form><InlineError error={journal.error} />{saved && <p role="status" className="mood-save-note">已保存到此浏览器，未上传服务器。</p>}</article>;
+  return <article className="surface-card mood-checkin">
+    <header><div><h2>即时心境打卡记录</h2><p>{journal.isGuest ? "游客示例 · 只读。登录后可保存自己的主观心境；心境不改变精力分数。" : "主观心境保存到云端，仅本人可见，不改变服务端精力分数。"}</p></div><span>{journal.isGuest ? `今日 ${todayCount} 条示例 · 只读` : journal.isPending ? "正在读取 · 私有云端" : journal.isError ? "读取失败 · 私有云端" : `今日 ${todayCount} 次 · 私有云端`}</span></header>
+    <div className="mood-options" aria-label="选择当下心境">{emotions.map(emotion => <button type="button" key={emotion.value} className={`mood-option mood-${emotion.value} ${selected === emotion.value ? "selected" : ""}`} aria-label={`${emotion.label} ${emotion.value}`} aria-pressed={selected === emotion.value} onClick={() => { setSelected(emotion.value); setSaved(false); editVersion.current++; }}><i /><strong>{emotion.label}</strong><small>{emotion.value}</small></button>)}</div>
+    <form onSubmit={event => void submit(event)} className="mood-note-form"><label className="sr-only" htmlFor="mood-note-input">添加状态笔记</label><input id="mood-note-input" value={note} maxLength={1000} onChange={event => { setNote(event.target.value); setSaved(false); editVersion.current++; }} autoComplete="off" placeholder="添加简短状态笔记，记录此刻的感受…" /><Button type="submit" variant="secondary" pending={journal.isSaving} disabled={journal.isImporting || journal.isDeleting}><Symbol>check</Symbol>记录打卡</Button></form>
+    <InlineError error={journal.createKind === "checkin" ? journal.createError : null} />
+    {saved && <p role="status" className="mood-save-note">已保存到云端，仅本人可见。</p>}
+  </article>;
 }
 
-export function MoodTimeline({ journal, timezone, day, onAdd }: { journal: Journal; timezone: string; day: string; onAdd: () => void }) {
-  const [selected, setSelected] = useState<MoodEntry>();
-  const entries = journal.entries.filter(entry => localDate(entry.at, timezone) === day);
-  return <><section className="surface-card mood-timeline"><header><div><h2>今日打卡流水</h2><p>心境与恢复练习 · 仅此账户在本机的记录</p></div><Button variant="ghost" size="sm" onClick={onAdd}><Symbol>add</Symbol>补记一条</Button></header><div className="mood-timeline-list">{entries.length ? entries.map(entry => <button type="button" className="mood-log" key={entry.id} aria-label="查看打卡详情" onClick={() => setSelected(entry)}><div><time dateTime={entry.at}>{localTime(entry.at, timezone)}</time><span className={`mood-log-label mood-label-${entry.emotion}`}>{emotions.find(emotion => emotion.value === entry.emotion)?.label}</span><small>{entry.kind === "breathing" ? "恢复练习" : "仅本机"}</small></div><p>{entry.note || "无附带备注，已记录当下感受。"}</p></button>) : <div className="mood-empty"><Symbol>edit_note</Symbol><strong>今天还没有心境记录</strong><p>选择当下的感受，留下第一条只属于你的本机记录。</p></div>}</div><footer><Symbol>info</Symbol>主观心境独立保存，不作为生理测量或调度算法输入。</footer></section><Drawer open={!!selected} onOpenChange={open => { if (!open) setSelected(undefined); }} title="心境打卡详情" description="此条仅保存在此浏览器，未上传或同步到其他设备。" width={420} className="mood-detail-drawer">{selected && <><div className="mood-detail-heading"><span className={`mood-log-label mood-label-${selected.emotion}`}>{emotions.find(emotion => emotion.value === selected.emotion)?.label}</span><time dateTime={selected.at}>{localDate(selected.at, timezone)} {localTime(selected.at, timezone)}</time></div><p className="mood-detail-note">{selected.note || "无附带备注。"}</p><dl className="mood-detail-fields"><div><dt>记录类型</dt><dd>{selected.kind === "breathing" ? "五分钟呼吸练习完成" : "主观心境打卡"}</dd></div><div><dt>保存范围</dt><dd>当前账号 · 当前浏览器本机</dd></div><div><dt>展示时区</dt><dd>{timezone}</dd></div><div><dt>服务端精力分数</dt><dd>未被此条主观记录修改</dd></div></dl></>}</Drawer></>;
+export function MoodTimeline({ journal, timezone, day, onAdd }: { journal: MoodJournal; timezone: string; day: string; onAdd: () => void }) {
+  const [selected, setSelected] = useState<MoodEntry>(), [confirmDelete, setConfirmDelete] = useState(false);
+  const entries = journal.entries.filter(entry => localDate(entry.recordedAt, timezone) === day);
+  async function removeSelected() { if (selected && await journal.deleteEntry(selected.id)) { setConfirmDelete(false); setSelected(undefined); } }
+  return <>
+    <section className="surface-card mood-timeline"><header><div><h2>今日打卡流水</h2><p>{journal.isGuest ? "游客示例 · 只读，以下不是你的个人记录" : "心境与恢复练习 · 云端保存，仅本人可见"}</p></div><Button variant="ghost" size="sm" onClick={onAdd}><Symbol>add</Symbol>补记一条</Button></header>
+      <div className="mood-timeline-list">{journal.isPending ? <LoadingState label={journal.isGuest ? "正在读取游客心境示例" : "正在读取云端心境记录"} /> : journal.isError ? <ErrorState error={journal.error} retry={() => void journal.refetch()} /> : entries.length ? entries.map(entry => <button type="button" className="mood-log" key={entry.id} aria-label="查看打卡详情" onClick={() => { journal.resetDelete(); setSelected(entry); }}><div><time dateTime={entry.recordedAt}>{localTime(entry.recordedAt, timezone)}</time><span className={`mood-log-label mood-label-${entry.emotion}`}>{emotions.find(emotion => emotion.value === entry.emotion)?.label}</span><small>{journal.isGuest ? "游客示例 · 只读" : entry.kind === "breathing" ? "恢复练习 · 云端" : "私有云端"}</small></div><p>{entry.note || "无附带备注，已记录当下感受。"}</p></button>) : <div className="mood-empty"><Symbol>edit_note</Symbol><strong>今天还没有心境记录</strong><p>{journal.isGuest ? "登录正式账号后可创建自己的心境记录。" : "选择当下的感受，留下第一条只属于你的云端记录。"}</p></div>}</div>
+      <footer><Symbol>info</Symbol>主观心境独立云端保存，不作为生理测量或调度算法输入。</footer>
+    </section>
+    <Drawer open={!!selected} onOpenChange={open => { if (!open && !journal.isDeleting) { setSelected(undefined); setConfirmDelete(false); } }} title="心境打卡详情" description={journal.isGuest ? "这是游客只读示例，未保存到你的云端账号。" : "此条保存在当前账号的云端，仅本人可见。"} width={420} className="mood-detail-drawer">{selected && <>
+      <div className="mood-detail-heading"><span className={`mood-log-label mood-label-${selected.emotion}`}>{emotions.find(emotion => emotion.value === selected.emotion)?.label}</span><time dateTime={selected.recordedAt}>{localDate(selected.recordedAt, timezone)} {localTime(selected.recordedAt, timezone)}</time></div><p className="mood-detail-note">{selected.note || "无附带备注。"}</p>
+      <dl className="mood-detail-fields"><div><dt>记录类型</dt><dd>{selected.kind === "breathing" ? "五分钟呼吸练习完成" : "主观心境打卡"}</dd></div><div><dt>保存范围</dt><dd>{journal.isGuest ? "游客静态示例" : "当前账号私有云端"}</dd></div><div><dt>展示时区</dt><dd>{timezone}</dd></div><div><dt>服务端精力分数</dt><dd>未被此条主观记录修改</dd></div></dl>
+      <Button variant="danger" disabled={journal.isImporting || journal.isSaving || journal.isDeleting} onClick={() => { journal.resetDelete(); setConfirmDelete(true); }}>删除记录</Button>
+    </>}</Drawer>
+    <Dialog open={confirmDelete} onOpenChange={open => { if (!journal.isDeleting) setConfirmDelete(open); }} title="删除这条心境记录？" description={journal.isGuest ? "游客示例为只读，删除操作需要登录正式账号。" : "确认后将从当前账号的云端删除，无法恢复。主观记录的删除不会改变精力分数或日程。"}><InlineError error={journal.deleteError} /><div className="form-actions"><Button variant="ghost" disabled={journal.isDeleting} onClick={() => setConfirmDelete(false)}>取消</Button><Button variant="danger" pending={journal.isDeleting} onClick={() => void removeSelected()}>确认删除</Button></div></Dialog>
+  </>;
 }
 
-export function CareTools({ journal, open, onOpenChange }: { journal: Journal; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function CareTools({ journal, open, onOpenChange }: { journal: MoodJournal; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [deadline, setDeadline] = useState<number>(), [now, setNow] = useState(Date.now()), [snoozedUntil, setSnoozedUntil] = useState<number>();
   useEffect(() => {
     if ((!open || deadline === undefined) && snoozedUntil === undefined) return;
@@ -62,9 +73,12 @@ export function CareTools({ journal, open, onOpenChange }: { journal: Journal; o
   const remaining = deadline === undefined ? 300 : Math.max(0, Math.ceil((deadline - now) / 1000)), elapsed = 300 - remaining;
   const phase = elapsed % 19 < 4 ? "缓慢吸气" : elapsed % 19 < 11 ? "舒适停顿" : "缓慢呼气";
   const phaseSeconds = elapsed % 19 < 4 ? 4 - elapsed % 19 : elapsed % 19 < 11 ? 11 - elapsed % 19 : 19 - elapsed % 19;
-  function close() { onOpenChange(false); setDeadline(undefined); }
-  function complete() { if (deadline !== undefined && remaining === 0 && journal.record("Serene", "完成了 5 分钟呼吸节律练习。", "breathing")) close(); }
-  return <><section className={`mood-care-strip ${snoozedUntil && snoozedUntil > now ? "mood-care-snoozed" : ""}`}><span className="mood-care-icon"><Symbol>psychology_alt</Symbol></span><div><h2>关怀与恢复建议 <span>仅本机辅助</span></h2><p>{snoozedUntil && snoozedUntil > now ? "已暂缓关怀提示，将在本页停留满 5 分钟后重新显示。不会发送系统推送。" : "为当下留一点恢复空间。可以尝试一段舒适的呼吸练习，或整理适合轻松完成的小事。"}</p></div><div className="mood-care-actions"><Button variant="ghost" onClick={() => onOpenChange(true)}><Symbol>self_improvement</Symbol>启动 5m 极简呼吸</Button><Link to="/micro" className="button button-ghost"><Symbol>checklist</Symbol>填入碎片微任务</Link><Button variant="ghost" size="icon" aria-label="5分钟后在本页提醒" title="5分钟后在本页提醒" onClick={() => { setNow(Date.now()); setSnoozedUntil(Date.now() + 300000); }}><Symbol>alarm</Symbol></Button></div></section><Dialog open={open} onOpenChange={next => { if (!next) close(); }} title="5分钟极简节律重置" description="按舒适的节奏呼吸，可以随时停止；这是本机计时练习，不会自动调整日程或精力分数。"><div className="mood-breathing-guide"><div className={`mood-breath-circle ${deadline !== undefined && remaining > 0 ? "is-running" : ""}`}><span>{deadline === undefined ? "5m" : remaining === 0 ? "完成" : `${phaseSeconds}s`}</span></div><strong>{deadline === undefined ? "准备好，再开始" : remaining === 0 ? "练习计时已完成" : phase}</strong><time role="timer" aria-label="呼吸练习剩余时间">{String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}</time></div><Notice>完成记录仅在五分钟计时结束且你确认后写入本机。提前关闭不会记录为完成。</Notice><InlineError error={journal.error} /><div className="form-actions">{deadline === undefined ? <Button variant="outline" onClick={() => { setNow(Date.now()); setDeadline(Date.now() + 300000); }}>开始 5 分钟练习</Button> : <Button variant="ghost" onClick={close}>结束练习</Button>}<Button variant="secondary" disabled={deadline === undefined || remaining > 0} onClick={complete}>完成呼吸并记入恢复</Button></div></Dialog></>;
+  function close() { if (!journal.isSaving) { onOpenChange(false); setDeadline(undefined); } }
+  async function complete() { if (deadline !== undefined && remaining === 0 && await journal.record("Serene", "完成了 5 分钟呼吸节律练习。", "breathing")) { onOpenChange(false); setDeadline(undefined); } }
+  return <>
+    <section className={`mood-care-strip ${snoozedUntil && snoozedUntil > now ? "mood-care-snoozed" : ""}`}><span className="mood-care-icon"><Symbol>psychology_alt</Symbol></span><div><h2>关怀与恢复建议 <span>{journal.isGuest ? "游客示例 · 只读" : "本机计时 · 完成后确认存云端"}</span></h2><p>{snoozedUntil && snoozedUntil > now ? "已暂缓关怀提示，将在本页停留满 5 分钟后重新显示。不会发送系统推送。" : "为当下留一点恢复空间。可以尝试一段舒适的呼吸练习，或整理适合轻松完成的小事。"}</p></div><div className="mood-care-actions"><Button variant="ghost" onClick={() => onOpenChange(true)}><Symbol>self_improvement</Symbol>启动 5m 极简呼吸</Button><Link to="/micro" className="button button-ghost"><Symbol>checklist</Symbol>填入碎片微任务</Link><Button variant="ghost" size="icon" aria-label="5分钟后在本页提醒" title="5分钟后在本页提醒" onClick={() => { setNow(Date.now()); setSnoozedUntil(Date.now() + 300000); }}><Symbol>alarm</Symbol></Button></div></section>
+    <Dialog open={open} onOpenChange={next => { if (!next) close(); }} title="5分钟极简节律重置" description="按舒适的节奏呼吸，可以随时停止；这是本机计时练习，不会自动调整日程或精力分数。"><div className="mood-breathing-guide"><div className={`mood-breath-circle ${deadline !== undefined && remaining > 0 ? "is-running" : ""}`}><span>{deadline === undefined ? "5m" : remaining === 0 ? "完成" : `${phaseSeconds}s`}</span></div><strong>{deadline === undefined ? "准备好，再开始" : remaining === 0 ? "练习计时已完成" : phase}</strong><time role="timer" aria-label="呼吸练习剩余时间">{String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}</time></div><Notice>{journal.isGuest ? "游客可体验本机计时，完成记录需登录后保存。" : "完成记录仅在五分钟计时结束且你确认后写入云端，仅本人可见。提前关闭不会记录为完成。"}</Notice><InlineError error={journal.createKind === "breathing" ? journal.createError : null} /><div className="form-actions">{deadline === undefined ? <Button variant="outline" onClick={() => { setNow(Date.now()); setDeadline(Date.now() + 300000); }}>开始 5 分钟练习</Button> : <Button variant="ghost" disabled={journal.isSaving} onClick={close}>结束练习</Button>}<Button variant="secondary" pending={journal.isSaving} disabled={deadline === undefined || remaining > 0 || journal.isImporting || journal.isDeleting} onClick={() => void complete()}>完成呼吸并记入恢复</Button></div></Dialog>
+  </>;
 }
 
 export function SourceDetails({ energy, open, onOpenChange }: { energy: ApiComponents["EnergyTodayResponse"]; open: boolean; onOpenChange: (open: boolean) => void }) {

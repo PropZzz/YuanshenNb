@@ -55,6 +55,38 @@ describe("guest API boundary", () => {
     const fetcher = vi.fn().mockImplementation(async () => new Response("{}", { status: 418 }));
     return { fetcher, client: createApiClient({ baseUrl: "http://localhost", fetch: fetcher }) };
   }
+  it("serves labelled planning and mood samples locally, preserving filters and energy", async () => {
+    const { client, fetcher } = setup();
+    const before = unwrap(await client.GET("/api/v1/energy/today"));
+    const read = async (path: string) => {
+      const response = await handleGuestPreviewRequest(`http://localhost/api/v1/${path}`);
+      expect(response.status).toBe(200);
+      return await response.json() as { items: Array<Record<string, unknown>> };
+    };
+    const goals = (await read("goals")).items;
+    expect(goals.length).toBeGreaterThan(0);
+    expect(goals[0]).toMatchObject({ userId: "guest-preview", title: "演示 · 准备周末阅读", steps: expect.any(Array) });
+    const tasks = (await read("microtasks")).items;
+    expect(tasks.length).toBeGreaterThan(1);
+    expect(tasks.some(task => task.archived)).toBe(true);
+    expect(tasks.every(task => String(task.title).startsWith("演示 ·"))).toBe(true);
+    expect((await read("microtasks?includeArchived=false")).items.every(task => task.archived === false)).toBe(true);
+    const mood = (await read("mood/entries")).items;
+    expect(mood.length).toBeGreaterThan(0);
+    expect(mood[0]).toMatchObject({ userId: "guest-preview", kind: "checkin", note: expect.stringContaining("游客预览演示样本") });
+    expect((await read("mood/entries?limit=1")).items).toHaveLength(1);
+    expect((await read("mood/entries?from=2026-12-01T00:00:00Z")).items).toEqual([]);
+    expect(unwrap(await client.GET("/api/v1/energy/today"))).toEqual(before);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it.each(["limit=0", "limit=501", "limit=1.5", "limit=+1", "from=invalid", "to=invalid", "from=2026-02-30T00:00:00Z", "from=2026-12-01T24:00:00Z", "from=2026-12-01T00:00:00", "from=2026-12-01T00:00:00Z&to=2026-11-01T00:00:00Z"])("rejects invalid mood filters locally: %s", async query => {
+    const { fetcher } = setup();
+    const response = await handleGuestPreviewRequest(`http://localhost/api/v1/mood/entries?${query}`);
+    expect(response.status).toBe(422);
+    expect(response.headers.get("Content-Type")).toContain("application/problem+json");
+    expect(await response.json()).toMatchObject({ status: 422, code: "VALIDATION_FAILED" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it("serves complete, explicitly labelled energy, schedule, profile and health samples without network", async () => {
     const { client, fetcher } = setup();
     const energy = unwrap(await client.GET("/api/v1/energy/today", { params: { query: { day: "2026-11-30" } } }));
@@ -131,6 +163,9 @@ describe("guest API boundary", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
   it.each([
+    ["POST", "/api/v1/goals"], ["PATCH", "/api/v1/goals/demo-goal"], ["DELETE", "/api/v1/goals/demo-goal"],
+    ["POST", "/api/v1/microtasks"], ["POST", "/api/v1/microtasks/batch"], ["PATCH", "/api/v1/microtasks/demo-task"], ["DELETE", "/api/v1/microtasks/demo-task"],
+    ["POST", "/api/v1/mood/entries"], ["DELETE", "/api/v1/mood/entries/demo-mood"],
     "", "from=2026-11-24", "to=2026-11-30", "from=&to=2026-11-30",
     "from=2026-02-30&to=2026-03-01", "from=2026-2-01&to=2026-03-01", "from=2026-11-30T00:00:00Z&to=2026-11-30",
     "from=2026-12-01&to=2026-11-30", "from=2026-10-01&to=2026-12-02",

@@ -1,6 +1,6 @@
 # 01 · 领域模型与 PostgreSQL 数据库设计
 
-> **对应迁移文件**：[0001_init.sql](../services/server/migrations/0001_init.sql)、[0002_ws_tickets.sql](../services/server/migrations/0002_ws_tickets.sql)
+> **对应迁移文件**：[0001_init.sql](../services/server/migrations/0001_init.sql)、[0002_ws_tickets.sql](../services/server/migrations/0002_ws_tickets.sql)、[0003_schedule_presentation.sql](../services/server/migrations/0003_schedule_presentation.sql)、[0004_personal_planning_and_mood.sql](../services/server/migrations/0004_personal_planning_and_mood.sql)
 > **物理交接契约**：[services/server/internal/engine/contracts.go](../services/server/internal/engine/contracts.go)、[services/server/internal/db/queries/core.sql](../services/server/internal/db/queries/core.sql)  
 > **目标**：定义清晰无歧义的领域限界上下文、零 UI 耦合的数据库表结构、时间区间检索机制与多租户隔离边界。
 
@@ -8,13 +8,14 @@
 
 ## 1. 限界上下文划分（Bounded Contexts）
 
-系统划分为 5 个高内聚领域，各领域之间通过强类型 ID 与明确接口交互，禁止跨表随意修改状态：
+系统划分为 6 个高内聚领域，各领域之间通过强类型 ID 与明确接口交互，禁止跨表随意修改状态：
 
 1. **Identity & Session（身份与会话）**：管理 `users`、`refresh_tokens` 与 `ws_tickets`，负责账号注册、密码校验、多端令牌轮换与一次性实时连接票据。
 2. **Biometrics & Energy（穿戴生理与精力）**：管理 `biometric_samples`、`energy_profiles` 与 `energy_snapshots`，归属个人私有，严禁向团队直接暴露原始样本。
 3. **Personal Schedule & Rescue（个人日程与救援）**：管理 `schedule_items` 与 `rescue_snapshots`，统一收纳深度工作、团队会议、恢复缓冲、常规例行与突发任务。
 4. **Team Workspace（团队空间与隐私边界）**：管理 `workspaces` 与 `workspace_members`，控制成员身份与对外投影颗粒度（`privacy_level`）。
 5. **Collaborative Planner（协同排会引擎）**：管理 `meeting_proposals` 与 `meeting_participants`，负责候选窗口推荐、事务落库与全员日程同步写入。
+6. **Personal Planning & Mood（个人规划与主观心境）**：`internal/planning` 管理 `goals`、`microtasks`、`mood_entries`。只保存用户明确输入，不生成拆解或排期，不写入生理数据、精力快照或日程。
 
 ---
 
@@ -29,6 +30,10 @@ erDiagram
     users ||--o{ energy_snapshots : "generates"
     users ||--o{ schedule_items : "schedules"
     users ||--o{ rescue_snapshots : "audits"
+    users ||--o{ goals : "plans"
+    users ||--o{ microtasks : "captures"
+    users ||--o{ mood_entries : "records_subjectively"
+    goals o|--o{ microtasks : "optional_goal"
     users ||--o{ workspace_members : "joins"
     workspaces ||--o{ workspace_members : "contains"
     workspaces ||--o{ meeting_proposals : "hosts"
@@ -124,6 +129,20 @@ erDiagram
 | | `status` | `CHECK IN ('applied','reverted')` | 防止同一快照被重复撤销 |
 
 ---
+
+### 3.5 个人规划与心境：`goals` / `microtasks` / `mood_entries`
+
+`0004` 以新增表迁移保留已有业务数据。三表主键为服务端生成 UUID，`user_id` 引用 `users` 且随账户级联删除。全部读写、删除和关联验证均在 SQL 绑定当前认证 `user_id`。
+
+| 表 | 字段与约束 | 索引 / 生命周期 |
+| --- | --- | --- |
+| `goals` | 去首尾空白标题 1–240 字符、说明 ≤4000、可空 `deadline DATE`、`priority IN (P0,P1,P2,P3)` 默认 P1、`steps JSONB` 默认 `[]` | `(user_id, created_at DESC)`；`created_at` / `updated_at TIMESTAMPTZ`；挂载 `set_updated_at()` |
+| `microtasks` | 同样的标题 / 说明 / 优先级；`duration_minutes` 整数 1–1440 默认 15；`cognitive_load IN (low,medium,high)` 默认 medium；`tags TEXT[]`；`completed` / `archived` 默认 false，`completed_at` 可空 | `(user_id, archived, completed, created_at DESC)`；同目标的时间戳与更新触发器 |
+| `mood_entries` | `emotion IN (Serene,Focused,Fatigued,Anxious,Exhausted)`；`note` ≤1000；`kind IN (checkin,breathing)` 默认 checkin；`recorded_at` / `created_at TIMESTAMPTZ` 默认当前时间 | `(user_id, recorded_at DESC)`；独立记录，仅创建 / 查询 / 删除 |
+
+Go 严格校验目标步骤最多 100 项，结构 `{id,title,completed}` 且 ID 唯一、非空；标签最多 20 项、每项最多 40 字符，去除空白并去重。微任务 `goal_id` 可空，引用目标时校验属于同一用户；删除目标使用 `ON DELETE SET NULL`，保留微任务。微任务完成时间仅由服务端维护。批量微任务 1–100 条在一个事务中写入，任一条失败全部回滚。
+
+主观心境不属于穿戴测量，不更新 `biometric_samples`、`energy_snapshots` 或算法输入。`deadline` 表示日历日期；其他时间使用 UTC，展示时按账户时区投影。
 
 ## 4. 关键查询与索引设计
 

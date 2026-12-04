@@ -397,8 +397,8 @@ func TestOpenAPIExportInvariants(t *testing.T) {
 			}
 		}
 	}
-	if opCount != 33 {
-		t.Fatalf("expected 33 REST operations, got %d", opCount)
+	if opCount != 45 {
+		t.Fatalf("expected 45 REST operations, got %d", opCount)
 	}
 
 	for _, enumSchema := range []string{"CognitiveLoad", "EnergyTier", "ErrorCode", "PrivacyLevel", "WsEventType"} {

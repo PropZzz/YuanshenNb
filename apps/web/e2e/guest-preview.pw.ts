@@ -121,6 +121,27 @@ for (const theme of ["light", "dark"] as const) {
     const ruler = page.getByRole("group", { name: "精力曲线交互标尺，使用左右方向键或指针滑动查看逐小时预测" });
     await ruler.focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("End");
     await fits(page); await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-energy.png`), fullPage: true });
+    await expect(page.getByText(/游客预览演示样本：准备投入一段安静的阅读/)).toBeVisible();
+    await page.getByRole("button", { name: "记录打卡", exact: true }).click();
+    await expect(page.getByText(readonly).first()).toBeVisible();
+
+    await page.evaluate(() => { history.pushState({}, "", "/microtasks"); dispatchEvent(new PopStateEvent("popstate")); });
+    await ready(page);
+    await expect(page.getByRole("button", { name: "查看微任务：演示 · 整理阅读清单" })).toBeVisible();
+    await page.getByRole("button", { name: "完成微任务：演示 · 整理阅读清单" }).click();
+    await expect(page.getByText(readonly).first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "完成微任务：演示 · 整理阅读清单" })).toBeVisible();
+    await fits(page); await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-microtasks.png`), fullPage: true });
+
+    await page.evaluate(() => { history.pushState({}, "", "/goals"); dispatchEvent(new PopStateEvent("popstate")); });
+    await ready(page);
+    await expect(page.getByRole("heading", { name: "演示 · 准备周末阅读", exact: true })).toBeVisible();
+    const milestone = page.getByRole("checkbox").first();
+    await expect(milestone).toBeChecked();
+    await page.getByText("演示 · 选一本书", { exact: true }).click();
+    await expect(page.getByText(readonly).first()).toBeVisible();
+    await expect(milestone).toBeChecked();
+    await fits(page); await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-goals.png`), fullPage: true });
 
     await visit(page, "团队");
     await assertVisualRefinement(page, "/team", theme, { guest: true });

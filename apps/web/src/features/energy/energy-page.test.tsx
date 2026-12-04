@@ -20,29 +20,29 @@ beforeEach(() => { localStorage.clear(); useAuthStore.getState().setSession("acc
 afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); useAuthStore.getState().clearSession(); });
 
 describe("wearable energy insights", () => {
-  it("records local moods when randomUUID is unavailable on an HTTP deployment", async () => {
+  it("records cloud moods when randomUUID is unavailable on an HTTP deployment", async () => {
     vi.stubGlobal("crypto", {});
-    vi.stubGlobal("fetch", vi.fn(async () => json(snapshot))); mount(); await screen.findByRole("meter");
+    const entry = { id: "cloud-1", userId: "user-1", emotion: "Focused", note: "", kind: "checkin", recordedAt: new Date().toISOString(), createdAt: new Date().toISOString() };
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => new URL(request.url).pathname === "/api/v1/mood/entries" ? json(request.method === "POST" ? entry : { items: [] }, request.method === "POST" ? 201 : 200) : json(snapshot))); mount(); await screen.findByRole("meter");
     await userEvent.setup().click(screen.getByRole("button", { name: "记录打卡" }));
-    expect(await screen.findByText("已保存到此浏览器，未上传服务器。")).toBeTruthy();
-    const entries = JSON.parse(localStorage.getItem("shixu:mood-journal:user-1") ?? "[]");
-    expect(entries).toHaveLength(1); expect(entries[0].id).toEqual(expect.any(String));
-    expect(entries[0].id.length).toBeGreaterThan(0);
+    expect(await screen.findByText("已保存到云端，仅本人可见。")).toBeTruthy();
+    expect(localStorage.getItem("shixu:mood-journal:user-1")).toBeNull();
   });
-  it("records an account-isolated local mood without overwriting measured energy or calling a write API", async () => {
+  it("records a private cloud mood without overwriting measured energy", async () => {
     const requests: Request[] = [];
-    vi.stubGlobal("fetch", vi.fn(async (request: Request) => { requests.push(request); return json(snapshot); })); mount();
+    let entries: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) => { requests.push(request); if (new URL(request.url).pathname !== "/api/v1/mood/entries") return json(snapshot); if (request.method === "POST") { const body = await request.clone().json(); const entry = { ...body, id: "cloud-1", userId: "user-1", recordedAt: new Date().toISOString(), createdAt: new Date().toISOString() }; entries = [entry]; return json(entry, 201); } return json({ items: entries }); })); mount();
     await screen.findByRole("meter"); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "轻微疲倦 Fatigued" }));
-    await user.type(screen.getByLabelText("添加状态笔记"), "真实的本机状态记录");
+    await user.type(screen.getByLabelText("添加状态笔记"), "真实的云端状态记录");
     await user.click(screen.getByRole("button", { name: "记录打卡" }));
-    expect(await screen.findByText("真实的本机状态记录")).toBeTruthy();
+    expect(await screen.findByText("真实的云端状态记录")).toBeTruthy();
     expect(screen.getByRole("meter").getAttribute("aria-valuenow")).toBe("37");
-    expect(requests.every(request => request.method === "GET")).toBe(true);
-    const stored = JSON.parse(localStorage.getItem("shixu:mood-journal:user-1") ?? "[]");
-    expect(stored).toHaveLength(1); expect(stored[0]).toMatchObject({ emotion: "Fatigued", note: "真实的本机状态记录" });
+    expect(requests.filter(request => request.method === "POST")).toHaveLength(1);
+    expect(new URL(requests.find(request => request.method === "POST")!.url).pathname).toBe("/api/v1/mood/entries");
+    expect(localStorage.getItem("shixu:mood-journal:user-1")).toBeNull();
     await user.click(screen.getByRole("button", { name: "查看打卡详情" }));
-    expect(within(screen.getByRole("dialog")).getByText(/仅保存在此浏览器/)).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).getByText(/云端.*仅本人可见/)).toBeTruthy();
   });
   it("does not claim a five-minute breathing exercise is complete before its timer finishes", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(snapshot))); mount(); await screen.findByRole("meter"); const user = userEvent.setup();

@@ -73,6 +73,23 @@ it("browses review periods and replay trends through the local guest boundary wi
   expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
 });
 
+it("previews planning and mood samples and rejects their writes without fetch or WebSocket", async () => {
+  const user = await enter("/microtasks");
+  expect(await screen.findByRole("button", { name: "查看微任务：演示 · 整理阅读清单" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "完成微任务：演示 · 整理阅读清单" }));
+  expect((await screen.findAllByText(/游客预览模式为只读体验，登录正式账号后可保存/)).length).toBeGreaterThan(0);
+  expect(screen.getByRole("button", { name: "完成微任务：演示 · 整理阅读清单" })).toBeTruthy();
+  act(() => { window.history.pushState({}, "", "/goals"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  expect(await screen.findByText("演示 · 准备周末阅读")).toBeTruthy();
+  expect(screen.queryByText(/发现.*旧本机/)).toBeNull();
+  act(() => { window.history.pushState({}, "", "/energy"); window.dispatchEvent(new PopStateEvent("popstate")); });
+  expect(await screen.findByText(/游客预览演示样本：准备投入一段安静的阅读/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "记录打卡" }));
+  expect((await screen.findAllByText(/游客预览模式为只读体验，登录正式账号后可保存/)).length).toBeGreaterThan(0);
+  expect(screen.queryByText(/已云端同步 · 仅本人可见/)).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
+});
+
 it("blocks a schedule write visibly and previews dark appearance only for this guest session", async () => {
   const user = await enter(); await user.click(await screen.findByRole("button", { name: "开始专注" }));
   expect(await screen.findByText(/游客预览模式为只读体验，登录正式账号后可保存/)).toBeTruthy();

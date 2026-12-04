@@ -27,6 +27,29 @@ export function guestSampleContext() {
   return { user, day, at, timestamp: at("00:00") };
 }
 
+export function guestGoals(): ApiComponents["GoalDTO"][] {
+  const { user, day, timestamp } = guestSampleContext();
+  return [{ id: "99999999-0000-4000-8000-000000000001", userId: user.id, title: "演示 · 准备周末阅读", description: `${GUEST_SAMPLE_LABEL}，登录正式账号后可创建自己的目标。`, deadline: shiftDay(day, 7), priority: "P2", steps: [{ id: "sample-step-1", title: "演示 · 选一本书", completed: true }, { id: "sample-step-2", title: "演示 · 整理阅读笔记", completed: false }], createdAt: timestamp, updatedAt: timestamp }];
+}
+
+export function guestMicrotasks(): ApiComponents["MicrotaskDTO"][] {
+  const { user, at, timestamp } = guestSampleContext();
+  const common = { userId: user.id, description: `${GUEST_SAMPLE_LABEL}，仅供浏览，不会排入真实日历。`, durationMinutes: 5, priority: "P2" as const, cognitiveLoad: "low" as const, tags: ["演示"], completed: false, completedAt: null, archived: false, createdAt: timestamp, updatedAt: timestamp };
+  return [
+    { ...common, id: "99999999-0000-4000-8000-000000000002", goalId: guestGoals()[0].id, title: "演示 · 整理阅读清单" },
+    { ...common, id: "99999999-0000-4000-8000-000000000003", goalId: null, title: "演示 · 清理桌面", priority: "P1", durationMinutes: 10 },
+    { ...common, id: "99999999-0000-4000-8000-000000000004", goalId: null, title: "演示 · 已归档的小事", completed: true, completedAt: at("08:00"), archived: true },
+  ];
+}
+
+export function guestMoodEntries(): ApiComponents["MoodEntryDTO"][] {
+  const { user, at } = guestSampleContext();
+  return [
+    { id: "99999999-0000-4000-8000-000000000005", userId: user.id, emotion: "Focused", kind: "checkin", note: `${GUEST_SAMPLE_LABEL}：准备投入一段安静的阅读。主观记录不影响精力分数。`, recordedAt: at("09:00"), createdAt: at("09:00") },
+    { id: "99999999-0000-4000-8000-000000000006", userId: user.id, emotion: "Serene", kind: "breathing", note: `${GUEST_SAMPLE_LABEL}：五分钟呼吸练习完成记录。`, recordedAt: at("08:00"), createdAt: at("08:00") },
+  ];
+}
+
 export function guestEnergy(onDay?: string): ApiComponents["EnergyTodayResponse"] {
   const { user, day: today, at, timestamp } = guestSampleContext();
   const day = onDay ?? today;

@@ -7,8 +7,10 @@ import { useAuthStore } from "@/stores/auth-store";
 import { BluetoothPage, DiagnosticsPage, GoalsPage, IntegrationsPage, MicrotasksPage, ReviewPage } from "./legacy-pages";
 import { emptyReviewSummary } from "@/features/review/__fixtures__/summary";
 import { exportLocalData, localWorkspaceKey, makeLocalTask } from "./local-data";
+import { planningServer } from "@/features/planning/test-server";
 
 const clients: QueryClient[] = [];
+let planning: ReturnType<typeof planningServer>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 function mount(page: React.ReactNode, path = "/microtasks") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } }); clients.push(client);
@@ -16,9 +18,11 @@ function mount(page: React.ReactNode, path = "/microtasks") {
 }
 beforeEach(() => {
   localStorage.clear();
+  planning = planningServer();
   useAuthStore.getState().setSession("access", { id: "local-user", displayName: "测试用户", email: "local@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname;
+    if (/\/api\/v1\/(microtasks|goals)(\/|$)/.test(path)) return planning.fetch(request);
     if (path.endsWith("/review/summary")) return json(emptyReviewSummary());
     if (path.endsWith("/health")) return json({ ok: true, dbStatus: "up", serverTime: "2026-11-19T06:00:00Z", version: "2.4-real" });
     if (path.endsWith("/energy/today")) return json({ score: 37, tier: "strained", dataFreshness: "baseline_only", localDay: "2026-11-19", timezone: "Asia/Shanghai", computedAt: "2026-11-19T06:00:00Z", diagnostics: { baselineReadyDays: 0 }, drivers: { summary: "节律基线" }, hourlyCurve: [], focusShields: [] });
@@ -36,7 +40,7 @@ describe("local records on ordinary HTTP origins", () => {
     expect(task.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     expect(getRandomValues).toHaveBeenCalledTimes(1);
   });
-  it("creates goal and milestone IDs without randomUUID", async () => {
+  it("creates cloud goal and milestone IDs without randomUUID", async () => {
     let nextByte = 0;
     vi.stubGlobal("crypto", { getRandomValues: (bytes: Uint8Array) => bytes.fill(++nextByte) });
     mount(<GoalsPage />); const user = userEvent.setup();
@@ -44,40 +48,40 @@ describe("local records on ordinary HTTP origins", () => {
     const drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("目标名称"), "HTTP 本机目标");
     await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "手动里程碑");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到本机" }));
-    const saved = JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!);
+    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    const saved = planning;
     expect(saved.goals[0].id).toBeTruthy(); expect(saved.goals[0].steps[0].id).toBeTruthy();
     expect(saved.goals[0].id).not.toBe(saved.goals[0].steps[0].id);
   });
-  it("renders quick capture and saves its preview without randomUUID", async () => {
+  it("renders quick capture and sends its preview as a cloud batch without randomUUID", async () => {
     vi.stubGlobal("crypto", {});
     mount(<MicrotasksPage />, "/microtasks?panel=capture");
     const user = userEvent.setup(), drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("多行快速捕捉"), "HTTP 捕捉一\nHTTP 捕捉二");
     await user.click(within(drawer).getByRole("button", { name: "预览清单" }));
-    await user.click(within(drawer).getByRole("button", { name: "确认保存到本机" }));
-    const tasks = JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).tasks;
+    await user.click(within(drawer).getByRole("button", { name: "确认保存到云端" }));
+    const tasks = planning.tasks;
     expect(tasks).toHaveLength(2); expect(new Set(tasks.map((task: { id: string }) => task.id)).size).toBe(2);
   });
 });
 
 describe("restored microtask workspace", () => {
-  it("starts without sample records and persists a user task, detail edit and completion only on this device", async () => {
+  it("starts empty and persists a user task, detail edit and completion to the cloud", async () => {
     mount(<MicrotasksPage />); const user = userEvent.setup();
-    expect(screen.getByText("还没有微任务")).toBeTruthy();
+    expect(await screen.findByText("还没有微任务")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "新建微任务" }));
     const drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("任务标题"), "核对真实接口");
     fireEvent.change(within(drawer).getByLabelText("预估时长（分钟）"), { target: { value: "10" } });
-    await user.click(within(drawer).getByRole("button", { name: "保存到本机" }));
-    await user.click(screen.getByRole("button", { name: "查看微任务：核对真实接口" }));
+    await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
+    await user.click(await screen.findByRole("button", { name: "查看微任务：核对真实接口" }));
     expect(within(screen.getByRole("dialog")).getByText("10 分钟")).toBeTruthy();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "编辑" }));
     await user.type(within(screen.getByRole("dialog")).getByLabelText("任务描述"), "确认错误状态");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存修改" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "标记完成" }));
-    expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).tasks[0]).toMatchObject({ title: "核对真实接口", description: "确认错误状态", duration: 10, completed: true });
-    expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.every(([request]) => (request as Request).method === "GET")).toBe(true);
+    await waitFor(() => expect(planning.tasks[0]).toMatchObject({ title: "核对真实接口", description: "确认错误状态", durationMinutes: 10, completed: true }));
+    expect(planning.writes.length).toBeGreaterThan(0);
   });
 
   it("opens the breakdown entry from a route and saves only manually entered steps", async () => {
@@ -89,7 +93,8 @@ describe("restored microtask workspace", () => {
     await user.click(within(drawer).getByRole("button", { name: "添加额外拆解步骤" }));
     await user.type(within(drawer).getByLabelText("步骤 2 标题"), "核验成功返回");
     await user.click(within(drawer).getByRole("button", { name: "确认拆解并存入沙盒" }));
-    expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).tasks.map((task: { title: string }) => task.title)).toEqual(["核验失败返回", "核验成功返回"]);
+    expect(planning.tasks.map(task => task.title)).toEqual(["核验失败返回", "核验成功返回"]);
+    expect(planning.writes[0].path).toBe("/api/v1/microtasks/batch");
   });
   it("opens the multiline quick capture drawer and previews each line before storing user records", async () => {
     mount(<MicrotasksPage />, "/microtasks?panel=capture"); const user = userEvent.setup(), drawer = screen.getByRole("dialog");
@@ -97,17 +102,17 @@ describe("restored microtask workspace", () => {
     expect(localStorage.getItem(localWorkspaceKey("local-user"))).toBeNull();
     await user.click(within(drawer).getByRole("button", { name: "预览清单" }));
     expect(within(drawer).getByDisplayValue("确认接口")).toBeTruthy();
-    await user.click(within(drawer).getByRole("button", { name: "确认保存到本机" }));
-    expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).tasks).toHaveLength(2);
+    await user.click(within(drawer).getByRole("button", { name: "确认保存到云端" }));
+    expect(planning.tasks).toHaveLength(2);
   });
-  it("does not show save success when browser persistence fails", async () => {
+  it("does not show save success when cloud persistence fails", async () => {
     mount(<MicrotasksPage />); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "新建微任务" }));
     await user.type(within(screen.getByRole("dialog")).getByLabelText("任务标题"), "不应假保存");
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("存储空间不足"); });
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存到本机" }));
-    expect(within(screen.getByRole("dialog")).getByRole("alert").textContent).toContain("存储空间不足");
-    expect(screen.queryByText("微任务已保存 · 仅本机")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => json({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", code: "SERVICE_UNAVAILABLE", status: 503, detail: "云端暂时不可用" }, 503)));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存到云端" }));
+    expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toContain("云端暂时不可用");
+    expect(screen.queryByText("微任务已保存 · 云端")).toBeNull();
   });
 });
 
@@ -118,22 +123,22 @@ describe("local goals and data", () => {
     const drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("目标名称"), "交付原版界面");
     await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "恢复页面\n验证交互");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到本机" }));
-    const saved = JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!);
+    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    const saved = planning;
     expect(saved.goals[0]).toMatchObject({ title: "交付原版界面", steps: [{ title: "恢复页面", completed: false }, { title: "验证交互", completed: false }] });
-    expect(screen.getByRole("heading", { name: "交付原版界面" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "交付原版界面" })).toBeTruthy();
   });
   it("retains completion of an unchanged milestone when another preceding milestone is removed", async () => {
     mount(<GoalsPage />); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "新建目标" }));
     let drawer = screen.getByRole("dialog"); await user.type(within(drawer).getByLabelText("目标名称"), "里程碑调整");
     await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "准备数据\n核验数据");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到本机" }));
-    await user.click(screen.getAllByRole("checkbox")[1]); await user.click(screen.getByRole("button", { name: "目标详情" }));
+    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2)); await user.click(screen.getAllByRole("checkbox")[1]); await waitFor(() => expect(planning.goals[0].steps[1].completed).toBe(true)); await user.click(screen.getByRole("button", { name: "目标详情" }));
     drawer = screen.getByRole("dialog"); await user.clear(within(drawer).getByLabelText("里程碑清单（每行一项）"));
     await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "核验数据");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到本机" }));
-    expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).goals[0].steps[0]).toMatchObject({ title: "核验数据", completed: true });
+    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    await waitFor(() => expect(planning.goals[0].steps[0]).toMatchObject({ title: "核验数据", completed: true }));
   });
   it("exports only current user's input data, excludes credentials, and keeps accounts isolated", () => {
     localStorage.setItem(localWorkspaceKey("other"), JSON.stringify({ version: 1, tasks: [{ id: "private", title: "他人数据" }], goals: [], drafts: {} }));
@@ -232,20 +237,12 @@ describe("service and reserved capabilities", () => {
     expect(screen.getAllByText(/当前周期没有日程/).length).toBeGreaterThan(0);
     expect(screen.queryByText("86.4%")).toBeNull();
   });
-  it("supports batch delete confirmation for local microtasks without calling network writes", async () => {
-    localStorage.setItem(localWorkspaceKey("local-user"), JSON.stringify({
-      version: 1,
-      tasks: [makeLocalTask({ title: "待删微任务", duration: 10, priority: "P2", load: "low" })],
-      goals: [],
-      drafts: {},
-    }));
-    mount(<MicrotasksPage />);
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("checkbox", { name: "选择微任务：待删微任务" }));
-    await user.click(screen.getByRole("button", { name: "批量删除" }));
+  it("supports batch delete confirmation for cloud microtasks", async () => {
+    planning.tasks.push({ id: "cloud-delete", userId: "local-user", title: "待删微任务", description: "", durationMinutes: 10, cognitiveLoad: "low", priority: "P2", tags: [], completed: false, completedAt: null, archived: false, goalId: null, createdAt: "2026-12-04T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z" });
+    mount(<MicrotasksPage />); const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "选择微任务：待删微任务" }));
+    await user.click(screen.getByRole("button", { name: "批量删除" })); expect(planning.writes).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "确认删除" }));
-    expect(screen.queryByText("待删微任务")).toBeNull();
-    expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).tasks).toHaveLength(0);
-    expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.every(([request]) => (request as Request).method === "GET")).toBe(true);
-  });
-});
+    await waitFor(() => expect(screen.queryByText("待删微任务")).toBeNull());
+    expect(planning.tasks).toHaveLength(0); expect(planning.writes[0]).toMatchObject({ method: "DELETE", path: "/api/v1/microtasks/cloud-delete" });
+  });});

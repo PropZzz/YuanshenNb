@@ -15,6 +15,15 @@ const member = { workspaceId: workspace.id, userId: user.id, displayName: user.d
 const task = { id: "visual-qa-schedule", userId: user.id, title: "准备季度路线图", notes: "整理核心议题与决策材料", category: "deep_work", cognitiveLoad: "medium", flexibility: "flexible", status: "planned", startAt: new Date(`${day}T09:00:00+08:00`).toISOString(), endAt: new Date(`${day}T10:30:00+08:00`).toISOString(), durationMinutes: 90, reminderMinutes: 10, createdAt: user.createdAt, updatedAt: user.updatedAt };
 const energy = { localDay: day, timezone: user.timezone, computedAt: new Date().toISOString(), score: 72, tier: "steady", dataFreshness: "baseline_only", drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 31, cognitiveLoadDrainScore: -2, recoveryBufferBonusScore: 13, summary: "使用服务端节律基线与今日安排生成估算；尚未连接穿戴样本。" }, diagnostics: { baselineReadyDays: 0 }, focusShields: [], hourlyCurve: [1, 2, 3, 4, 5, 6].map((hour, index) => ({ hourStartAt: new Date(`${day}T${String(hour).padStart(2, "0")}:00:00+08:00`).toISOString(), score: [54, 61, 72, 68, 57, 48][index], tier: ["strained", "steady", "steady", "steady", "steady", "strained"][index] })) };
 const energyProfile = { userId: user.id, chronotype: "balanced", workStartMinute: 540, workEndMinute: 1080, minRecoveryBufferMin: 15, preferredFocusWindows: [], updatedAt: user.updatedAt };
+/** @type {import("../../src/api/schema").components["schemas"]["GoalDTO"]} */
+const goal = { id: "11111111-0000-4000-8000-000000000001", userId: user.id, title: "整理季度阅读笔记", description: "视觉验收固定样本", deadline: day, priority: "P1", steps: [{ id: "qa-step-1", title: "确认阅读主题", completed: true }, { id: "qa-step-2", title: "整理关键笔记", completed: false }], createdAt: user.createdAt, updatedAt: user.updatedAt };
+/** @type {import("../../src/api/schema").components["schemas"]["MicrotaskDTO"][]} */
+const microtasks = [
+  { id: "11111111-0000-4000-8000-000000000002", userId: user.id, goalId: goal.id, title: "整理今天的阅读清单", description: "视觉验收固定样本", durationMinutes: 5, priority: "P1", cognitiveLoad: "low", tags: ["阅读"], completed: false, completedAt: null, archived: false, createdAt: user.createdAt, updatedAt: user.updatedAt },
+  { id: "11111111-0000-4000-8000-000000000003", userId: user.id, goalId: null, title: "归档上周的笔记", description: "视觉验收固定样本", durationMinutes: 15, priority: "P2", cognitiveLoad: "medium", tags: [], completed: true, completedAt: new Date(`${day}T08:00:00+08:00`).toISOString(), archived: true, createdAt: user.createdAt, updatedAt: user.updatedAt },
+];
+/** @type {import("../../src/api/schema").components["schemas"]["MoodEntryDTO"][]} */
+const moodEntries = [{ id: "11111111-0000-4000-8000-000000000004", userId: user.id, emotion: "Focused", note: "视觉验收固定样本：安静地完成阅读。", kind: "checkin", recordedAt: new Date(`${day}T08:30:00+08:00`).toISOString(), createdAt: user.createdAt }];
 const reviewSamples = /** @type {const} */ ([[64, "steady"], [78, "peak"], [68, "steady"], [82, "peak"], [57, "steady"], [69, "steady"], [72, "steady"]]);
 /** @type {import("../../src/api/schema").components["schemas"]["ReviewEnergyDailyPoint"][]} */
 const reviewDaily = reviewSamples.map(([score, tier], index) => {
@@ -47,6 +56,9 @@ await page.route("**/api/v1/**", async route => {
   const { pathname } = url;
   if (pathname === "/api/v1/auth/refresh") return ok(route, { accessToken: "visual-qa-access", refreshToken: "visual-qa-refresh", expiresInSeconds: 900, user });
   if (pathname === "/api/v1/auth/me") return ok(route, user);
+  if (request.method() === "GET" && pathname === "/api/v1/goals") return ok(route, { items: [goal] });
+  if (request.method() === "GET" && pathname === "/api/v1/microtasks") return ok(route, { items: microtasks });
+  if (request.method() === "GET" && pathname === "/api/v1/mood/entries") return ok(route, { items: moodEntries });
   if (pathname === "/api/v1/health") return ok(route, { ok: true, version: "2.0.0", dbStatus: "up", serverTime: new Date().toISOString() });
   if (pathname === "/api/v1/energy/today") return ok(route, energy);
   if (pathname === "/api/v1/energy/profile") return ok(route, energyProfile);
@@ -88,6 +100,9 @@ async function ready(target, dialog) {
     await expect(dialog.locator(".state-panel[role=status]")).toHaveCount(0);
   }
   await target.evaluate(() => document.fonts.ready);
+  for (const item of await target.locator(".legacy-goal-card:visible, .legacy-task-row:visible").all()) {
+    await expect(item).toHaveCSS("opacity", "1");
+  }
 }
 
 async function capture(target, { size, theme, route, filename, kind = "route", dialog }) {
@@ -101,10 +116,16 @@ async function capture(target, { size, theme, route, filename, kind = "route", d
     viewportWidth: innerWidth,
     mainHeight: Math.round(document.querySelector(".workbench-content")?.getBoundingClientRect().height ?? 0),
     bodyBackground: getComputedStyle(document.body).backgroundColor,
+    selects: [...document.querySelectorAll("select")].filter(node => node.getClientRects().length).map(node => { const style = getComputedStyle(node); return { label: node.getAttribute("aria-label") ?? node.parentElement?.textContent?.trim(), repeat: style.backgroundRepeat, position: style.backgroundPosition, image: style.backgroundImage }; }),
   }));
   expect(state.theme).toBe(theme);
   const overflow = state.documentWidth > state.viewportWidth;
   expect(overflow, `${size} ${theme} ${route} horizontal overflow`).toBe(false);
+  for (const select of state.selects) {
+    expect(select.repeat, `${route}: ${select.label} single arrow`).toBe("no-repeat");
+    expect(select.position).toBe("right 12px 50%");
+    expect(select.image).toContain("data:image/svg+xml");
+  }
   if (dialog) {
     const box = (await dialog.boundingBox());
     const viewport = target.viewportSize();

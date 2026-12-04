@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { InlineError } from "@/components/ui/states";
 import { localTime } from "@/lib/datetime";
-import { useLocalMoodJournal } from "@/features/energy/mood-journal";
-import { useLocalWorkspace } from "@/features/legacy/local-data";
+import { useAuthStore } from "@/stores/auth-store";
+import { useCloudMoodJournal } from "@/features/energy/mood-queries";
+import { useMicrotasks } from "@/features/planning/queries";
 import { useWorkspaces } from "@/features/team/queries";
 import { startSoundscape, type SoundscapeKind, type SoundscapePlayback } from "./soundscape-engine";
 import "./focus-tools.css";
@@ -82,16 +83,16 @@ export function FocusSoundscape({ ownerId }: { ownerId: string }) {
 
 const feelings = [{ label: "🔥 极佳", value: "Focused" }, { label: "✨ 平静", value: "Serene" }, { label: "☕ 疲惫", value: "Fatigued" }, { label: "⚡ 过载", value: "Exhausted" }] as const;
 export function QuickFeelingFeedback({ ownerId }: { ownerId: string }) {
-  const journal = useLocalMoodJournal(ownerId), navigate = useNavigate();
-  return <div className="focus-quick-feelings"><p>快速体感反馈 <span>主观感受 · 仅本机</span></p><div>{feelings.map(feeling => <button type="button" key={feeling.value} disabled={!ownerId} onClick={() => { if (journal.record(feeling.value, `专注页快速反馈：${feeling.label.split(" ").slice(1).join(" ")}`)) navigate("/energy"); }}>{feeling.label}</button>)}</div><small>点按后保存并查看心情记录，不修改服务端精力分数。</small><InlineError error={journal.error} /></div>;
+  const journal = useCloudMoodJournal(), navigate = useNavigate(), guest = useAuthStore(state => state.status === "guest");
+  return <div className="focus-quick-feelings"><p>快速体感反馈 <span>{guest ? "游客示例 · 只读" : "主观感受 · 云端仅本人"}</span></p><div>{feelings.map(feeling => <button type="button" key={feeling.value} disabled={!ownerId || journal.isSaving} onClick={async () => { if (await journal.record(feeling.value, `专注页快速反馈：${feeling.label.split(" ").slice(1).join(" ")}`)) navigate("/energy"); }}>{feeling.label}</button>)}</div><small>点按后保存并查看心情记录，不修改服务端精力分数。</small><InlineError error={journal.createError} /></div>;
 }
 export function FocusMicrotaskCard() {
-  const { data } = useLocalWorkspace();
-  const candidates = data.tasks
+  const query = useMicrotasks(), guest = useAuthStore(state => state.status === "guest");
+  const candidates = (query.data?.items ?? [])
     .filter(task => !task.completed && !task.archived)
-    .sort((a, b) => Number(a.duration > 15) - Number(b.duration > 15) || a.duration - b.duration)
+    .sort((a, b) => Number(a.durationMinutes > 15) - Number(b.durationMinutes > 15) || a.durationMinutes - b.durationMinutes)
     .slice(0, 2);
-  return <section className="surface-card focus-support-card"><header><Symbol>auto_awesome</Symbol><h2>时间晶体碎片填补</h2><span>{candidates.length ? "本机待办" : "自主选择"}</span></header><p>留出轻量任务的空间。进入微任务看板，查看当前账号保存在本机的小事。</p>{candidates.length ? <div className="focus-support-list">{candidates.map(task => { const query = new URLSearchParams({ new: "1", title: task.title, duration: String(Math.max(5, Math.min(480, task.duration))) }); return <div className="focus-support-item" key={task.id}><div><strong>{task.title}</strong><small>{task.duration} 分钟 · {task.priority} · 仅本机</small></div><Link to={`/calendar?${query.toString()}`} className="focus-support-action" aria-label={`将 ${task.title} 排入日历`}><Symbol>add_task</Symbol></Link></div>; })}</div> : <div className="focus-support-empty"><Symbol>hourglass_empty</Symbol><span>尚未运行服务端空隙匹配，不预填推荐任务或空闲时长。</span></div>}<Link to="/microtasks" className="button button-ghost"><Symbol>add_task</Symbol>前往微任务<Symbol>arrow_forward</Symbol></Link></section>;
+  return <section className="surface-card focus-support-card"><header><Symbol>auto_awesome</Symbol><h2>时间晶体碎片填补</h2><span>{guest ? "游客示例 · 只读" : candidates.length ? "云端待办" : "自主选择"}</span></header><p>留出轻量任务的空间。{guest ? "进入微任务看板，查看本地固定演示的小事。" : "进入微任务看板，查看当前账户同步到云端的小事。"}</p>{query.isPending ? <p role="status">正在加载云端微任务…</p> : query.isError ? <><InlineError error={query.error} /><Button variant="ghost" onClick={() => void query.refetch()}>重试加载微任务</Button></> : candidates.length ? <div className="focus-support-list">{candidates.map(task => { const query = new URLSearchParams({ new: "1", title: task.title, duration: String(Math.max(5, Math.min(480, task.durationMinutes))) }); return <div className="focus-support-item" key={task.id}><div><strong>{task.title}</strong><small>{task.durationMinutes} 分钟 · {task.priority} · {guest ? "演示" : "云端"}</small></div><Link to={`/calendar?${query.toString()}`} className="focus-support-action" aria-label={`将 ${task.title} 排入日历`}><Symbol>add_task</Symbol></Link></div>; })}</div> : <div className="focus-support-empty"><Symbol>hourglass_empty</Symbol><span>尚未运行服务端空隙匹配，不预填推荐任务或空闲时长。</span></div>}<Link to="/microtasks" className="button button-ghost"><Symbol>add_task</Symbol>前往微任务<Symbol>arrow_forward</Symbol></Link></section>;
 }
 export function FocusTeamCard() {
   const workspaces = useWorkspaces();

@@ -23,6 +23,7 @@ apps/web/src/
 │   ├── calendar/            # 时间地图网格（日/周视图）、精力曲线叠层、紧急救援侧栏与对比弹窗
 │   ├── team/                # 团队 Workspace 切换、脱敏状态网格、黄金窗口排会向导
 │   ├── energy/              # 穿戴数据来源诊断、HRV/睡眠驱动因子、节律偏好设置
+│   ├── planning/            # 目标与微任务云端查询、变更和显式旧本机记录导入
 │   └── settings/            # 账号管理、工作时段与团队隐私颗粒度配置
 ├── components/
 │   ├── shell/               # 260px 桌面侧栏 + 64px 顶栏 + 移动端底部栏
@@ -43,6 +44,14 @@ apps/web/src/
   - `schedule.updated`：失效 `['schedule', 'items']` 与 `['schedule', 'rescue', 'history']`；
   - `workspace.meeting_confirmed` / `workspace.meeting_cancelled` / `workspace.meeting_responded`：失效 `['schedule', 'items']`、`['workspace', id, 'meetings']` 与 `['workspace', id, 'availability']`；
   - `workspace.availability_changed`：静默失效 `['workspace', id, 'availability']`。
+
+### 2.1 个人规划与主观心境的云端状态
+
+微任务页、专注摘要、目标页与心境打卡通过生成契约调用 `/goals`、`/microtasks`、`/mood/entries`。TanStack Query key 包含用户 ID 与会话 epoch；每次异步写入前后复核会话，账号切换终止剩余批次并重置编辑器。写入复用 `apiClient` 的离线拒绝，失败保留输入，不显示保存成功。微任务列表包含归档记录，确保累计归档统计准确。
+
+旧 `shixu:local-workspace:v1:${userId}` 的任务 / 目标和 `shixu:mood-journal:${userId}` 仅在正式账号显示导入提示。必须点击并确认后才上传；全部成功后清理对应旧域，保留其他记录与草稿。确认成功的条目记录导入进度，以免部分失败后的重试重复上传。游客只通过 `guest-preview-api.ts` 返回带演示标识的静态样本；写操作统一返回本地 403，零真实 fetch / WS。
+
+心境独立云端保存，不作为生理测量或调度算法输入。目标拆解 / 微任务自动排期继续说明未接入；排入日历仍由用户跳转并显式创建。Web 浏览器保存草稿、偏好、待用户确认导入的旧记录和导入确认进度；专注页的本机辅助记录维持原有边界。
 
 ### 3. 时间地图（Time-Map）渲染规范
 - **全本地时区投影**：后端返回 UTC `startAt`/`endAt`，前端借助 `Intl.DateTimeFormat` / `date-fns-tz` 按用户选定时区投影到网格分钟偏移，**严禁按像素高度反向持久化时长**。

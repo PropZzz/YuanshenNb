@@ -1,7 +1,7 @@
 import type { ApiComponents, ProblemDetail } from "@/api/client";
 import { dayRange, isValidDay } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
-import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
+import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestGoals, guestMicrotasks, guestMoodEntries, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
 
 export const GUEST_READONLY_DETAIL = "游客预览模式为只读体验，登录正式账号后可保存更改并同步至云端。";
 
@@ -36,6 +36,17 @@ export async function handleGuestPreviewRequest(input: RequestInfo | URL, init?:
   switch (path) {
     case "/api/v1/auth/me": return json(user);
     case "/api/v1/health": return json({ ok: true, dbStatus: "up", version: "guest-preview-local-sample", serverTime: timestamp } satisfies ApiComponents["HealthResponse"]);
+    case "/api/v1/goals": return json({ items: guestGoals() } satisfies ApiComponents["GoalListResponse"]);
+    case "/api/v1/microtasks": return json({ items: guestMicrotasks().filter(task => url.searchParams.get("includeArchived") !== "false" || !task.archived) } satisfies ApiComponents["MicrotaskListResponse"]);
+    case "/api/v1/mood/entries": {
+      const from = url.searchParams.get("from"), to = url.searchParams.get("to"), rawLimit = url.searchParams.get("limit");
+      const limit = rawLimit === null ? 100 : Number(rawLimit);
+      const validTime = (value: string | null) => value === null || isValidDay(value.slice(0, 10)) && /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value) && Number.isFinite(Date.parse(value));
+      if (!validTime(from) || !validTime(to) || from !== null && to !== null && Date.parse(from) > Date.parse(to) || rawLimit !== null && !/^\d+$/.test(rawLimit) || !Number.isInteger(limit) || limit < 1 || limit > 500) {
+        return json({ type: "urn:shixu:guest-preview:invalid-mood-range", title: "无效的心境查询条件", status: 422, code: "VALIDATION_FAILED", detail: "from / to 需为 RFC 3339 时间且范围有序；limit 需为 1 至 500 的整数。" } satisfies ProblemDetail, 422, true);
+      }
+      return json({ items: guestMoodEntries().filter(entry => (from === null || Date.parse(entry.recordedAt) >= Date.parse(from)) && (to === null || Date.parse(entry.recordedAt) <= Date.parse(to))).slice(0, limit) } satisfies ApiComponents["MoodEntryListResponse"]);
+    }
     case "/api/v1/review/summary": {
       const from = url.searchParams.get("from"), to = url.searchParams.get("to");
       if (!isValidDay(from) || !isValidDay(to) || from > to) {

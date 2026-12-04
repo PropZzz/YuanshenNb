@@ -12,8 +12,9 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1494,
+      "mainHeight": 1470,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -91,6 +92,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -196,6 +198,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -271,8 +281,9 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 967,
+      "mainHeight": 1145,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -350,6 +361,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -455,6 +474,14 @@
       "viewportWidth": 1440,
       "mainHeight": 2386,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "此刻的状态不记录平静专注疲劳压力较大",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -532,6 +559,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1737,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "诊断模块筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -609,6 +644,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1851,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -684,8 +720,9 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 2661,
+      "mainHeight": 2607,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -763,6 +800,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1172,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "节律协作组的共享范围仅忙闲忙闲与精力等级共享日程标题",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -840,6 +885,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -945,6 +991,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1183,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "GATT 写入特征值暂无已授权的可写特征值",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1020,8 +1074,9 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1494,
+      "mainHeight": 1470,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1097,8 +1152,9 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1494,
+      "mainHeight": 1470,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1176,6 +1232,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1281,6 +1338,26 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "认知负荷低中高",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "关联目标不关联目标整理季度阅读笔记",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1356,8 +1433,16 @@
       "theme": "light",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 967,
+      "mainHeight": 1145,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "优先级P0P1P2P3",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1435,6 +1520,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1540,6 +1626,32 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议时长15 分钟30 分钟45 分钟60 分钟90 分钟120 分钟180 分钟240 分钟",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议认知负荷高认知负荷中等负荷轻量任务",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "时序验收的参会要求",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1643,8 +1755,9 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1494,
+      "mainHeight": 1470,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1722,6 +1835,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1827,6 +1941,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1902,8 +2024,9 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 969,
+      "mainHeight": 1147,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -1981,6 +2104,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2086,6 +2217,14 @@
       "viewportWidth": 1440,
       "mainHeight": 2386,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "此刻的状态不记录平静专注疲劳压力较大",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2163,6 +2302,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1737,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "诊断模块筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2240,6 +2387,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1851,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2315,8 +2463,9 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 2661,
+      "mainHeight": 2607,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2394,6 +2543,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1172,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "节律协作组的共享范围仅忙闲忙闲与精力等级共享日程标题",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2471,6 +2628,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2576,6 +2734,14 @@
       "viewportWidth": 1440,
       "mainHeight": 1183,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "GATT 写入特征值暂无已授权的可写特征值",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2651,8 +2817,9 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1494,
+      "mainHeight": 1470,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2728,8 +2895,9 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 1494,
+      "mainHeight": 1470,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2807,6 +2975,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2912,6 +3081,26 @@
       "viewportWidth": 1440,
       "mainHeight": 1267,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "认知负荷低中高",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "关联目标不关联目标整理季度阅读笔记",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -2987,8 +3176,16 @@
       "theme": "dark",
       "documentWidth": 1440,
       "viewportWidth": 1440,
-      "mainHeight": 969,
+      "mainHeight": 1147,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "优先级P0P1P2P3",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -3066,6 +3263,7 @@
       "viewportWidth": 1440,
       "mainHeight": 1011,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -3171,6 +3369,32 @@
       "viewportWidth": 1440,
       "mainHeight": 1539,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议时长15 分钟30 分钟45 分钟60 分钟90 分钟120 分钟180 分钟240 分钟",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议认知负荷高认知负荷中等负荷轻量任务",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "时序验收的参会要求",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -3274,8 +3498,9 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2968,
+      "mainHeight": 2479,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3353,6 +3578,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3456,8 +3682,16 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2382,
+      "mainHeight": 2315,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3533,8 +3767,9 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 1423,
+      "mainHeight": 1712,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3612,6 +3847,14 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3717,6 +3960,14 @@
       "viewportWidth": 390,
       "mainHeight": 3284,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "此刻的状态不记录平静专注疲劳压力较大",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3794,6 +4045,14 @@
       "viewportWidth": 390,
       "mainHeight": 3198,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "诊断模块筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3871,6 +4130,7 @@
       "viewportWidth": 390,
       "mainHeight": 3435,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -3946,8 +4206,9 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 4260,
+      "mainHeight": 4206,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4025,6 +4286,14 @@
       "viewportWidth": 390,
       "mainHeight": 2517,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "节律协作组的共享范围仅忙闲忙闲与精力等级共享日程标题",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4102,6 +4371,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4207,6 +4477,14 @@
       "viewportWidth": 390,
       "mainHeight": 2155,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "GATT 写入特征值暂无已授权的可写特征值",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4282,8 +4560,9 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2968,
+      "mainHeight": 2479,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4359,8 +4638,9 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2968,
+      "mainHeight": 2479,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4438,6 +4718,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4541,8 +4822,28 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2382,
+      "mainHeight": 2315,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "认知负荷低中高",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "关联目标不关联目标整理季度阅读笔记",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4618,8 +4919,16 @@
       "theme": "light",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 1423,
+      "mainHeight": 1712,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "优先级P0P1P2P3",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4697,6 +5006,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4802,6 +5112,32 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议时长15 分钟30 分钟45 分钟60 分钟90 分钟120 分钟180 分钟240 分钟",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议认知负荷高认知负荷中等负荷轻量任务",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "时序验收的参会要求",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23465558' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4905,8 +5241,9 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2968,
+      "mainHeight": 2479,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -4984,6 +5321,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5087,8 +5425,16 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2382,
+      "mainHeight": 2315,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5164,8 +5510,9 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 1425,
+      "mainHeight": 1714,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5243,6 +5590,14 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5348,6 +5703,14 @@
       "viewportWidth": 390,
       "mainHeight": 3284,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "此刻的状态不记录平静专注疲劳压力较大",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5425,6 +5788,14 @@
       "viewportWidth": 390,
       "mainHeight": 3198,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "诊断模块筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5502,6 +5873,7 @@
       "viewportWidth": 390,
       "mainHeight": 3435,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5577,8 +5949,9 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 4260,
+      "mainHeight": 4206,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5656,6 +6029,14 @@
       "viewportWidth": 390,
       "mainHeight": 2517,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "节律协作组的共享范围仅忙闲忙闲与精力等级共享日程标题",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5733,6 +6114,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5838,6 +6220,14 @@
       "viewportWidth": 390,
       "mainHeight": 2155,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "GATT 写入特征值暂无已授权的可写特征值",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5913,8 +6303,9 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2968,
+      "mainHeight": 2479,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -5990,8 +6381,9 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2968,
+      "mainHeight": 2479,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6069,6 +6461,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6172,8 +6565,28 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 2382,
+      "mainHeight": 2315,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "时长筛选",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "认知负荷低中高",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "关联目标不关联目标整理季度阅读笔记",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6249,8 +6662,16 @@
       "theme": "dark",
       "documentWidth": 390,
       "viewportWidth": 390,
-      "mainHeight": 1425,
+      "mainHeight": 1714,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "优先级P0P1P2P3",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6328,6 +6749,7 @@
       "viewportWidth": 390,
       "mainHeight": 1097,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6433,6 +6855,32 @@
       "viewportWidth": 390,
       "mainHeight": 2131,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [
+        {
+          "label": "切换工作区节律协作组工作区负责人仅忙闲",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议时长15 分钟30 分钟45 分钟60 分钟90 分钟120 分钟180 分钟240 分钟",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "会议认知负荷高认知负荷中等负荷轻量任务",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        },
+        {
+          "label": "时序验收的参会要求",
+          "repeat": "no-repeat",
+          "position": "right 12px 50%",
+          "image": "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23b6c7c6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E\")"
+        }
+      ],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6538,6 +6986,7 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -6615,6 +7064,7 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -6692,6 +7142,7 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -6769,6 +7220,7 @@
       "viewportWidth": 1440,
       "mainHeight": 632,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 1440,
@@ -6846,6 +7298,7 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -6923,6 +7376,7 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(246, 248, 249)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -7000,6 +7454,7 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
@@ -7077,6 +7532,7 @@
       "viewportWidth": 390,
       "mainHeight": 1036,
       "bodyBackground": "rgb(10, 17, 19)",
+      "selects": [],
       "overflow": false,
       "refinement": {
         "width": 390,
