@@ -3,17 +3,18 @@ import { History, PieChart, ShieldCheck } from "@/components/ui/reference-icons"
 import { categoryLabels, strategyLabels } from "@/features/calendar/queries";
 import { EmptyBlock, Metric, SectionHeading } from "@/features/legacy/legacy-shared";
 import { ReviewEnergyTrend } from "./energy-trend";
+import { formatFocusMinutes } from "./focus-trend";
 
 export const rescueReasonLabels = { urgent_task: "紧急任务", team_meeting_overload: "团队会议过载", wearable_fatigue: "穿戴疲劳" } as const;
 
 export function ReviewSummary({ summary }: { summary: ApiComponents["ReviewSummaryResponse"] }) {
-  const { schedule, energy, rescue } = summary;
+  const { schedule, energy, rescue, focus } = summary;
   const categories = schedule.byCategory;
   const plannedMinutes = schedule.totalPlannedMinutes;
   return <>
     <div className="legacy-metrics-grid">
       <Metric label="计划完成率（Execution）" value={schedule.completionRate === null ? "—" : `${Math.round(schedule.completionRate * 100)}%`} detail={schedule.totalItems ? `共规划 ${schedule.totalItems} 节点 · 已完成 ${schedule.completedItems} 节点` : "当前周期没有日程"} />
-      <Metric label="计划 vs 实际时长" value={(plannedMinutes / 60).toFixed(1)} unit="h 计划" detail="实际用时尚无独立计时记录，不能计算精准度" />
+      <Metric label="计划 vs 实际时长" value={focus.sessionCount ? `${formatFocusMinutes(focus.totalFocusMinutes)} ` : "—"} unit={focus.sessionCount ? "分钟" : undefined} detail={focus.sessionCount ? `计划 ${formatFocusMinutes(plannedMinutes)} 分钟 · ${focus.accuracyRatio === null ? "无计划时长，精准度未计算" : `实际 / 计划 ${formatFocusMinutes(focus.accuracyRatio * 100)}%`}` : "暂无实际专注记录"} />
       <Metric label="救援方案采纳" value={rescue.totalCount} unit="次事件" detail={`仍生效 ${rescue.appliedCount} 次 · 已撤销 ${rescue.revertedCount} 次`} />
       <Metric label="周期精力均值" value={energy.averageScore === null ? "—" : Number(energy.averageScore.toFixed(1))} unit={energy.averageScore === null ? undefined : "分"} detail={energy.recordedDays ? `已记录 ${energy.recordedDays} 天 · 含估算与回放时据实标记` : "本周期暂无精力快照"} />
     </div>

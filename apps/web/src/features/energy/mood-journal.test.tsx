@@ -276,10 +276,12 @@ describe("private cloud mood journal", () => {
   });
 
   it("waits for five minutes and explicit completion, then keeps failed breathing saves retryable", async () => {
+    // Keep the retry scenario within one local day regardless of when CI runs.
+    vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date("2026-12-05T04:00:00Z") });
     let fail = true;
     const requests = mockApi(request => request.method === "POST" ? fail ? failure("呼吸记录保存失败") : json({ ...entry(), kind: "breathing" }, 201) : json({ items: [] }));
     mount(); await screen.findByRole("meter");
-    vi.useFakeTimers({ shouldAdvanceTime: true }); const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("button", { name: "启动 5m 极简呼吸" }));
     await user.click(screen.getByRole("button", { name: "开始 5 分钟练习" }));
     await act(async () => { vi.advanceTimersByTime(300000); });

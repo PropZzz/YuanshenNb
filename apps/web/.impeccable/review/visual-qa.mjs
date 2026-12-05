@@ -4,6 +4,7 @@ import path from "node:path";
 import { assertVisualRefinement } from "../../e2e/visual-refinement-checks.mjs";
 
 const origin = process.env.E2E_BASE_URL ?? "http://127.0.0.1:5173";
+const batch2 = process.env.VISUAL_QA_SCOPE === "batch2";
 const output = path.resolve(".impeccable/review");
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined });
@@ -15,6 +16,7 @@ const member = { workspaceId: workspace.id, userId: user.id, displayName: user.d
 const task = { id: "visual-qa-schedule", userId: user.id, title: "准备季度路线图", notes: "整理核心议题与决策材料", category: "deep_work", cognitiveLoad: "medium", flexibility: "flexible", status: "planned", startAt: new Date(`${day}T09:00:00+08:00`).toISOString(), endAt: new Date(`${day}T10:30:00+08:00`).toISOString(), durationMinutes: 90, reminderMinutes: 10, createdAt: user.createdAt, updatedAt: user.updatedAt };
 const energy = { localDay: day, timezone: user.timezone, computedAt: new Date().toISOString(), score: 72, tier: "steady", dataFreshness: "baseline_only", drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 31, cognitiveLoadDrainScore: -2, recoveryBufferBonusScore: 13, summary: "使用服务端节律基线与今日安排生成估算；尚未连接穿戴样本。" }, diagnostics: { baselineReadyDays: 0 }, focusShields: [], hourlyCurve: [1, 2, 3, 4, 5, 6].map((hour, index) => ({ hourStartAt: new Date(`${day}T${String(hour).padStart(2, "0")}:00:00+08:00`).toISOString(), score: [54, 61, 72, 68, 57, 48][index], tier: ["strained", "steady", "steady", "steady", "steady", "strained"][index] })) };
 const energyProfile = { userId: user.id, chronotype: "balanced", workStartMinute: 540, workEndMinute: 1080, minRecoveryBufferMin: 15, preferredFocusWindows: [], updatedAt: user.updatedAt };
+const preferences = { userId: user.id, defaultFocusMinutes: 35, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: true, browserNotificationsEnabled: false, updatedAt: user.updatedAt };
 /** @type {import("../../src/api/schema").components["schemas"]["GoalDTO"]} */
 const goal = { id: "11111111-0000-4000-8000-000000000001", userId: user.id, title: "整理季度阅读笔记", description: "视觉验收固定样本", deadline: day, priority: "P1", steps: [{ id: "qa-step-1", title: "确认阅读主题", completed: true }, { id: "qa-step-2", title: "整理关键笔记", completed: false }], createdAt: user.createdAt, updatedAt: user.updatedAt };
 /** @type {import("../../src/api/schema").components["schemas"]["MicrotaskDTO"][]} */
@@ -38,6 +40,7 @@ function reviewSummary(from, to) {
   const included = from <= day && day <= to;
   return {
     from, to, timezone: user.timezone,
+    focus: { totalFocusMinutes: daily.length * 25, sessionCount: daily.length, streakDays: to === day ? 7 : 0, accuracyRatio: included && daily.length ? daily.length * 25 / task.durationMinutes : null, daily: daily.map(point => ({ localDay: point.localDay, focusMinutes: 25, sessionCount: 1 })), minutesByGoalId: daily.length ? { [goal.id]: daily.length * 25 } : {} },
     schedule: { totalItems: included ? 1 : 0, completedItems: 0, pendingItems: included ? 1 : 0, cancelledItems: 0, completionRate: included ? 0 : null, totalPlannedMinutes: included ? task.durationMinutes : 0, completedPlannedMinutes: 0, byCategory: included ? [{ category: task.category, itemCount: 1, completedCount: 0, plannedMinutes: task.durationMinutes }] : [] },
     energy: { daily, recordedDays: daily.length, averageScore: daily.length ? daily.reduce((sum, point) => sum + point.score, 0) / daily.length : null, peakDay: daily.length ? daily.reduce((peak, point) => point.score > peak.score ? point : peak) : null, lowestDay: daily.length ? daily.reduce((lowest, point) => point.score < lowest.score ? point : lowest) : null },
     rescue: { totalCount: 0, appliedCount: 0, revertedCount: 0, byReason: { urgent_task: 0, team_meeting_overload: 0, wearable_fatigue: 0 }, byStrategy: { protect_deadline: 0, protect_recovery: 0, minimize_changes: 0 } },
@@ -56,6 +59,12 @@ await page.route("**/api/v1/**", async route => {
   const { pathname } = url;
   if (pathname === "/api/v1/auth/refresh") return ok(route, { accessToken: "visual-qa-access", refreshToken: "visual-qa-refresh", expiresInSeconds: 900, user });
   if (pathname === "/api/v1/auth/me") return ok(route, user);
+  if (pathname === "/api/v1/auth/preferences") return ok(route, preferences);
+  if (pathname === "/api/v1/focus/sessions") return ok(route, { items: [] });
+  if (pathname === "/api/v1/auth/sessions") return ok(route, { items: [
+    { familyId: "00000000-0000-4000-8000-000000000001", deviceName: "当前桌面浏览器", current: true, createdAt: user.createdAt, lastRefreshedAt: user.updatedAt, expiresAt: "2027-01-01T00:00:00Z" },
+    { familyId: "00000000-0000-4000-8000-000000000002", deviceName: "独立 App · 手机", current: false, createdAt: user.createdAt, lastRefreshedAt: user.updatedAt, expiresAt: "2027-01-01T00:00:00Z" },
+  ] });
   if (request.method() === "GET" && pathname === "/api/v1/goals") return ok(route, { items: [goal] });
   if (request.method() === "GET" && pathname === "/api/v1/microtasks") return ok(route, { items: microtasks });
   if (request.method() === "GET" && pathname === "/api/v1/mood/entries") return ok(route, { items: moodEntries });
@@ -84,6 +93,7 @@ const drawers = [
   ["microtasks", "/microtasks?panel=new", "新建微任务"],
   ["goals", "/goals?panel=new", "新建目标"],
   ["integrations", "/integrations", "跨平台接入与文本解析"],
+  ["security", "/profile?panel=security", "账号安全审计"],
 ];
 const sizes = /** @type {const} */ ([["desktop", { width: 1440, height: 1000 }], ["mobile", { width: 390, height: 844 }]]);
 const themes = /** @type {const} */ (["light", "dark"]);
@@ -144,19 +154,35 @@ try {
     for (const theme of themes) {
       user.themeMode = theme;
       const prefix = `${size}-${theme === "dark" ? "dark-" : ""}`;
-      for (const [name, route] of routes) {
+      for (const [name, route] of routes.filter(([name]) => !batch2 || ["focus", "goals", "review", "profile"].includes(name))) {
         await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
         const dialog = route === "/integrations" ? page.getByRole("dialog", { name: "跨平台接入与文本解析" }) : undefined;
         await capture(page, { size, theme, route, filename: `${prefix}${name}.png`, dialog });
       }
       await page.goto(`${origin}/focus`, { waitUntil: "domcontentloaded" });
       await ready(page);
-      await page.keyboard.press("?");
-      await capture(page, { size, theme, route: "/focus", filename: `${prefix}shortcuts.png`, kind: "dialog", dialog: page.getByRole("dialog", { name: "快捷键速查" }) });
-      for (const [name, route, title] of drawers) {
+      if (batch2) {
+        await page.getByRole("button", { name: "自定义专注", exact: true }).click();
+        await expect(page.getByLabel("专注名称", { exact: true })).toBeVisible();
+        await capture(page, { size, theme, route: "/focus", filename: `${prefix}focus-custom.png` });
+      } else {
+        await page.keyboard.press("?");
+        await capture(page, { size, theme, route: "/focus", filename: `${prefix}shortcuts.png`, kind: "dialog", dialog: page.getByRole("dialog", { name: "快捷键速查" }) });
+      }
+      for (const [name, route, title] of drawers.filter(([name]) => !batch2 || name === "preferences")) {
         await page.goto(`${origin}${route}`, { waitUntil: "domcontentloaded" });
         await capture(page, { size, theme, route, filename: `${prefix}drawer-${name}.png`, kind: "drawer", dialog: page.getByRole("dialog", { name: title, exact: true }) });
       }
+      if (batch2) continue;
+      await page.goto(`${origin}/integrations`, { waitUntil: "domcontentloaded" });
+      const integration = page.getByRole("dialog", { name: "跨平台接入与文本解析" });
+      await ready(page, integration);
+      await integration.getByRole("button", { name: /ICS 原生/ }).click();
+      await integration.getByLabel("导入日历或协同消息").fill(`BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:batch1-visual\nDTSTART:${day.replaceAll("-", "")}T093000\nDTEND:${day.replaceAll("-", "")}T100000\nSUMMARY:核对阅读安排\nEND:VEVENT\nBEGIN:VEVENT\nUID:batch1-visual-2\nDTSTART:${day.replaceAll("-", "")}T150000\nDTEND:${day.replaceAll("-", "")}T153000\nSUMMARY:整理讨论提纲\nEND:VEVENT\nEND:VCALENDAR`);
+      await integration.getByRole("button", { name: "解析 ICS 文本", exact: true }).click();
+      await expect(integration.getByRole("heading", { name: "已解析 2 条日程", exact: true })).toBeVisible();
+      await integration.locator(".integration-ics-preview").evaluate(node => node.scrollIntoView({ block: "start" }));
+      await capture(page, { size, theme, route: "/integrations", filename: `${prefix}drawer-ics-preview.png`, kind: "drawer", dialog: integration });
       await page.goto(`${origin}/team`, { waitUntil: "domcontentloaded" });
       await ready(page);
       await page.getByRole("button", { name: "发起智能排会", exact: true }).click();
@@ -165,7 +191,7 @@ try {
   }
 
   // Separate signed-out contexts prove the auth preview does not query protected APIs or WS tickets.
-  for (const [size, viewport] of sizes) for (const theme of themes) {
+  if (!batch2) for (const [size, viewport] of sizes) for (const theme of themes) {
     const guest = await browser.newContext({ viewport, locale: "zh-CN", timezoneId: user.timezone, colorScheme: theme });
     const auth = await guest.newPage();
     auth.on("pageerror", error => errors.push(error.message));

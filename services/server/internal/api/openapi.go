@@ -25,6 +25,7 @@ func NewHumaConfig(version string) huma.Config {
 		{Name: "Energy", Description: "个人精力电量、24h 节律曲线、保护窗与基线档案"},
 		{Name: "Review", Description: "个人多日只读复盘与独立 App 真实穿戴同步诊断"},
 		{Name: "Planning", Description: "个人目标、未排程微任务与独立心境日记"},
+		{Name: "Focus", Description: "真实专注片段、幂等记录与当前用户云端工作台偏好"},
 		{Name: "Schedule", Description: "个人统一时间块 CRUD 与突发/疲劳可撤销救援"},
 		{Name: "Workspaces", Description: "团队工作区、隐私防火墙、黄金窗口求解与会议事务协同"},
 	}

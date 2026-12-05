@@ -21,6 +21,8 @@
 
 ### 1.2 生理与团队隐私威胁防护
 
+实际专注与偏好同样按认证user_id隔离；新增专注关联日程/目标必须在SQL限定同用户并持有链接锁。幂等键按用户唯一，相同载荷只产生一条计次和一次首次写入事件，冲突载荷409；内部请求摘要不可输出。偏好默认关闭自动启动、免打扰和浏览器提醒。浏览器通知授权只能由显式用户动作触发，云开关不是本机授权凭证，游客不请求权限且写入本地403。
+
 运行配置须在数据库连接和 HTTP 监听前通过 `Config.Validate()`：非空但格式错误的 Cookie 开关、TTL、请求体上限不得静默变成默认值；CORS/WS 共用白名单只能包含精确 HTTP(S) Origin，不接受通配符、路径、凭据、查询或片段。错误不得回显原始环境值。该校验不替代 TLS 配置；开发默认值和显式 HTTP 内网测试入口继续保留。
 
 - **对象级越权防护（BOLA/IDOR）**：所有 `/schedule/*`、`/biometrics/*`、`/energy/*` 查询强制在 SQL `WHERE` 子句中绑定从 JWT 提取的 `user_id`；所有 `/workspaces/{id}/*` 接口先验证调用者在 `workspace_members` 中的成员资格。
@@ -44,6 +46,8 @@ GitHub 门禁入口为 `.github/workflows/v2-backend.yml`（V2 PR/push/手动触
 - **门禁命令**：`go test -race ./...` 与 `go vet ./...` 必须 100% 通过。
 
 ### 2.2 Web 工作台 (`apps/web`)
+
+Batch 2 门禁增加真实PG的0001–0005迁移及0005 Down/Up、专注同键并发幂等/冲突/链接越权、秒精度与跨午夜/DST连续天数、偏好默认及并发UPSERT、提交失败零WS事件与其他用户零投递。Web覆盖运行片段与暂停/恢复、同键重试、账户epoch切换、真实三页指标、显式权限/拒绝/不支持、日程和倒计时去重及游客零网络。全量命令采用 `go test -count=1 ./...` 与 `go test -race -count=1 ./...`；部署检查需包含0001–0005，不放宽原有断言、构建阈值或界面检测。
 
 GitHub 门禁入口为 `.github/workflows/v2-web.yml`，V2 PR、V2 分支 push 与手动触发；Ubuntu 24.04、Node 22、`npm ci`，20 分钟超时，并按 PR / 分支取消旧运行。流程依次重新生成临时 TypeScript schema 并与 `src/api/schema.d.ts` 比对、typecheck、生产构建并拦截 `Some chunks are larger than 500 kB` 警告、全量 Vitest、安装 Chromium、针对构建版 `vite preview` 执行 `guest-preview` / `mobile-accessibility` / `motion` Playwright（桌面与移动端，2 workers）。预览先等待 HTTP 就绪，退出时由 trap 关闭进程。schema diff、构建 / 预览日志和失败浏览器证据保存 7 天；上传显式包含隐藏的 `.impeccable` 目录。与后端门禁同样只授予 `contents: read`，固定官方 Action 完整 SHA，不部署；分支保护需管理员另行配置。
 

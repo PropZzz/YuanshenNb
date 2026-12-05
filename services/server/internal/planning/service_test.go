@@ -41,6 +41,18 @@ func TestPostgresPlanningMigrationConstraintsAndDown(t *testing.T) {
 	if len(parts) != 2 {
 		t.Fatal("migration needs exactly one Down section")
 	}
+	focusMigration, err := os.ReadFile("../../migrations/0005_focus_sessions_and_preferences.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	focusParts := strings.Split(string(focusMigration), "-- +goose Down")
+	if len(focusParts) != 2 {
+		t.Fatal("focus migration needs exactly one Down section")
+	}
+	// Undo dependent migrations in reverse order, matching a real goose Down.
+	if _, err = pool.Exec(ctx, focusParts[1]); err != nil {
+		t.Fatal(err)
+	}
 	if _, err = pool.Exec(ctx, parts[1]); err != nil {
 		t.Fatal(err)
 	}
@@ -54,6 +66,9 @@ func TestPostgresPlanningMigrationConstraintsAndDown(t *testing.T) {
 		}
 	}
 	if _, err = pool.Exec(ctx, parts[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = pool.Exec(ctx, focusParts[0]); err != nil {
 		t.Fatal(err)
 	}
 }

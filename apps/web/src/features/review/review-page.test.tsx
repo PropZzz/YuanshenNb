@@ -54,6 +54,18 @@ it("uses complete server period aggregates even when the latest-history list is 
   expect(requests.some(url => url.pathname.endsWith("/energy/today"))).toBe(false);
 });
 
+it("explains the three server-managed rescue strategies without unavailable tuning controls", () => {
+  mount();
+  const section = screen.getByRole("heading", { name: "服务端调度策略说明" }).closest("section")!;
+  expect(within(section).getByText(/服务端三策略引擎统一管理/)).toBeTruthy();
+  for (const strategy of ["优先保护截止期", "优先保留恢复缓冲", "最小化日程扰动"]) expect(section.textContent).toContain(strategy);
+  expect(section.textContent).toContain("明确确认后应用");
+  expect(section.textContent).toContain("不提供个人权重配置");
+  expect(within(section).queryByRole("slider")).toBeNull();
+  expect(within(section).queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("heading", { name: "时序调度算法微调" })).toBeNull();
+});
+
 it("keeps absent energy dates empty and exposes score, tier and freshness for each real point", async () => {
   mount(); const chart = await screen.findByRole("img", { name: "周期精力走势" });
   const [first] = weekDays(localDate(new Date(), "Asia/Shanghai"));

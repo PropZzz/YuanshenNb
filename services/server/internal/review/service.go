@@ -60,6 +60,7 @@ func (s *Service) Summary(ctx context.Context, user uuid.UUID, from, to string) 
 		Schedule: api.ReviewScheduleSummary{ByCategory: []api.ReviewScheduleCategory{}},
 		Energy:   api.ReviewEnergySummary{Daily: []api.ReviewEnergyDailyPoint{}},
 		Wearable: api.ReviewWearableSummary{PrimaryWearableSource: "none"},
+		Focus:    api.ReviewFocusSummary{Daily: []api.ReviewFocusDailyPoint{}, MinutesByGoalID: map[string]float64{}},
 	}
 	if err = loadSchedule(ctx, tx, user, fromUTC, toUTC, &out.Schedule); err != nil {
 		return api.ReviewSummaryResponse{}, err
@@ -72,6 +73,13 @@ func (s *Service) Summary(ctx context.Context, user uuid.UUID, from, to string) 
 	}
 	if err = loadWearable(ctx, tx, user, fromUTC, toUTC, &out.Wearable); err != nil {
 		return api.ReviewSummaryResponse{}, err
+	}
+	if err = loadFocus(ctx, tx, user, fromUTC, toUTC, zone, last, &out.Focus); err != nil {
+		return api.ReviewSummaryResponse{}, err
+	}
+	if out.Schedule.TotalPlannedMinutes > 0 && out.Focus.TotalFocusMinutes > 0 {
+		ratio := out.Focus.TotalFocusMinutes / float64(out.Schedule.TotalPlannedMinutes)
+		out.Focus.AccuracyRatio = &ratio
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return api.ReviewSummaryResponse{}, err

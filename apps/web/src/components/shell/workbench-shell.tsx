@@ -18,6 +18,7 @@ import { AuthModal } from "@/features/auth/auth-page";
 import { freshnessLabels, useEnergy } from "@/features/energy/queries";
 import { PreferencesDrawer } from "@/features/settings/preferences-drawer";
 import { useProfileAppearance } from "@/features/settings/profile-appearance";
+import { useBrowserNotifications } from "@/features/settings/use-browser-notifications";
 import { useAuthStore } from "@/stores/auth-store";
 import { useNetworkStatus } from "@/lib/use-network-status";
 
@@ -88,6 +89,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   useProfileAppearance(userId);
   const location = useLocation(), navigate = useNavigate(), realtime = useRealtime(previewLocked);
   const online = useNetworkStatus(authenticated && !previewLocked);
+  const browserNotifications = useBrowserNotifications(previewLocked);
   const [params, setParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
@@ -443,6 +445,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               </div>
             )}
             {!previewLocked && !guest && !online && <div className="offline-banner" role="status">当前已离线，正在显示只读缓存。未缓存的内容暂不可用，请联网后重新确认并保存修改。</div>}
+            {!previewLocked && browserNotifications.error && <div className="offline-banner" role="status">{browserNotifications.error}</div>}
             <div ref={surfaceRef} className="route-surface">{children}</div>
           </main>
         </div>

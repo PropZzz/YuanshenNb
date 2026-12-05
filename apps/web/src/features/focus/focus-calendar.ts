@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
 import { unwrap } from "@/api/unwrap";
 import { dayRange, localDate } from "@/lib/datetime";
 import { useSchedules } from "@/features/calendar/queries";
 import { useFocusSession } from "./focus-session";
+import { recordFocusSegment, useFocusRecords } from "./focus-recording";
+import { useAuthStore } from "@/stores/auth-store";
 
 type Item = ApiComponents["ScheduleItemDTO"];
 type Schedule = ApiComponents["ScheduleItemListResponse"];
@@ -16,6 +18,8 @@ const chronological = (a: Item, b: Item) => Date.parse(a.startAt) - Date.parse(b
 
 export function useFocusCalendar(now: number, ownerId: string, timezone: string) {
   const session = useFocusSession();
+  const cache = useQueryClient();
+  const epoch = useAuthStore(state => state.sessionEpoch);
   const day = localDate(now, timezone), today = dayRange(day, timezone);
   // Use an absolute span so DST cannot exceed the API's 62-day maximum.
   const to = new Date(Date.parse(today.from) + LOOKAHEAD_MS).toISOString();
@@ -47,11 +51,18 @@ export function useFocusCalendar(now: number, ownerId: string, timezone: string)
 
   useEffect(() => {
     if (!hasSession || !source.isSuccess || pinned) return;
+    const active = useFocusSession.getState(), auth = useAuthStore.getState();
+    if (active.ownerId !== ownerId || active.itemId !== session.itemId || auth.user?.id !== ownerId || auth.sessionEpoch !== epoch) return;
     setStopped({ ownerId, message: sessionItem && unfinished(sessionItem)
       ? "上一项已过计划时段，暂停的计时已结束。已为你显示下一项日历安排。"
       : "上一项日程已变更，本次计时已停止。已为你重新关联日历安排。" });
+    // A missing item can have moved outside this query's time window. Preserve
+    // its identity; only a server rejection permits an explicit detached copy.
+    const segment = session.pause();
     session.clear();
-  }, [hasSession, source.isSuccess, pinned, ownerId, sessionItem, session.clear]);
+    if (!segment || useFocusRecords.getState().records.some(record => record.runKey === segment.key)) return;
+    recordFocusSegment(segment, false, cache);
+  }, [hasSession, source.isSuccess, pinned, ownerId, epoch, sessionItem, session.itemId, session.clear, session.pause, cache]);
 
   function choose(id: string) {
     if (session.startedAt !== null || !pending.some(item => item.id === id)) return;

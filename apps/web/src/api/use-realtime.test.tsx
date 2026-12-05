@@ -7,6 +7,8 @@ import { ToastProvider } from "@/components/ui/toast";
 import { useAuthStore } from "@/stores/auth-store";
 import { queryKeys } from "./query-keys";
 import { useRealtimeConnection } from "./realtime-status";
+import { DEFAULT_USER_PREFERENCES } from "@/features/settings/user-preferences";
+import { useFocusSession } from "@/features/focus/focus-session";
 
 const sockets = vi.hoisted(() => [] as ShixuWsClientOptions[]);
 vi.mock("./ws", () => ({ ShixuWsClient: class {
@@ -15,7 +17,7 @@ vi.mock("./ws", () => ({ ShixuWsClient: class {
 } }));
 const user = { id: "realtime-user", displayName: "同步测试", email: "sync@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
 let cache: QueryClient;
-function Realtime({ locked = false }) { useRealtime(locked); return <span data-testid="connection">{useRealtimeConnection()}</span>; }
+function Realtime({ locked = false }) { const realtime = useRealtime(locked); return <><span data-testid="connection">{useRealtimeConnection()}</span><span data-testid="overload">{realtime.alert?.message}</span></>; }
 function mount(locked = false) {
   cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(<QueryClientProvider client={cache}><ToastProvider><Realtime locked={locked}/></ToastProvider></QueryClientProvider>);
@@ -75,7 +77,7 @@ it.each(["energy.updated", "energy.overload_alert", "schedule.updated", "workspa
   expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
 });
 
-function planningEvent(scope: "goals" | "microtasks" | "mood", ownerId = user.id): WsEvent {
+function planningEvent(scope: "goals" | "microtasks" | "mood" | "focus" | "preferences", ownerId = user.id): WsEvent {
   return {
     type: "planning.updated", version: 1, eventId: crypto.randomUUID(), occurredAt: "2026-12-05T00:00:00Z",
     payload: { userId: ownerId, scope, action: "updated", itemIds: ["33333333-3333-4333-8333-333333333333"] },
@@ -126,4 +128,37 @@ it("ignores planning events from the previous account's socket after an account 
   act(() => previous.onEvent(planningEvent("goals", "other-user")));
   expect(invalidate).not.toHaveBeenCalled();
   for (const key of keys) expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
+it.each(["focus", "preferences"] as const)("invalidates only affected query roots on planning %s", scope => {
+  mount(); seedPlanningCaches();
+  cache.setQueryData(["focus", user.id, useAuthStore.getState().sessionEpoch], { sessions: [] });
+  cache.setQueryData(queryKeys.preferences.all(user.id, useAuthStore.getState().sessionEpoch), { userId: user.id, ...DEFAULT_USER_PREFERENCES, updatedAt: null });
+  const invalidate = vi.spyOn(cache, "invalidateQueries");
+  act(() => sockets.at(-1)!.onEvent(planningEvent(scope)));
+  const roots = scope === "focus" ? ["focus", "review", "goals"] : ["preferences"];
+  expect(invalidate.mock.calls).toEqual(roots.map(root => [{ queryKey: [root] }]));
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
+});
+
+it("silences ordinary sync toasts during opted-in focus while keeping invalidations and overload banners", () => {
+  mount(); const epoch = useAuthStore.getState().sessionEpoch;
+  cache.setQueryData(queryKeys.preferences.all(user.id, epoch), { userId: user.id, ...DEFAULT_USER_PREFERENCES, quietDuringFocus: true, updatedAt: null });
+  cache.setQueryData(queryKeys.energy.today("2026-12-05"), { marker: true });
+  act(() => useFocusSession.getState().start(user.id, "focus-task", "2026-12-05T00:00:00Z"));
+  receive("energy.updated"); receive("workspace.meeting_confirmed");
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
+  expect(cache.getQueryState(queryKeys.energy.today("2026-12-05"))?.isInvalidated).toBe(true);
+  act(() => sockets.at(-1)!.onEvent({ type: "energy.overload_alert", payload: { message: "请保留恢复缓冲" }, version: 1, eventId: "overload", occurredAt: new Date().toISOString() } as WsEvent));
+  expect(screen.getByTestId("overload").textContent).toBe("请保留恢复缓冲");
+  act(() => useFocusSession.getState().pause()); receive("energy.updated");
+  expect(screen.getByText("精力状态已更新")).toBeTruthy();
+});
+
+it("rejects late socket events after a same-account new login epoch", () => {
+  mount(); const previous = sockets.at(-1)!;
+  act(() => useAuthStore.getState().setSession("same-account-new-login", user));
+  expect(sockets).toHaveLength(2);
+  act(() => previous.onEvent({ type: "energy.updated", payload: {}, version: 1, eventId: "old", occurredAt: new Date().toISOString() } as WsEvent));
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
 });

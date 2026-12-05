@@ -24,7 +24,7 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 	cfg := config.Load()
 	server := httptest.NewServer(NewRouter(cfg, newRuntimeDeps(cfg, pool)))
 	defer server.Close()
-	call := func(method, path, token string, body any, status int) map[string]any {
+	call := func(method, path, token string, body any, status int, key ...string) map[string]any {
 		t.Helper()
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -35,6 +35,9 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 			t.Fatal(err)
 		}
 		req.Header.Set("Content-Type", "application/json")
+		if len(key) > 0 {
+			req.Header.Set("Idempotency-Key", key[0])
+		}
 		if token != "" {
 			req.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -101,7 +104,7 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 					// Query from an independent connection immediately on receipt, before
 					// the test waits for the HTTP response, to verify commit ordering.
 					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-					table := map[api.PlanningUpdateScope]string{api.PlanningScopeGoals: "goals", api.PlanningScopeMicrotasks: "microtasks", api.PlanningScopeMood: "mood_entries"}[observed.payload.Scope]
+					table := map[api.PlanningUpdateScope]string{api.PlanningScopeGoals: "goals", api.PlanningScopeMicrotasks: "microtasks", api.PlanningScopeMood: "mood_entries", api.PlanningScopeFocus: "focus_sessions", api.PlanningScopePreferences: "user_preferences"}[observed.payload.Scope]
 					if table == "" {
 						observed.err = fmt.Errorf("unknown planning scope %q", observed.payload.Scope)
 					}
@@ -110,7 +113,11 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 							break
 						}
 						var count int
-						observed.err = pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE id=$1 AND user_id=$2", id, observed.payload.UserID).Scan(&count)
+						column := "id"
+						if observed.payload.Scope == api.PlanningScopePreferences {
+							column = "user_id"
+						}
+						observed.err = pool.QueryRow(ctx, "SELECT count(*) FROM "+table+" WHERE "+column+"=$1 AND user_id=$2", id, observed.payload.UserID).Scan(&count)
 						want := 1
 						if observed.payload.Action == api.PlanningActionDeleted {
 							want = 0
@@ -122,6 +129,8 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 							var changed bool
 							if observed.payload.Scope == api.PlanningScopeGoals {
 								observed.err = pool.QueryRow(ctx, "SELECT title='Updated goal' FROM goals WHERE id=$1", id).Scan(&changed)
+							} else if observed.payload.Scope == api.PlanningScopePreferences {
+								observed.err = pool.QueryRow(ctx, "SELECT default_focus_minutes=45 FROM user_preferences WHERE user_id=$1", id).Scan(&changed)
 							} else {
 								observed.err = pool.QueryRow(ctx, "SELECT completed FROM microtasks WHERE id=$1", id).Scan(&changed)
 							}
@@ -195,6 +204,23 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 	expect(api.PlanningScopeMicrotasks, api.PlanningActionBatchCreated, batch[0].(map[string]any)["id"].(string), batch[1].(map[string]any)["id"].(string))
 	mood := call(http.MethodPost, "/mood/entries", ownerToken, map[string]any{"emotion": "Serene", "note": "Private journal"}, http.StatusCreated)["id"].(string)
 	expect(api.PlanningScopeMood, api.PlanningActionCreated, mood)
+	focusStart := time.Now().UTC().Add(-time.Minute)
+	focusBody := api.RecordFocusSessionRequest{Title: "Socket focus", Mode: "countdown", StartedAt: focusStart, EndedAt: focusStart.Add(time.Minute), DurationSeconds: 60}
+	focusID := call(http.MethodPost, "/focus/sessions", ownerToken, focusBody, http.StatusCreated, "socket-segment")["id"].(string)
+	expect(api.PlanningScopeFocus, api.PlanningActionCreated, focusID)
+	call(http.MethodPost, "/focus/sessions", ownerToken, focusBody, http.StatusCreated, "socket-segment")
+	assertQuiet(ownerOne, "idempotent focus retry")
+	assertQuiet(ownerTwo, "idempotent focus retry on second socket")
+	focusBody.Title = "Different payload"
+	call(http.MethodPost, "/focus/sessions", ownerToken, focusBody, http.StatusConflict, "socket-segment")
+	assertQuiet(ownerOne, "conflicting focus retry")
+	assertQuiet(ownerTwo, "conflicting focus retry on second socket")
+	prefBody := api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 45, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4, QuietDuringFocus: true}
+	call(http.MethodPut, "/auth/preferences", ownerToken, prefBody, http.StatusOK)
+	expect(api.PlanningScopePreferences, api.PlanningActionUpdated, ownerID.String())
+	call(http.MethodPut, "/auth/preferences", ownerToken, prefBody, http.StatusOK)
+	assertQuiet(ownerOne, "unchanged preferences")
+	assertQuiet(ownerTwo, "unchanged preferences on second socket")
 	for _, operation := range []struct {
 		method, path string
 		body         any
@@ -203,6 +229,10 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 		{http.MethodGet, "/goals", nil, 200},
 		{http.MethodGet, "/microtasks", nil, 200},
 		{http.MethodGet, "/mood/entries", nil, 200},
+		{http.MethodGet, "/focus/sessions", nil, 200},
+		{http.MethodGet, "/auth/preferences", nil, 200},
+		{http.MethodPost, "/focus/sessions", map[string]any{"title": "invalid"}, 422},
+		{http.MethodPut, "/auth/preferences", map[string]any{}, 422},
 		{http.MethodPost, "/goals", map[string]any{"title": "   "}, 422},
 		{http.MethodPatch, "/goals/" + foreignGoal, map[string]any{"title": "Steal"}, 404},
 		{http.MethodDelete, "/goals/" + foreignGoal, nil, 404},
@@ -236,6 +266,10 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_planning_commit();
 		CREATE CONSTRAINT TRIGGER reject_mood_commit AFTER INSERT OR UPDATE OR DELETE ON mood_entries
 		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_planning_commit();
+		CREATE CONSTRAINT TRIGGER reject_focus_commit AFTER INSERT ON focus_sessions
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_planning_commit();
+		CREATE CONSTRAINT TRIGGER reject_preferences_commit AFTER INSERT OR UPDATE ON user_preferences
+		DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION reject_planning_commit();
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -252,6 +286,8 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 		{http.MethodDelete, "/microtasks/" + task, nil},
 		{http.MethodPost, "/mood/entries", map[string]any{"emotion": "Anxious"}},
 		{http.MethodDelete, "/mood/entries/" + mood, nil},
+		{http.MethodPost, "/focus/sessions", focusBody},
+		{http.MethodPut, "/auth/preferences", api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 60, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}},
 	} {
 		call(operation.method, operation.path, ownerToken, operation.body, http.StatusInternalServerError)
 		assertQuiet(ownerOne, "rejected transaction commit")
@@ -270,10 +306,16 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 	if goalCount != 1 || taskCount != 3 || moodCount != 1 || !unchangedGoal || !unchangedTask {
 		t.Fatalf("commit rejection changed stored state: goals=%d tasks=%d mood=%d goalUnchanged=%v taskUnchanged=%v", goalCount, taskCount, moodCount, unchangedGoal, unchangedTask)
 	}
+	var focusCount, focusMinutes int
+	if err := pool.QueryRow(context.Background(), "SELECT (SELECT count(*) FROM focus_sessions WHERE user_id=$1),(SELECT default_focus_minutes FROM user_preferences WHERE user_id=$1)", ownerID).Scan(&focusCount, &focusMinutes); err != nil || focusCount != 1 || focusMinutes != 45 {
+		t.Fatalf("commit rejection persisted focus/preferences: %d %d %v", focusCount, focusMinutes, err)
+	}
 	if _, err := pool.Exec(context.Background(), `
 		DROP TRIGGER reject_goal_commit ON goals;
 		DROP TRIGGER reject_task_commit ON microtasks;
 		DROP TRIGGER reject_mood_commit ON mood_entries;
+		DROP TRIGGER reject_focus_commit ON focus_sessions;
+		DROP TRIGGER reject_preferences_commit ON user_preferences;
 	`); err != nil {
 		t.Fatal(err)
 	}

@@ -1,7 +1,7 @@
 import type { ApiComponents, ProblemDetail } from "@/api/client";
 import { dayRange, isValidDay } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
-import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestGoals, guestMicrotasks, guestMoodEntries, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
+import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestFocusSessions, guestPreferences, guestGoals, guestMicrotasks, guestMoodEntries, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
 
 export const GUEST_READONLY_DETAIL = "游客预览模式为只读体验，登录正式账号后可保存更改并同步至云端。";
 
@@ -35,6 +35,13 @@ export async function handleGuestPreviewRequest(input: RequestInfo | URL, init?:
   const range = dayRange(day, user.timezone);
   switch (path) {
     case "/api/v1/auth/me": return json(user);
+    case "/api/v1/auth/preferences": return json(guestPreferences());
+    case "/api/v1/focus/sessions": {
+      const from = url.searchParams.get("from"), to = url.searchParams.get("to"), limit = Number(url.searchParams.get("limit") ?? 100);
+      if (from !== null && !Number.isFinite(Date.parse(from)) || to !== null && !Number.isFinite(Date.parse(to)) || from !== null && to !== null && Date.parse(to) <= Date.parse(from) || !Number.isInteger(limit) || limit < 1 || limit > 500) return json({ type: "urn:shixu:guest-preview:invalid-focus-range", title: "无效的专注查询条件", status: 422, code: "VALIDATION_FAILED", detail: "请使用有序的 RFC 3339 起止时刻及 1 至 500 的 limit。" } satisfies ProblemDetail, 422, true);
+      return json({ items: guestFocusSessions().filter(item => (from === null || Date.parse(item.startedAt) >= Date.parse(from)) && (to === null || Date.parse(item.startedAt) < Date.parse(to))).slice(0, limit) } satisfies ApiComponents["FocusSessionListResponse"]);
+    }
+    case "/api/v1/auth/sessions": return json({ items: [{ familyId: "00000000-0000-4000-8000-000000000001", deviceName: "当前演示会话", createdAt: timestamp, lastRefreshedAt: timestamp, expiresAt: dayRange(day, user.timezone).to, current: true }] } satisfies ApiComponents["AuthSessionListResponse"]);
     case "/api/v1/health": return json({ ok: true, dbStatus: "up", version: "guest-preview-local-sample", serverTime: timestamp } satisfies ApiComponents["HealthResponse"]);
     case "/api/v1/goals": return json({ items: guestGoals() } satisfies ApiComponents["GoalListResponse"]);
     case "/api/v1/microtasks": return json({ items: guestMicrotasks().filter(task => url.searchParams.get("includeArchived") !== "false" || !task.archived) } satisfies ApiComponents["MicrotaskListResponse"]);

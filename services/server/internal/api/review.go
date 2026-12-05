@@ -28,6 +28,22 @@ type ReviewSummaryResponse struct {
 	Energy   ReviewEnergySummary   `json:"energy"`
 	Rescue   ReviewRescueSummary   `json:"rescue"`
 	Wearable ReviewWearableSummary `json:"wearable"`
+	Focus    ReviewFocusSummary    `json:"focus"`
+}
+
+type ReviewFocusSummary struct {
+	TotalFocusMinutes float64                 `json:"totalFocusMinutes" minimum:"0" doc:"Measured seconds / 60 for segments whose startedAt local date is in the requested period; no rounding"`
+	SessionCount      int                     `json:"sessionCount" minimum:"0"`
+	StreakDays        int                     `json:"streakDays" minimum:"0" doc:"Consecutive local startedAt dates ending at to, using full prior history; zero if to has no segment"`
+	AccuracyRatio     *float64                `json:"accuracyRatio" nullable:"true" minimum:"0" doc:"Period totalFocusMinutes / schedule.totalPlannedMinutes when both are positive; otherwise null"`
+	Daily             []ReviewFocusDailyPoint `json:"daily" doc:"Real local startedAt dates only, ascending; complete segments belong to their start date even across midnight"`
+	MinutesByGoalID   map[string]float64      `json:"minutesByGoalId" doc:"Requested period's measured seconds / 60 grouped by non-null goalId; empty object without linked records"`
+}
+
+type ReviewFocusDailyPoint struct {
+	LocalDay     string  `json:"localDay" format:"date"`
+	FocusMinutes float64 `json:"focusMinutes" minimum:"0"`
+	SessionCount int     `json:"sessionCount" minimum:"1"`
 }
 
 type ReviewScheduleSummary struct {

@@ -12,7 +12,7 @@
 1. **强类型 Go 结构体唯一真源**：服务端在 [services/server/internal/api/contracts.go](../services/server/internal/api/contracts.go)、[enums.go](../services/server/internal/api/enums.go)、[errors.go](../services/server/internal/api/errors.go)、[ws.go](../services/server/internal/api/ws.go) 与 [routes.go](../services/server/internal/api/routes.go) 中使用 `Huma v2` 定义全部 Request / Response DTO、共享 `$ref` 枚举组件与 WebSocket 事件 Payload（已关闭 Request/Response `$schema` 注入与可空数组 `DefaultArrayNullable = false`）。
    - 所有物理时间戳统一为 `RFC 3339 / ISO-8601` UTC 字符串（例：`2026-11-18T13:00:00Z`）；
    - 所有本地日历日期统一为 `YYYY-MM-DD` 字符串（例：`2026-11-18`）；
-   - 所有时长统一为整型分钟数 `durationMinutes`，**严禁**出现像素高度或前端颜色整数。
+   - 日程 / 会议时长使用整型分钟数 `durationMinutes`，实际专注片段使用整型秒数 `durationSeconds`，复盘专注分钟为 `sum(durationSeconds) / 60` 浮点数；**严禁**出现像素高度或前端颜色整数。
 2. **一键导出 OpenAPI 3.1 契约锁**：后端修改任何路由、参数或响应结构后，必须立即执行导出命令更新 `contracts/openapi.json`：
    ```powershell
    cd services/server
@@ -228,6 +228,8 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
 
 `GET /review/summary?from=YYYY-MM-DD&to=YYYY-MM-DD` 使用 Bearer 鉴权。查询日期按账号时区解释，包含起止日，最多 62 个自然日。返回日程完成与计划时长、已存每日精力、完整周期救援统计以及穿戴同步摘要。没有精力快照的日期不生成数据点，没有日程时完成率为 `null`。
 
+0005 新增同样受 AuthMiddleware 保护的 `GET/POST /focus/sessions`、`GET/PUT /auth/preferences`，operationId 分别为 listFocusSessions、recordFocusSession、getUserPreferences、updateUserPreferences。专注列表以 startedAt 的 RFC 3339 半开范围过滤，limit 默认100上限500。记录支持每用户幂等键，相同键同载荷返回原记录201，不同载荷409，关联越权422；偏好PUT全量替换并UPSERT。新增 `review.focus` 包含周期实际分钟 / 片段数 / 每日点 / 目标分钟、截至to完整历史连续日期数及实际/计划时长比（任一为零时null）。所有现有字段保持原语义，跨午夜专注整体归本地开始日期，不拆到结束日期。完整字段、默认与错误语义见[联调指南第9节](app-integration-guide.md#9-实际专注片段工作台偏好与浏览器提醒)。
+
 穿戴最近同步和最近采样时间是全历史真实穿戴数据的服务器入库时间和设备采样时间。周期计数按采样时间筛选，测试回放单列。Android 在「精力 → 周期复盘」查询此接口，页面前台收到日程、精力或团队会议推送及重连信号时重新读取。详细字段语义见[共享后端联调指南](app-integration-guide.md#4-周期复盘与真实同步摘要)。
 
 ## 3. 统一错误规范（RFC 9457 Problem Details）
@@ -332,7 +334,7 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
 | 5 | `workspace.meeting_cancelled` | `POST /workspaces/{id}/meetings/{proposalId}/cancel` 事务提交成功 | 该会议全体参会人的在线端（驱动 Android 立即注销该会议的本地提醒闹钟） | `{ workspaceId: UUID, proposalId: UUID, cancelledByUserId: UUID, title: string, startAt: RFC3339, endAt: RFC3339, reason?: string }` |
 | 6 | `workspace.meeting_responded` | `POST /workspaces/{id}/meetings/{proposalId}/respond` 参会人接受或拒绝会议 | 会议发起人及该工作区在线成员端 | `{ workspaceId: UUID, proposalId: UUID, userId: UUID, displayName: string, responseStatus: 'accepted' \| 'declined', respondedAt: RFC3339 }` |
 | 7 | `workspace.availability_changed` | 工作区成员增删改日程、采纳/撤销救援、修改 `privacyLevel` 或精力档位跨级变化（2 秒节流合并） | 同一工作区全体在线成员端（**零隐私详情**，仅通知前端按需静默刷新 `/availability`） | `{ workspaceId: UUID, userId: UUID, reason: 'schedule_changed' \| 'privacy_changed' \| 'energy_tier_changed', affectedFrom?: RFC3339, affectedTo?: RFC3339 }` |
-| 8 | `planning.updated` | 目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除成功后；批量写入须完成事务提交 | 仅操作用户自己的全部在线端，禁止投递团队成员或其他用户 | `{ userId: UUID, scope: 'goals' \| 'microtasks' \| 'mood', action: 'created' \| 'updated' \| 'deleted' \| 'batch_created', itemIds: UUID[] }` |
+| 8 | `planning.updated` | 目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除成功后；批量写入须完成事务提交 | 仅操作用户自己的全部在线端，禁止投递团队成员或其他用户 | `{ userId: UUID, scope: 'goals' \| 'microtasks' \| 'mood' \| 'focus' \| 'preferences', action: 'created' \| 'updated' \| 'deleted' \| 'batch_created', itemIds: UUID[] }` |
 
 `PlanningUpdateScope` 与 `PlanningUpdateAction` 均在 OpenAPI 中注册；客户端类型应从契约生成。`itemIds` 为本次变更记录 ID，批量创建仅发一次事件并包含全部新 ID。写入失败或事务回滚不发事件。收到事件先校验当前会话与 `userId`；`goals` 静默刷新目标与微任务，`microtasks` 只刷新微任务，`mood` 只刷新心境，不额外弹 Toast。重连后同时通过 REST 对齐这些个人规划域。
 

@@ -1,4 +1,5 @@
 export const queryKeys = {
+  preferences: { all: (ownerId: string, sessionEpoch: number) => ["preferences", ownerId, sessionEpoch] as const },
   goals: { all: (ownerId: string, sessionEpoch: number) => ["goals", ownerId, sessionEpoch] as const },
   microtasks: { all: (ownerId: string, sessionEpoch: number) => ["microtasks", ownerId, sessionEpoch] as const },
   mood: {
@@ -10,6 +11,7 @@ export const queryKeys = {
   },
   auth: {
     me: ["auth", "me"] as const,
+    sessions: (ownerId: string, epoch: number) => ["auth", "sessions", ownerId, epoch] as const,
   },
   energy: {
     todayRoot: ["energy", "today"] as const,

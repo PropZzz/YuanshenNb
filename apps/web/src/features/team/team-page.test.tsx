@@ -25,6 +25,33 @@ it("previews a server recommendation and creates the meeting only after explicit
  expect(screen.queryByRole("dialog",{name:"确认这个会议窗口？"})).toBeNull();
 });
 
+it("closes a confirmed meeting before a slow background meeting refresh finishes", async () => {
+ login(); let confirmed = false;
+ let releaseRefresh!: (response: Response) => void;
+ const delayedRefresh = new Promise<Response>(resolve => { releaseRefresh = resolve; });
+ vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+  const path = new URL(request.url).pathname;
+  if (path.endsWith("/recommend")) return json({ recommendations: [{ rank: 1, startAt: "2026-11-20T02:00:00Z", endAt: "2026-11-20T03:00:00Z", score: 81, summary: "服务端推荐", breakdown: { energyMatchScore: 80, focusShieldScore: 100, compactnessScore: 90, earlinessScore: 75, optionalAttendanceRatio: 1 }, affectedMembers: [], explanationTags: [] }], blockingDiagnostics: [] });
+  if (path.endsWith("/confirm")) { confirmed = true; return json({ createdScheduleCount: 1, proposal: { id: "meeting" } }, 201); }
+  if (path === "/api/v1/workspaces") return json({ workspaces: [workspace] });
+  if (path.endsWith("/members")) return json({ workspaceId: "team-1", members: [{ workspaceId: "team-1", userId: "self", displayName: "本账号", timezone: "Asia/Shanghai", role: "owner", privacyLevel: "busy_only", joinedAt: profile.createdAt }] });
+  if (path.endsWith("/availability")) return json({ workspaceId: "team-1", members: [] });
+  if (path.endsWith("/meetings")) return confirmed ? delayedRefresh : json({ meetings: [] });
+  return json({ detail: "offline" }, 503);
+ }));
+ render(<App />); const user = userEvent.setup();
+ try {
+  await user.click(await screen.findByRole("button", { name: "发起智能排会" }));
+  await user.type(screen.getByLabelText("会议主题"), "慢速后台刷新");
+  await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  await user.click(await screen.findByRole("button", { name: "预览并确认" }));
+  await user.click(screen.getByRole("button", { name: "确认创建会议" }));
+  await waitFor(() => expect(confirmed).toBe(true));
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "确认这个会议窗口？" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "寻找黄金协作窗口" })).toBeNull());
+ } finally { releaseRefresh(json({ meetings: [] })); }
+});
+
 const member = {workspaceId:"team-1",userId:"self",displayName:"本账号",timezone:"Asia/Shanghai",role:"owner",privacyLevel:"busy_only",joinedAt:profile.createdAt};
 function stubTeam(availabilityMembers: ApiComponents["MemberAvailabilityView"][], recommendations?: ApiComponents["RecommendMeetingResponse"]) {
  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{

@@ -7,6 +7,14 @@
 
 ## Part A · Web 工作台架构 (`apps/web`)
 
+### 实际专注与云端偏好（Batch 2）
+
+专注页的内存计时跨路由保留，每个运行片段固定幂等键，暂停 / 结束后冻结实际秒数与请求。恢复时建立新片段，休息不计入；保存失败明确显示并用原键重试，不以计划时长推断实际。无日程时可用账户默认时长建立自定义专注并选择关联目标。工作 / 短休息 / 长休息流程使用云偏好；自动下一轮仅按用户已保存的开启意愿、休息完成后执行。
+
+`useUserPreferences` / `usePreferencesEditor` 的 TanStack Query key含 owner与sessionEpoch，生成DTO是唯一类型源；默认值不伪装已保存，失败保留草稿。个人页实际总量标注近7天、目标认知投入标注近62天。复盘新增真实分钟及实际/计划比；缺失专注日期无柱，缺失能量日期断线。复盘缓存同样隔离账户与epoch。
+
+`useBrowserNotifications` 仅在工作台shell挂一次，跨页面处理日程提醒和运行倒计时到期，按账户 / 会话 / 日程发生时间或片段ID去重。读取偏好不会请求权限；只有显式开启时才请求Notification授权，拒绝 / 不支持 / 非安全上下文如实显示。返回前台刷新日程，完成 / 取消 / 过时日程不提醒；关闭页面无后台送达保证。本批不新增Web Push、Service Worker，也不修改Android代码。
+
 ### 1. 目录组织（Feature-First 模块化，彻底告别 `router.js` 大泥球）
 
 ```text
@@ -44,7 +52,7 @@ apps/web/src/
   - `schedule.updated`：失效 `['schedule', 'items']` 与 `['schedule', 'rescue', 'history']`；
   - `workspace.meeting_confirmed` / `workspace.meeting_cancelled` / `workspace.meeting_responded`：失效 `['schedule', 'items']`、`['workspace', id, 'meetings']` 与 `['workspace', id, 'availability']`；
   - `workspace.availability_changed`：静默失效 `['workspace', id, 'availability']`。
-  - `planning.updated`：先确认 socket 仍属于当前会话且 `payload.userId` 等于当前用户；`scope='goals'` 静默失效 `['goals']` 与 `['microtasks']`，`scope='microtasks'` 仅失效 `['microtasks']`，`scope='mood'` 仅失效 `['mood']`。保留各查询 key 的用户与会话 epoch 隔离，不为该事件新增 Toast；游客、未登录或锁屏预览不申请票据、不建立 WS。
+  - `planning.updated`：先确认 socket 仍属于当前会话且 `payload.userId` 等于当前用户；`scope='goals'` 静默失效 `['goals']` 与 `['microtasks']`，`scope='microtasks'` 仅失效 `['microtasks']`，`scope='mood'` 仅失效 `['mood']`。保留各查询 key 的用户与会话 epoch 隔离，`scope=focus` 静默失效专注历史与复盘（含目标投入），`scope=preferences` 失效当前账户偏好。不为该事件新增 Toast；游客、未登录或锁屏预览不申请票据、不建立 WS。
 
 ### 2.1 个人规划与主观心境的云端状态
 

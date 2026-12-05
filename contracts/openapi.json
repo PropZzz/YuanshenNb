@@ -1,6 +1,60 @@
 {
   "components": {
     "schemas": {
+      "AuthSessionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "createdAt": {
+            "description": "会话族首次签发时间（轮换后保持不变）",
+            "format": "date-time",
+            "type": "string"
+          },
+          "current": {
+            "description": "有效 Cookie 匹配当前用户的活跃令牌；无 Cookie 时为 false",
+            "type": "boolean"
+          },
+          "deviceName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "familyId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "lastRefreshedAt": {
+            "description": "会话族最近一次令牌签发时间",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "familyId",
+          "deviceName",
+          "createdAt",
+          "lastRefreshedAt",
+          "expiresAt",
+          "current"
+        ],
+        "type": "object"
+      },
+      "AuthSessionListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthSessionDTO"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "AuthTokensResponse": {
         "additionalProperties": false,
         "properties": {
@@ -868,6 +922,98 @@
         ],
         "type": "string"
       },
+      "FocusMode": {
+        "enum": [
+          "flow",
+          "countdown"
+        ],
+        "type": "string"
+      },
+      "FocusSessionDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "completedTask": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "durationSeconds": {
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "goalId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FocusMode"
+          },
+          "scheduleItemId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "userId",
+          "scheduleItemId",
+          "goalId",
+          "title",
+          "mode",
+          "startedAt",
+          "endedAt",
+          "durationSeconds",
+          "completedTask",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "FocusSessionListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FocusSessionDTO"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
       "FocusShieldSource": {
         "enum": [
           "preferred_window",
@@ -1581,6 +1727,10 @@
               "$ref": "#/components/schemas/MoodEntryDTO"
             },
             "type": "array"
+          },
+          "nextCursor": {
+            "description": "按 recordedAt、id 倒序的下一页游标；省略表示已返回全部记录",
+            "type": "string"
           }
         },
         "required": [
@@ -1643,7 +1793,9 @@
         "enum": [
           "goals",
           "microtasks",
-          "mood"
+          "mood",
+          "focus",
+          "preferences"
         ],
         "type": "string"
       },
@@ -1799,6 +1951,62 @@
         "required": [
           "recommendations",
           "blockingDiagnostics"
+        ],
+        "type": "object"
+      },
+      "RecordFocusSessionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "completedTask": {
+            "type": "boolean"
+          },
+          "durationSeconds": {
+            "description": "Measured running seconds, at most floor(endedAt - startedAt) in seconds",
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "endedAt": {
+            "description": "Must be later than startedAt",
+            "format": "date-time",
+            "type": "string"
+          },
+          "goalId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mode": {
+            "$ref": "#/components/schemas/FocusMode"
+          },
+          "scheduleItemId": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "startedAt": {
+            "description": "Measured segment start; its date in the user's timezone owns the complete segment, even across midnight",
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 240,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "mode",
+          "startedAt",
+          "endedAt",
+          "durationSeconds",
+          "completedTask"
         ],
         "type": "object"
       },
@@ -2411,6 +2619,86 @@
         ],
         "type": "object"
       },
+      "ReviewFocusDailyPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "focusMinutes": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "localDay": {
+            "format": "date",
+            "type": "string"
+          },
+          "sessionCount": {
+            "format": "int64",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "localDay",
+          "focusMinutes",
+          "sessionCount"
+        ],
+        "type": "object"
+      },
+      "ReviewFocusSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "accuracyRatio": {
+            "description": "Period totalFocusMinutes / schedule.totalPlannedMinutes when both are positive; otherwise null",
+            "format": "double",
+            "minimum": 0,
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "daily": {
+            "description": "Real local startedAt dates only, ascending; complete segments belong to their start date even across midnight",
+            "items": {
+              "$ref": "#/components/schemas/ReviewFocusDailyPoint"
+            },
+            "type": "array"
+          },
+          "minutesByGoalId": {
+            "additionalProperties": {
+              "format": "double",
+              "type": "number"
+            },
+            "description": "Requested period's measured seconds / 60 grouped by non-null goalId; empty object without linked records",
+            "type": "object"
+          },
+          "sessionCount": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "streakDays": {
+            "description": "Consecutive local startedAt dates ending at to, using full prior history; zero if to has no segment",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "totalFocusMinutes": {
+            "description": "Measured seconds / 60 for segments whose startedAt local date is in the requested period; no rounding",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalFocusMinutes",
+          "sessionCount",
+          "streakDays",
+          "accuracyRatio",
+          "daily",
+          "minutesByGoalId"
+        ],
+        "type": "object"
+      },
       "ReviewRescueByReason": {
         "additionalProperties": false,
         "properties": {
@@ -2603,6 +2891,9 @@
           "energy": {
             "$ref": "#/components/schemas/ReviewEnergySummary"
           },
+          "focus": {
+            "$ref": "#/components/schemas/ReviewFocusSummary"
+          },
           "from": {
             "format": "date",
             "type": "string"
@@ -2632,7 +2923,8 @@
           "schedule",
           "energy",
           "rescue",
-          "wearable"
+          "wearable",
+          "focus"
         ],
         "type": "object"
       },
@@ -3268,6 +3560,54 @@
         },
         "type": "object"
       },
+      "UpdateUserPreferencesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "autoStartNextFocus": {
+            "type": "boolean"
+          },
+          "browserNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "defaultFocusMinutes": {
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 15,
+            "type": "integer"
+          },
+          "longBreakInterval": {
+            "format": "int64",
+            "maximum": 8,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "longBreakMinutes": {
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "quietDuringFocus": {
+            "type": "boolean"
+          },
+          "shortBreakMinutes": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "defaultFocusMinutes",
+          "shortBreakMinutes",
+          "longBreakMinutes",
+          "longBreakInterval",
+          "autoStartNextFocus",
+          "quietDuringFocus",
+          "browserNotificationsEnabled"
+        ],
+        "type": "object"
+      },
       "UpdateWorkspaceMemberConfigRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3310,6 +3650,68 @@
           "durationMinutes",
           "cognitiveLoad",
           "deadlineAt"
+        ],
+        "type": "object"
+      },
+      "UserPreferencesDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "autoStartNextFocus": {
+            "type": "boolean"
+          },
+          "browserNotificationsEnabled": {
+            "type": "boolean"
+          },
+          "defaultFocusMinutes": {
+            "format": "int64",
+            "maximum": 90,
+            "minimum": 15,
+            "type": "integer"
+          },
+          "longBreakInterval": {
+            "format": "int64",
+            "maximum": 8,
+            "minimum": 2,
+            "type": "integer"
+          },
+          "longBreakMinutes": {
+            "format": "int64",
+            "maximum": 60,
+            "minimum": 5,
+            "type": "integer"
+          },
+          "quietDuringFocus": {
+            "type": "boolean"
+          },
+          "shortBreakMinutes": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "updatedAt": {
+            "description": "Null for safe defaults that have not yet been saved",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "updatedAt",
+          "defaultFocusMinutes",
+          "shortBreakMinutes",
+          "longBreakMinutes",
+          "longBreakInterval",
+          "autoStartNextFocus",
+          "quietDuringFocus",
+          "browserNotificationsEnabled"
         ],
         "type": "object"
       },
@@ -4159,6 +4561,126 @@
         ]
       }
     },
+    "/api/v1/auth/preferences": {
+      "get": {
+        "operationId": "getUserPreferences",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Get cloud workbench preferences, or safe unsaved defaults",
+        "tags": [
+          "Focus"
+        ]
+      },
+      "put": {
+        "operationId": "updateUserPreferences",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserPreferencesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPreferencesDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Replace all current user's cloud workbench preferences",
+        "tags": [
+          "Focus"
+        ]
+      }
+    },
     "/api/v1/auth/refresh": {
       "post": {
         "operationId": "refreshTokens",
@@ -4295,6 +4817,132 @@
           }
         },
         "summary": "注册新账号并初始化默认精力节律档案",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions": {
+      "get": {
+        "operationId": "listAuthSessions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthSessionListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "列出当前账户未吊销且未过期的登录会话族（仅审计元数据）",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/v1/auth/sessions/{familyId}": {
+      "delete": {
+        "operationId": "revokeAuthSession",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "familyId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "吊销当前账户指定登录会话族的全部 Refresh Token",
         "tags": [
           "Auth"
         ]
@@ -4665,6 +5313,185 @@
         "summary": "获取指定日期的实时精力电量、四因子拆解、本地自然日节律曲线、保护盾与穿戴源诊断",
         "tags": [
           "Energy"
+        ]
+      }
+    },
+    "/api/v1/focus/sessions": {
+      "get": {
+        "operationId": "listFocusSessions",
+        "parameters": [
+          {
+            "description": "Inclusive startedAt lower bound",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "Inclusive startedAt lower bound",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive startedAt upper bound; must be later than from when both are supplied",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "Exclusive startedAt upper bound; must be later than from when both are supplied",
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 100,
+              "format": "int64",
+              "maximum": 500,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FocusSessionListResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List current user's measured focus segments by startedAt, newest first",
+        "tags": [
+          "Focus"
+        ]
+      },
+      "post": {
+        "operationId": "recordFocusSession",
+        "parameters": [
+          {
+            "description": "Optional user-scoped retry key; identical payload returns the original record with 201, different payload returns 409",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "Optional user-scoped retry key; identical payload returns the original record with 201, different payload returns 409",
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordFocusSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FocusSessionDTO"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Record a measured focus segment with optional user-scoped idempotency",
+        "tags": [
+          "Focus"
         ]
       }
     },
@@ -5418,6 +6245,16 @@
               "maximum": 500,
               "minimum": 1,
               "type": "integer"
+            }
+          },
+          {
+            "description": "上一页响应的 nextCursor；分页时保留相同 from、to 与 limit",
+            "explode": false,
+            "in": "query",
+            "name": "cursor",
+            "schema": {
+              "description": "上一页响应的 nextCursor；分页时保留相同 from、to 与 limit",
+              "type": "string"
             }
           }
         ],
@@ -7424,6 +8261,10 @@
     {
       "description": "个人目标、未排程微任务与独立心境日记",
       "name": "Planning"
+    },
+    {
+      "description": "真实专注片段、幂等记录与当前用户云端工作台偏好",
+      "name": "Focus"
     },
     {
       "description": "个人统一时间块 CRUD 与突发/疲劳可撤销救援",

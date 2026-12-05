@@ -54,8 +54,10 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	id := "00000000-0000-0000-0000-000000000001"
 	protected := [][2]string{{"GET", "/auth/me"}, {"PATCH", "/auth/me"}, {"POST", "/auth/logout"}, {"POST", "/auth/ws-ticket"}, {"POST", "/biometrics/samples/batch"}, {"POST", "/biometrics/replay-seed"}, {"GET", "/energy/today"}, {"GET", "/energy/profile"}, {"PUT", "/energy/profile"}, {"GET", "/schedule/items"}, {"POST", "/schedule/items"}, {"PATCH", "/schedule/items/" + id}, {"DELETE", "/schedule/items/" + id}, {"POST", "/schedule/rescue/options"}, {"POST", "/schedule/rescue/apply"}, {"POST", "/schedule/rescue/undo"}, {"GET", "/schedule/rescue/history"}, {"POST", "/workspaces"}, {"GET", "/workspaces"}, {"POST", "/workspaces/join"}, {"PATCH", "/workspaces/" + id + "/me"}, {"GET", "/workspaces/" + id + "/members"}, {"GET", "/workspaces/" + id + "/availability"}, {"POST", "/workspaces/" + id + "/meetings/recommend"}, {"POST", "/workspaces/" + id + "/meetings/confirm"}, {"GET", "/workspaces/" + id + "/meetings"}, {"POST", "/workspaces/" + id + "/meetings/" + id + "/respond"}, {"POST", "/workspaces/" + id + "/meetings/" + id + "/cancel"}}
 	protected = append(protected, [2]string{"GET", "/review/summary"}, [2]string{"GET", "/goals"}, [2]string{"POST", "/goals"}, [2]string{"PATCH", "/goals/" + id}, [2]string{"DELETE", "/goals/" + id}, [2]string{"GET", "/microtasks"}, [2]string{"POST", "/microtasks"}, [2]string{"POST", "/microtasks/batch"}, [2]string{"PATCH", "/microtasks/" + id}, [2]string{"DELETE", "/microtasks/" + id}, [2]string{"GET", "/mood/entries"}, [2]string{"POST", "/mood/entries"}, [2]string{"DELETE", "/mood/entries/" + id})
-	if len(protected) != 41 {
-		t.Fatalf("expected all 41 protected operations, got %d", len(protected))
+	protected = append(protected, [2]string{"GET", "/auth/sessions"}, [2]string{"DELETE", "/auth/sessions/" + id})
+	protected = append(protected, [2]string{"GET", "/focus/sessions"}, [2]string{"POST", "/focus/sessions"}, [2]string{"GET", "/auth/preferences"}, [2]string{"PUT", "/auth/preferences"})
+	if len(protected) != 47 {
+		t.Fatalf("expected all 47 protected operations, got %d", len(protected))
 	}
 	for _, route := range protected {
 		res := call(route[0], "/api/v1"+route[1], "", nil)
@@ -85,6 +87,12 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(call("GET", "/api/v1/auth/me", tokens.AccessToken, nil), 200)
+	sessionList := call("GET", "/api/v1/auth/sessions", tokens.AccessToken, nil)
+	expect(sessionList, 200)
+	var sessions api.AuthSessionListResponse
+	if err := json.Unmarshal(sessionList.Body.Bytes(), &sessions); err != nil || len(sessions.Items) != 2 {
+		t.Fatalf("registered and logged-in session families must be listed: %s (%v)", sessionList.Body.String(), err)
+	}
 	expect(call("POST", "/api/v1/auth/ws-ticket", tokens.AccessToken, nil), 200)
 	now := time.Now().UTC()
 	start := now.Truncate(time.Hour).Add(25 * time.Hour)
@@ -214,8 +222,14 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	}
 	expect(call("GET", "/api/v1/mood/entries", tokens.AccessToken, nil), 200)
 	expect(call("DELETE", "/api/v1/mood/entries/"+mood.ID.String(), tokens.AccessToken, nil), 204)
+	expect(call("GET", "/api/v1/auth/preferences", tokens.AccessToken, nil), 200)
+	expect(call("PUT", "/api/v1/auth/preferences", tokens.AccessToken, api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 25, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}), 200)
+	focusStart := time.Now().UTC().Add(-time.Minute)
+	expect(call("POST", "/api/v1/focus/sessions", tokens.AccessToken, api.RecordFocusSessionRequest{Title: "HTTP measured focus", Mode: "flow", StartedAt: focusStart, EndedAt: focusStart.Add(time.Minute), DurationSeconds: 60}), 201)
+	expect(call("GET", "/api/v1/focus/sessions", tokens.AccessToken, nil), 200)
+	expect(call("DELETE", "/api/v1/auth/sessions/"+sessions.Items[0].FamilyID.String(), tokens.AccessToken, nil), 204)
 	expect(call("POST", "/api/v1/auth/logout", tokens.AccessToken, api.LogoutRequest{RefreshToken: tokens.RefreshToken}), 204)
-	if len(successfulOperations) != 45 {
-		t.Fatalf("expected successful database-backed coverage of all 45 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
+	if len(successfulOperations) != 51 {
+		t.Fatalf("expected successful database-backed coverage of all 51 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
 	}
 }

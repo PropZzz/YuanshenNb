@@ -26,6 +26,10 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       }
       let body: unknown = {};
       if (pathname.endsWith("/health")) body = { ok: true, dbStatus: "up" };
+      else if (pathname.endsWith("/auth/me")) body = user;
+      else if (pathname.endsWith("/auth/preferences")) body = { userId: user.id, defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false, updatedAt: null } satisfies components["schemas"]["UserPreferencesDTO"];
+      else if (pathname.endsWith("/auth/sessions")) body = { items: [{ familyId: "00000000-0000-4000-8000-000000000001", deviceName: "当前手机浏览器", current: true, createdAt: user.createdAt, lastRefreshedAt: user.updatedAt, expiresAt: "2027-01-01T00:00:00Z" }, { familyId: "00000000-0000-4000-8000-000000000002", deviceName: "独立 App 测试设备", current: false, createdAt: user.createdAt, lastRefreshedAt: user.updatedAt, expiresAt: "2027-01-01T00:00:00Z" }] };
+      else if (pathname.endsWith("/energy/profile")) body = { userId: user.id, chronotype: "balanced", workStartMinute: 540, workEndMinute: 1080, minRecoveryBufferMin: 15, preferredFocusWindows: [], updatedAt: user.updatedAt };
       else if (pathname.endsWith("/energy/today")) body = {
         localDay: url.searchParams.get("day")!, timezone: user.timezone, computedAt: "2026-12-01T01:00:00Z",
         score: 60, tier: "steady", dataFreshness: "baseline_only",
@@ -39,20 +43,51 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         const from = url.searchParams.get("from")!, to = url.searchParams.get("to")!;
         const summary = emptyReviewSummary(from, to);
         const point: components["schemas"]["ReviewEnergyDailyPoint"] = { localDay: from, score: 60, tier: "steady", dataFreshness: "baseline_only", computedAt: `${from}T01:00:00Z` };
-        body = { ...summary, energy: { daily: [point], recordedDays: 1, averageScore: 60, peakDay: point, lowestDay: point } } satisfies components["schemas"]["ReviewSummaryResponse"];
+        body = { ...summary, energy: { daily: [point], recordedDays: 1, averageScore: 60, peakDay: point, lowestDay: point }, focus: { totalFocusMinutes: 25, sessionCount: 1, streakDays: 1, accuracyRatio: null, daily: [{ localDay: from, focusMinutes: 25, sessionCount: 1 }], minutesByGoalId: {} } } satisfies components["schemas"]["ReviewSummaryResponse"];
       }
       else if (pathname.endsWith("/workspaces")) body = { workspaces: [] };
       return route.fulfill({ json: body });
     });
-    for (const route of ["/calendar", "/microtasks", "/review", "/diagnostics"]) {
+    for (const route of ["/calendar", "/focus", "/microtasks", "/review", "/diagnostics", "/profile", "/goals", "/bluetooth", "/integrations"]) {
       await page.goto(route);
       await expect(page.locator(".workbench-content .state-panel[role=status]")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
-      await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
+      if (route === "/profile") {
+        await expect(page.getByRole("img", { name: "近 7 天认知能量", exact: true })).toBeVisible();
+        await expect(page.getByRole("img", { name: "近 7 天实际专注时长", exact: true })).toBeVisible();
+        await expect(page.getByRole("slider", { name: "默认专注时长滑块", exact: true })).toBeEnabled();
+        await expect(page.getByRole("checkbox", { name: "专注时段免打扰", exact: true })).toBeEnabled();
+        await touchTargets(page.locator(".focus-preferences-editor button, .profile-identity-actions button"), violations);
+        await page.getByRole("button", { name: "账号安全审计", exact: true }).click();
+        const audit = page.getByRole("dialog", { name: "账号安全审计", exact: true });
+        await expect(audit.getByText("独立 App 测试设备", { exact: true })).toBeVisible();
+        await audit.getByRole("button", { name: /^撤销此设备会话/ }).click();
+        await touchTargets(audit.locator("button"), violations);
+        await audit.getByRole("button", { name: "保留会话", exact: true }).click();
+        expect(await audit.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+        await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
+      }
+      if (route === "/focus") {
+        await page.getByRole("button", { name: "自定义专注", exact: true }).click();
+        await expect(page.getByLabel("专注名称", { exact: true })).toBeVisible();
+        await touchTargets(page.locator(".focus-custom-tools button"), violations);
+        await page.getByRole("button", { name: "取消", exact: true }).click();
+      }
+      if (route === "/integrations") {
+        const integration = page.getByRole("dialog", { name: "跨平台接入与文本解析" });
+        await integration.getByRole("button", { name: /ICS 原生/ }).click();
+        await integration.getByLabel("导入日历或协同消息").fill("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:touch-batch1\nDTSTART:20261205T150000\nDTEND:20261205T153000\nSUMMARY:手机 ICS 预览\nEND:VEVENT\nEND:VCALENDAR");
+        await integration.getByRole("button", { name: "解析 ICS 文本", exact: true }).click();
+        await expect(integration.getByRole("heading", { name: "已解析 1 条日程", exact: true })).toBeVisible();
+        await touchTargets(integration.locator("button"), violations);
+        expect(await integration.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+        await page.keyboard.press("Escape"); await expect(integration).toHaveCount(0);
+      }
       if (route === "/review") {
         await expect(page.getByText("周期精力均值", { exact: true })).toBeVisible();
         await expect(page.getByRole("img", { name: "周期精力走势", exact: true })).toBeVisible();
       }
+      await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
       if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
       for (const select of await page.locator("select:visible").all()) {
         await expect(select).toHaveCSS("background-repeat", "no-repeat");

@@ -8,7 +8,7 @@
 
 ## 1. 限界上下文划分（Bounded Contexts）
 
-系统划分为 6 个高内聚领域，各领域之间通过强类型 ID 与明确接口交互，禁止跨表随意修改状态：
+系统划分为 7 个高内聚领域，各领域之间通过强类型 ID 与明确接口交互，禁止跨表随意修改状态：
 
 1. **Identity & Session（身份与会话）**：管理 `users`、`refresh_tokens` 与 `ws_tickets`，负责账号注册、密码校验、多端令牌轮换与一次性实时连接票据。
 2. **Biometrics & Energy（穿戴生理与精力）**：管理 `biometric_samples`、`energy_profiles` 与 `energy_snapshots`，归属个人私有，严禁向团队直接暴露原始样本。
@@ -16,6 +16,11 @@
 4. **Team Workspace（团队空间与隐私边界）**：管理 `workspaces` 与 `workspace_members`，控制成员身份与对外投影颗粒度（`privacy_level`）。
 5. **Collaborative Planner（协同排会引擎）**：管理 `meeting_proposals` 与 `meeting_participants`，负责候选窗口推荐、事务落库与全员日程同步写入。
 6. **Personal Planning & Mood（个人规划与主观心境）**：`internal/planning` 管理 `goals`、`microtasks`、`mood_entries`。只保存用户明确输入，不生成拆解或排期，不写入生理数据、精力快照或日程。
+7. **Measured Focus & Preferences（实际专注与工作台偏好）**：`internal/focus` 通过 [0005_focus_sessions_and_preferences.sql](../services/server/migrations/0005_focus_sessions_and_preferences.sql) 管理 `focus_sessions` 与 `user_preferences`。专注片段保存实际运行秒数，独立于计划日程，不推断生理精力或自动完成关联任务。
+
+`focus_sessions` 以 UUID 为主键、`user_id` 级联归属用户，可选关联当前用户的日程 / 目标（删除关联对象置空）。标题 trim 后 1–240 字符，模式仅 flow/countdown，起止采用 TIMESTAMPTZ，实际秒数 1–86400 且不超过物理区间整秒数。`(user_id, idempotency_key)` 使用非空键的唯一部分索引，另有 `(user_id, started_at DESC)`；内部 `request_fingerprint` 保存规范请求的 SHA-256，避免关联对象删除后相同键的原始请求误判冲突，不对客户端输出。
+
+`user_preferences` 使用 `user_id` 主键，四个整数偏好 default_focus_minutes / short_break_minutes / long_break_minutes / long_break_interval 的默认与范围分别为 25（15–90）、5（1–30）、15（5–60）、4（2–8）；auto_start_next_focus / quiet_during_focus / browser_notifications_enabled 默认 false。`updated_at` 挂载既有 `set_updated_at()`；无记录时 API 返回安全默认而不写入。两表均在 0005 Down 中移除，先删偏好再删专注表，不修改 0001–0004。
 
 ---
 

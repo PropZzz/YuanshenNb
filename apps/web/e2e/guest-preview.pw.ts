@@ -169,8 +169,28 @@ for (const theme of ["light", "dark"] as const) {
         await page.getByRole("button", { name: "周度审计", exact: true }).click(); await ready(page);
       }
       if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
+      if (route === "/profile") {
+        await expect(page.getByRole("img", { name: "近 7 天认知能量", exact: true })).toBeVisible();
+        for (const [label, filename] of [["导出周报", "时序周报-"], ["导出完整数据副本", "时序账户副本-"]]) {
+          const downloaded = page.waitForEvent("download");
+          await page.getByRole("button", { name: label, exact: true }).click();
+          expect((await downloaded).suggestedFilename()).toContain(filename);
+        }
+        await page.getByRole("button", { name: "账号安全审计", exact: true }).click();
+        const audit = page.getByRole("dialog", { name: "账号安全审计", exact: true });
+        await expect(audit.getByText("当前演示会话", { exact: true }).first()).toBeVisible();
+        await expect(audit.getByRole("button", { name: /^撤销此设备会话/ })).toHaveCount(0);
+        await fits(page); await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
+      }
       if (route === "/integrations") {
-        await expect(page.getByRole("dialog", { name: "跨平台接入与文本解析" })).toBeVisible();
+        const integration = page.getByRole("dialog", { name: "跨平台接入与文本解析" });
+        await expect(integration).toBeVisible();
+        await integration.getByRole("button", { name: /ICS 原生/ }).click();
+        await integration.getByLabel("导入日历或协同消息").fill("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:guest-batch1\nDTSTART:20261205T150000\nDTEND:20261205T153000\nSUMMARY:游客 ICS 预览\nEND:VEVENT\nEND:VCALENDAR");
+        await integration.getByRole("button", { name: "解析 ICS 文本", exact: true }).click();
+        await expect(integration.getByRole("heading", { name: "已解析 1 条日程", exact: true })).toBeVisible();
+        await integration.getByRole("button", { name: "确认导入选中日程（1 条）", exact: true }).click();
+        await expect(integration.getByText(readonly).first()).toBeVisible(); await fits(page);
         await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
       }
       await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
