@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -404,6 +405,81 @@ func TestOpenAPIExportInvariants(t *testing.T) {
 	for _, enumSchema := range []string{"CognitiveLoad", "EnergyTier", "ErrorCode", "PrivacyLevel", "WsEventType"} {
 		if _, ok := doc.Components.Schemas[enumSchema]; !ok {
 			t.Fatalf("expected shared enum schema %q in components.schemas", enumSchema)
+		}
+	}
+}
+
+func TestPlanningUpdatedOpenAPIContract(t *testing.T) {
+	r := chi.NewRouter()
+	humaAPI := humachi.New(r, api.NewHumaConfig("2.0.0"))
+	api.RegisterExtraSchemas(humaAPI.OpenAPI())
+	schemas := humaAPI.OpenAPI().Components.Schemas.Map()
+	for name, want := range map[string][]any{
+		"PlanningUpdateScope":  {"goals", "microtasks", "mood"},
+		"PlanningUpdateAction": {"created", "updated", "deleted", "batch_created"},
+	} {
+		schema := schemas[name]
+		if schema == nil || schema.Type != huma.TypeString || !reflect.DeepEqual(schema.Enum, want) {
+			t.Errorf("%s must be the shared string enum %v, got %+v", name, want, schema)
+		}
+	}
+	events := schemas["WsEventType"]
+	if events == nil {
+		t.Fatal("WsEventType is missing")
+	}
+	found := false
+	for _, value := range events.Enum {
+		found = found || value == "planning.updated"
+	}
+	if !found {
+		t.Error("WsEventType is missing planning.updated")
+	}
+	payload := schemas["WsPlanningUpdatedPayload"]
+	if payload == nil {
+		t.Fatal("WsPlanningUpdatedPayload must be exported")
+	}
+	if len(payload.Properties) != 4 || !reflect.DeepEqual(payload.Required, []string{"userId", "scope", "action", "itemIds"}) {
+		t.Fatalf("planning payload must contain exactly four required invalidation fields: %+v", payload)
+	}
+	if payload.Properties["userId"].Format != "uuid" || payload.Properties["scope"].Ref != "#/components/schemas/PlanningUpdateScope" || payload.Properties["action"].Ref != "#/components/schemas/PlanningUpdateAction" {
+		t.Fatalf("planning payload fields must use shared enums and UUIDs: %+v", payload.Properties)
+	}
+	items := payload.Properties["itemIds"]
+	if items.Type != huma.TypeArray || items.Items == nil || items.Items.Format != "uuid" || items.Nullable {
+		t.Fatalf("itemIds must be a non-nullable UUID array: %+v", items)
+	}
+}
+
+func TestWsPlanningUpdatedEnvelope(t *testing.T) {
+	user := uuid.New()
+	ids := []uuid.UUID{uuid.New(), uuid.New()}
+	for _, scope := range []api.PlanningUpdateScope{api.PlanningScopeGoals, api.PlanningScopeMicrotasks, api.PlanningScopeMood} {
+		for _, action := range []api.PlanningUpdateAction{api.PlanningActionCreated, api.PlanningActionUpdated, api.PlanningActionDeleted, api.PlanningActionBatchCreated} {
+			t.Run(string(scope)+"/"+string(action), func(t *testing.T) {
+				want := api.WsPlanningUpdatedPayload{UserID: user, Scope: scope, Action: action, ItemIDs: ids}
+				envelope, err := api.NewWsEnvelope(want)
+				if err != nil {
+					t.Fatal(err)
+				}
+				raw, err := json.Marshal(envelope)
+				if err != nil {
+					t.Fatal(err)
+				}
+				var decoded api.WsEnvelope
+				if err := json.Unmarshal(raw, &decoded); err != nil {
+					t.Fatal(err)
+				}
+				if decoded.Type != api.WsPlanningUpdated || decoded.Version != 1 || decoded.EventID == uuid.Nil || decoded.OccurredAt.IsZero() || decoded.OccurredAt.Location() != time.UTC {
+					t.Fatalf("invalid planning envelope header: %+v", decoded)
+				}
+				var got api.WsPlanningUpdatedPayload
+				if err := json.Unmarshal(decoded.Payload, &got); err != nil {
+					t.Fatal(err)
+				}
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("planning payload round-trip: got %+v, want %+v", got, want)
+				}
+			})
 		}
 	}
 }

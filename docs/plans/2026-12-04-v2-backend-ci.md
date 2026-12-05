@@ -22,3 +22,11 @@
 PR17 首轮真实云端运行 47352254795 全绿（1m38s），包括报告校验、OpenAPI diff 和产物上传。独立审查无重要问题。首轮 upload-artifact v4 提示 Node20 弃用，改用官方 v6 完整 SHA 后再触发验证；最终结果以 PR 最新提交的检查为准，不沿用旧提交绿勾。CLI 负向冒烟确认 skipped PG 报告返回非零。
 
 本分支不合并 PR16 的配置修复，不改业务/接口/依赖/迁移、不跑双端或生产部署。门禁进入默认分支前不能宣称已覆盖其他 PR；既有 PR 更新分支后触发新检查。工作流不是服务器发布工具，也不会自动配置分支保护；管理员仍需另行把检查设为必需项。回滚移除本工作流与报告工具即可，不影响业务数据。
+
+## 2026-12-05：配套 Web 与契约门禁
+
+新增 `.github/workflows/v2-web.yml`，与后端检查一起守护 Go DTO → `contracts/openapi.json` → `apps/web/src/api/schema.d.ts`。前半段漂移由既有后端工作流检查，后半段由 Web 工作流临时生成 schema 并 diff；任一差异直接失败，不自动改写版本文件。
+
+Web job 在 Ubuntu 24.04、Node 22 上依次执行 `npm ci`、schema 比对、`npm run typecheck`、`npm run build`（保存日志并拒绝 500 kB 分包警告）、`npm test`，然后安装 Chromium，在 4173 严格端口的构建预览上运行三组 Playwright 回归（2 workers，HTTP 就绪检查与退出清理）。统一设置 20 分钟超时、只读 token、按 PR / 分支并发取消；`if: always()` 上传 schema diff、构建 / 预览日志、浏览器失败证据，保留 7 天并开启隐藏文件上传。
+
+checkout / upload-artifact 复用后端固定 SHA；setup-node 固定官方 `v6.2.0` 的 `6044e13b5dc448c55e2357c09f80417699197238`。本次用 `git ls-remote` 核实三者的官方 tag 均解析到工作流中的完整 SHA。未提交 / 推送前不能声称 GitHub 云端已运行；本地验收记录见 `2026-12-05-planning-realtime-web-ci.md`。

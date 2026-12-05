@@ -321,7 +321,7 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
 }
 ```
 
-### 4.3 七大下行事件契约清单（Server → Client）
+### 4.3 八大下行事件契约清单（Server → Client）
 
 | # | 事件类型 (`type`) | 触发时机 | 投递目标范围 | `payload` 结构定义 |
 | --- | --- | --- | --- | --- |
@@ -332,6 +332,9 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
 | 5 | `workspace.meeting_cancelled` | `POST /workspaces/{id}/meetings/{proposalId}/cancel` 事务提交成功 | 该会议全体参会人的在线端（驱动 Android 立即注销该会议的本地提醒闹钟） | `{ workspaceId: UUID, proposalId: UUID, cancelledByUserId: UUID, title: string, startAt: RFC3339, endAt: RFC3339, reason?: string }` |
 | 6 | `workspace.meeting_responded` | `POST /workspaces/{id}/meetings/{proposalId}/respond` 参会人接受或拒绝会议 | 会议发起人及该工作区在线成员端 | `{ workspaceId: UUID, proposalId: UUID, userId: UUID, displayName: string, responseStatus: 'accepted' \| 'declined', respondedAt: RFC3339 }` |
 | 7 | `workspace.availability_changed` | 工作区成员增删改日程、采纳/撤销救援、修改 `privacyLevel` 或精力档位跨级变化（2 秒节流合并） | 同一工作区全体在线成员端（**零隐私详情**，仅通知前端按需静默刷新 `/availability`） | `{ workspaceId: UUID, userId: UUID, reason: 'schedule_changed' \| 'privacy_changed' \| 'energy_tier_changed', affectedFrom?: RFC3339, affectedTo?: RFC3339 }` |
+| 8 | `planning.updated` | 目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除成功后；批量写入须完成事务提交 | 仅操作用户自己的全部在线端，禁止投递团队成员或其他用户 | `{ userId: UUID, scope: 'goals' \| 'microtasks' \| 'mood', action: 'created' \| 'updated' \| 'deleted' \| 'batch_created', itemIds: UUID[] }` |
+
+`PlanningUpdateScope` 与 `PlanningUpdateAction` 均在 OpenAPI 中注册；客户端类型应从契约生成。`itemIds` 为本次变更记录 ID，批量创建仅发一次事件并包含全部新 ID。写入失败或事务回滚不发事件。收到事件先校验当前会话与 `userId`；`goals` 静默刷新目标与微任务，`microtasks` 只刷新微任务，`mood` 只刷新心境，不额外弹 Toast。重连后同时通过 REST 对齐这些个人规划域。
 
 #### 典型事件 Payload 示例：`schedule.updated`
 

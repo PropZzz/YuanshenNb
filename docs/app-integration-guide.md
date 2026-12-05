@@ -294,7 +294,7 @@ Authorization: Bearer <accessToken>
 }
 ```
 
-以下为 **7 类**下行 `payload` 的精确字段结构；`?` 表示字段可省略，`UUID[]` 是数组。所有时刻均为 RFC 3339 UTC，日期为 `YYYY-MM-DD`。
+以下为 **8 类**下行 `payload` 的精确字段结构；`?` 表示字段可省略，`UUID[]` 是数组。所有时刻均为 RFC 3339 UTC，日期为 `YYYY-MM-DD`。
 
 | `type` / OpenAPI 组件 | `payload` 字段 |
 | --- | --- |
@@ -305,15 +305,21 @@ Authorization: Bearer <accessToken>
 | `workspace.meeting_cancelled` / `WsWorkspaceMeetingCancelledPayload` | `{ workspaceId: UUID, proposalId: UUID, cancelledByUserId: UUID, title: string, startAt: timestamp, endAt: timestamp, reason?: string }` |
 | `workspace.meeting_responded` / `WsWorkspaceMeetingRespondedPayload` | `{ workspaceId: UUID, proposalId: UUID, userId: UUID, displayName: string, responseStatus: "accepted"\|"declined", respondedAt: timestamp }` |
 | `workspace.availability_changed` / `WsAvailabilityChangedPayload` | `{ workspaceId: UUID, userId: UUID, reason: AvailabilityChangeReason, affectedFrom?: timestamp, affectedTo?: timestamp }` |
+| `planning.updated` / `WsPlanningUpdatedPayload` | `{ userId: UUID, scope: PlanningUpdateScope, action: PlanningUpdateAction, itemIds: UUID[] }` |
 
 - `EnergyTier`: `peak | steady | strained | depleted`；`DataFreshness` 见第 2 节。
 - `RescueTriggerReason`: `urgent_task | team_meeting_overload | wearable_fatigue`；`RescueStrategy`: `protect_deadline | protect_recovery | minimize_changes`。
 - `ScheduleUpdateReason`: `item_created | item_updated | item_cancelled | rescue_applied | rescue_reverted | team_meeting_synced`。
 - `AvailabilityChangeReason` 契约为 `schedule_changed | privacy_changed | energy_tier_changed`；当前发射点使用前两种，客户端仍应接受契约中的全部值。
+- `PlanningUpdateScope`: `goals | microtasks | mood`；`PlanningUpdateAction`: `created | updated | deleted | batch_created`。
+
+`planning.updated` 在目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除的数据库写入成功后发送；批量创建必须等整个事务提交后仅发送一次，`itemIds` 包含该批全部新微任务 ID。失败与事务回滚不发送。投递范围严格限定为操作用户自己的全部在线连接，团队成员不会收到。
+
+App 收到后先核对当前会话及 `payload.userId`，再按 `scope` 局部重拉 REST：`goals` 刷新目标与微任务（目标改名 / 删除会影响关联目标显示），`microtasks` 仅刷新微任务，`mood` 仅刷新心境列表及其统计。`itemIds` 是受影响记录的 ID，删除事件也携带被删除 ID；事件不携带目标标题或心境正文。Web 采用同样的静默失效策略，不为规划事件额外弹 Toast。断线重连后仍需刷新这些个人域，不能只依赖在线事件。
 
 收到 `energy.updated` 后刷新今日精力及当前复盘；`schedule.updated` 后刷新日程、救援历史、复盘；会议相关事件后刷新相关团队会议、可用性及个人日程；可用性事件刷新对应团队投影。未知事件类型 / 版本应安全忽略并回到 REST 刷新。没有专用 `review.updated` 事件。
 
-实现依据：[`api/ws.go`](../services/server/internal/api/ws.go)、[`realtime/hub.go`](../services/server/internal/realtime/hub.go)、[`apiadapter/personal.go`](../services/server/internal/apiadapter/personal.go)、[`apiadapter/workspace.go`](../services/server/internal/apiadapter/workspace.go)。
+实现依据：[`api/ws.go`](../services/server/internal/api/ws.go)、[`realtime/hub.go`](../services/server/internal/realtime/hub.go)、[`apiadapter/personal.go`](../services/server/internal/apiadapter/personal.go)、[`apiadapter/workspace.go`](../services/server/internal/apiadapter/workspace.go)、[`apiadapter/planning.go`](../services/server/internal/apiadapter/planning.go)。
 
 ## 7. 本地联调冒烟
 

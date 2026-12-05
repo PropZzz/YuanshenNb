@@ -26,7 +26,7 @@ func newRuntimeDeps(cfg config.Config, pool *pgxpool.Pool) RouterDeps {
 	personal := apiadapter.NewPersonal(pool, biometricsService, calendar, rescue, hub)
 	team := apiadapter.NewTeam(workspace.NewService(pool, engine.NewTeamPlannerEngine(), biometricsService), personal)
 	reviewHTTP := apiadapter.NewReview(review.NewService(pool))
-	planningHTTP := apiadapter.NewPlanning(planning.NewService(pool))
+	planningHTTP := apiadapter.NewPlanning(planning.NewService(pool), hub)
 	authHTTP.OnChange = personal.Recompute
 	return RouterDeps{Pinger: pool, Handlers: api.RouteHandlers{Auth: authHTTP, Biometrics: personal, Energy: personal, Review: reviewHTTP, Planning: planningHTTP, Schedule: personal, Workspaces: team}, AuthMiddleware: authHTTP.Middleware, WSHandler: hub}
 }

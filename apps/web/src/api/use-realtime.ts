@@ -40,6 +40,16 @@ export function useRealtime(previewLocked = false) {
     updateState("connecting");
     const socket = new ShixuWsClient({getTicket:async()=>unwrap(await apiClient.POST("/api/v1/auth/ws-ticket")).ticket,onStateChange:updateState,onReconnected:()=>{if (isCurrent()) void cache.invalidateQueries();},onEvent:event=>{
       if (!isCurrent()) return;
+      if (event.type === "planning.updated") {
+        if (event.payload.userId !== ownerId) return;
+        if (event.payload.scope === "goals") {
+          void cache.invalidateQueries({ queryKey: ["goals"] });
+          void cache.invalidateQueries({ queryKey: ["microtasks"] });
+        }
+        if (event.payload.scope === "microtasks") void cache.invalidateQueries({ queryKey: ["microtasks"] });
+        if (event.payload.scope === "mood") void cache.invalidateQueries({ queryKey: ["mood"] });
+        return;
+      }
       if (event.type in syncMessages) {
         const now = Date.now(), previous = notified.get(event.type);
         if (previous === undefined || now - previous >= 5_000) {

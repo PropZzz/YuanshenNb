@@ -45,7 +45,7 @@ func NewHumaConfig(version string) huma.Config {
 	return cfg
 }
 
-// RegisterExtraSchemas 将标准错误响应与 WebSocket 事件信封及 7 大 Payload 写入 OpenAPI components.schemas。
+// RegisterExtraSchemas 将标准错误响应与 WebSocket 事件信封及 Payload 写入 OpenAPI components.schemas。
 func RegisterExtraSchemas(doc *huma.OpenAPI) {
 	if doc == nil || doc.Components == nil || doc.Components.Schemas == nil {
 		return
@@ -56,6 +56,7 @@ func RegisterExtraSchemas(doc *huma.OpenAPI) {
 	registry.Schema(reflectType[WsEnergyUpdatedPayload](), true, "WsEnergyUpdatedPayload")
 	registry.Schema(reflectType[WsEnergyOverloadAlertPayload](), true, "WsEnergyOverloadAlertPayload")
 	registry.Schema(reflectType[WsScheduleUpdatedPayload](), true, "WsScheduleUpdatedPayload")
+	registry.Schema(reflectType[WsPlanningUpdatedPayload](), true, "WsPlanningUpdatedPayload")
 	registry.Schema(reflectType[WsWorkspaceMeetingConfirmedPayload](), true, "WsWorkspaceMeetingConfirmedPayload")
 	registry.Schema(reflectType[WsWorkspaceMeetingCancelledPayload](), true, "WsWorkspaceMeetingCancelledPayload")
 	registry.Schema(reflectType[WsWorkspaceMeetingRespondedPayload](), true, "WsWorkspaceMeetingRespondedPayload")

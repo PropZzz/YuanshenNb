@@ -1,0 +1,93 @@
+name: V2 web checks
+
+on:
+  pull_request:
+    branches: [refactor/v2-rebuild]
+  push:
+    branches: [refactor/v2-rebuild]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v2-web-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web contract, build, unit and browser checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Verify OpenAPI to TypeScript schema consistency
+        run: |
+          set -euo pipefail
+          npx openapi-typescript ../../contracts/openapi.json -o "$RUNNER_TEMP/schema.d.ts"
+          diff -u src/api/schema.d.ts "$RUNNER_TEMP/schema.d.ts" > "$RUNNER_TEMP/schema.diff"
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Production build and bundle budget guard
+        run: |
+          set -euo pipefail
+          npm run build 2>&1 | tee "$RUNNER_TEMP/web-build.log"
+          if grep -Fq 'Some chunks are larger than 500 kB' "$RUNNER_TEMP/web-build.log"; then
+            echo '::error::Production bundle exceeds the 500 kB chunk budget'
+            exit 1
+          fi
+      - name: Unit tests
+        run: npm test
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Playwright browser smoke against built preview
+        run: |
+          set -euo pipefail
+          set -m
+          npx vite preview --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/web-preview.log" 2>&1 &
+          preview_pid=$!
+          trap 'kill -- -"$preview_pid" 2>/dev/null || true; wait "$preview_pid" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..60}; do
+            if curl --fail --silent http://127.0.0.1:4173/ > /dev/null; then
+              ready=true
+              break
+            fi
+            if ! kill -0 "$preview_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/web-preview.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/web-preview.log"
+            echo '::error::Built preview did not become ready within 60 seconds'
+            exit 1
+          fi
+          E2E_BASE_URL=http://127.0.0.1:4173 npx playwright test e2e/guest-preview.pw.ts e2e/mobile-accessibility.pw.ts e2e/motion.pw.ts --workers=2
+      - name: Upload check evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: v2-web-evidence
+          path: |
+            ${{ runner.temp }}/schema.diff
+            ${{ runner.temp }}/web-build.log
+            ${{ runner.temp }}/web-preview.log
+            apps/web/.impeccable/review/playwright-results
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7

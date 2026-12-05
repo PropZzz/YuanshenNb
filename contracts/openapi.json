@@ -1630,6 +1630,23 @@
         ],
         "type": "string"
       },
+      "PlanningUpdateAction": {
+        "enum": [
+          "created",
+          "updated",
+          "deleted",
+          "batch_created"
+        ],
+        "type": "string"
+      },
+      "PlanningUpdateScope": {
+        "enum": [
+          "goals",
+          "microtasks",
+          "mood"
+        ],
+        "type": "string"
+      },
       "Priority": {
         "enum": [
           "P0",
@@ -3655,12 +3672,42 @@
           "energy.updated",
           "energy.overload_alert",
           "schedule.updated",
+          "planning.updated",
           "workspace.meeting_confirmed",
           "workspace.meeting_cancelled",
           "workspace.meeting_responded",
           "workspace.availability_changed"
         ],
         "type": "string"
+      },
+      "WsPlanningUpdatedPayload": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/PlanningUpdateAction"
+          },
+          "itemIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/PlanningUpdateScope"
+          },
+          "userId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "scope",
+          "action",
+          "itemIds"
+        ],
+        "type": "object"
       },
       "WsScheduleUpdatedPayload": {
         "additionalProperties": false,

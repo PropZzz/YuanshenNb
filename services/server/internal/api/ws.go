@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
 	"github.com/google/uuid"
 )
 
@@ -16,7 +17,7 @@ type WsEnvelope struct {
 	Payload    json.RawMessage `json:"payload"`
 }
 
-// WsPayload 由 7 类强类型下行事件 Payload 实现，禁止直接传入裸 map 绕过契约校验。
+// WsPayload 由强类型下行事件 Payload 实现，禁止直接传入裸 map 绕过契约校验。
 type WsPayload interface {
 	wsEventType() WsEventType
 }
@@ -71,6 +72,23 @@ type WsScheduleUpdatedPayload struct {
 }
 
 func (WsScheduleUpdatedPayload) wsEventType() WsEventType { return WsScheduleUpdated }
+
+// WsPlanningUpdatedPayload only invalidates the current user's planning caches.
+type WsPlanningUpdatedPayload struct {
+	UserID  uuid.UUID            `json:"userId" format:"uuid"`
+	Scope   PlanningUpdateScope  `json:"scope"`
+	Action  PlanningUpdateAction `json:"action"`
+	ItemIDs []uuid.UUID          `json:"itemIds"`
+}
+
+func (WsPlanningUpdatedPayload) wsEventType() WsEventType { return WsPlanningUpdated }
+
+func (WsPlanningUpdatedPayload) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	item := *s.Properties["itemIds"].Items
+	item.Format = "uuid"
+	s.Properties["itemIds"].Items = &item
+	return s
+}
 
 type WsWorkspaceMeetingConfirmedPayload struct {
 	WorkspaceID    uuid.UUID     `json:"workspaceId" format:"uuid"`
