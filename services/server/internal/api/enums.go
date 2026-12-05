@@ -414,12 +414,38 @@ func (AvailabilityChangeReason) Schema(r huma.Registry) *huma.Schema {
 	)
 }
 
+type PlanningUpdateScope string
+
+const (
+	PlanningScopeGoals      PlanningUpdateScope = "goals"
+	PlanningScopeMicrotasks PlanningUpdateScope = "microtasks"
+	PlanningScopeMood       PlanningUpdateScope = "mood"
+)
+
+func (PlanningUpdateScope) Schema(r huma.Registry) *huma.Schema {
+	return registerEnumSchema(r, "PlanningUpdateScope", string(PlanningScopeGoals), string(PlanningScopeMicrotasks), string(PlanningScopeMood))
+}
+
+type PlanningUpdateAction string
+
+const (
+	PlanningActionCreated      PlanningUpdateAction = "created"
+	PlanningActionUpdated      PlanningUpdateAction = "updated"
+	PlanningActionDeleted      PlanningUpdateAction = "deleted"
+	PlanningActionBatchCreated PlanningUpdateAction = "batch_created"
+)
+
+func (PlanningUpdateAction) Schema(r huma.Registry) *huma.Schema {
+	return registerEnumSchema(r, "PlanningUpdateAction", string(PlanningActionCreated), string(PlanningActionUpdated), string(PlanningActionDeleted), string(PlanningActionBatchCreated))
+}
+
 type WsEventType string
 
 const (
 	WsEnergyUpdated               WsEventType = "energy.updated"
 	WsEnergyOverloadAlert         WsEventType = "energy.overload_alert"
 	WsScheduleUpdated             WsEventType = "schedule.updated"
+	WsPlanningUpdated             WsEventType = "planning.updated"
 	WsWorkspaceMeetingConfirmed   WsEventType = "workspace.meeting_confirmed"
 	WsWorkspaceMeetingCancelled   WsEventType = "workspace.meeting_cancelled"
 	WsWorkspaceMeetingResponded   WsEventType = "workspace.meeting_responded"
@@ -433,6 +459,7 @@ func (WsEventType) Schema(r huma.Registry) *huma.Schema {
 		string(WsEnergyUpdated),
 		string(WsEnergyOverloadAlert),
 		string(WsScheduleUpdated),
+		string(WsPlanningUpdated),
 		string(WsWorkspaceMeetingConfirmed),
 		string(WsWorkspaceMeetingCancelled),
 		string(WsWorkspaceMeetingResponded),

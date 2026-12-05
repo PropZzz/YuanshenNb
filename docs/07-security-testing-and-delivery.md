@@ -26,6 +26,7 @@
 - **对象级越权防护（BOLA/IDOR）**：所有 `/schedule/*`、`/biometrics/*`、`/energy/*` 查询强制在 SQL `WHERE` 子句中绑定从 JWT 提取的 `user_id`；所有 `/workspaces/{id}/*` 接口先验证调用者在 `workspace_members` 中的成员资格。
 - **团队生理脱敏边界**：团队相关 Handler 只允许调用脱敏后的投影函数，禁止在任何团队 DTO Struct 中包含 `hrv_rmssd`、`heart_rate`、`sleep_duration` 或未授权成员的日程标题字段——在类型系统层面切断越权泄漏可能。
 - **个人规划与心境隔离**：`goals`、`microtasks`、`mood_entries` 的全部 SQL 读取、变更和删除绑定认证 `user_id`；微任务关联目标也校验同一用户，拒绝跨账户引用。心境接口不得写入生理数据、精力快照或调度输入。游客读操作只返回本地演示，所有写操作本地 403，禁止绕过只读边界。
+  `planning.updated` 必须在数据库写入 / 批量事务提交成功后仅投递 `[]uuid.UUID{userID}`；失败与回滚不投递，团队成员无权订阅他人的目标、微任务与心境变更。真实 PG + WS 回归覆盖各变更、批量回滚及其他用户连接的零事件边界。
 
 ---
 
@@ -43,10 +44,14 @@ GitHub 门禁入口为 `.github/workflows/v2-backend.yml`（V2 PR/push/手动触
 - **门禁命令**：`go test -race ./...` 与 `go vet ./...` 必须 100% 通过。
 
 ### 2.2 Web 工作台 (`apps/web`)
+
+GitHub 门禁入口为 `.github/workflows/v2-web.yml`，V2 PR、V2 分支 push 与手动触发；Ubuntu 24.04、Node 22、`npm ci`，20 分钟超时，并按 PR / 分支取消旧运行。流程依次重新生成临时 TypeScript schema 并与 `src/api/schema.d.ts` 比对、typecheck、生产构建并拦截 `Some chunks are larger than 500 kB` 警告、全量 Vitest、安装 Chromium、针对构建版 `vite preview` 执行 `guest-preview` / `mobile-accessibility` / `motion` Playwright（桌面与移动端，2 workers）。预览先等待 HTTP 就绪，退出时由 trap 关闭进程。schema diff、构建 / 预览日志和失败浏览器证据保存 7 天；上传显式包含隐藏的 `.impeccable` 目录。与后端门禁同样只授予 `contents: read`，固定官方 Action 完整 SHA，不部署；分支保护需管理员另行配置。
+
 - **单元测试（Vitest）**：时间轴坐标换算、时区边界（跨零点/夏令时）、重叠会议分列算法、OpenAPI 错误码解析。
 - **接口模拟与端到端回归（MSW + Playwright）**：覆盖登录失效跳转、日历新增与救援对比三方案确认/撤销、团队排会推荐与 409 冲突提示；校验 `390px` 移动端与 `1440px` 桌面端零横向溢出与浅/深色切换无对比度缺失。
 - **门禁命令**：`npm run typecheck && npm run build && npm test`。
 - **规划与心境回归**：真实 PostgreSQL 验证三域 CRUD、批量事务回滚、跨用户读写 / 关联拒绝、目标删除后关联置空、心境前后精力分数不变与 422 Problem Details。Web 验证云端 CRUD、失败保留输入、离线拒绝、账号切换延迟响应隔离、显式导入及部分失败保留原记录、游客零网络请求。构建版 Playwright 检查浅 / 深色下拉箭头单一显示以及桌面 / 390px 零横向溢出与零页面异常。
+  实时测试还须覆盖第 8 类 `planning.updated` 的三种 scope 精准缓存失效、目标变更联动微任务、无冗余 Toast、不匹配用户与旧会话事件忽略，以及游客 / 未登录 / 锁屏预览零 WS。
 
 ### 2.3 Android 客户端 (`apps/android`)
 - **单元测试（JUnit5 + Turbine + Coroutines Test）**：

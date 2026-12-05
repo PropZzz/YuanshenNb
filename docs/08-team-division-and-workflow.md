@@ -37,7 +37,7 @@
      - 在 `services/server/cmd/api/main.go` 装配 `api.RouteHandlers`，并通过 [mapper.go](../services/server/internal/api/mapper.go) 完成 `api` DTO 与 `engine` 结构体之间的显式映射。
   4. **WebSocket Hub**：
      - 实现 `/api/v1/ws` 票据握手、30 秒 Ping/Pong 心跳与断线清理；
-     - 基于 [ws.go](../services/server/internal/api/ws.go) 的 `WsEnvelope` / `NewWsEnvelope` 在精力重算与日程/会议变更后精准投递 7 类实时事件。
+     - 基于 [ws.go](../services/server/internal/api/ws.go) 的 `WsEnvelope` / `NewWsEnvelope` 在精力重算与日程 / 会议 / 个人规划变更后精准投递 8 类实时事件；`planning.updated` 仅投递操作用户本人。
   5. **PostgreSQL 真实集成测试**：
      - 验证 `tstzrange` 冲突拦截、并发抢占同一时段必有一成功一 `409 CONFLICT_MEMBER_BUSY`、Refresh Token 重放触发整族吊销。
 - **验收标准**：
@@ -79,7 +79,7 @@
 - **交付清单**：
   1. **认证流与实时刷新闭环**：
      - 基于 [client.ts](../apps/web/src/api/client.ts)（单飞 `401` Cookie 刷新与 `explode: false` 数组序列化）、[query-keys.ts](../apps/web/src/api/query-keys.ts)、[ws.ts](../apps/web/src/api/ws.ts) 与 [auth-store.ts](../apps/web/src/stores/auth-store.ts)，完成 `/login`、`/register` 页面与首屏静默刷新启动流；
-     - 接入 WebSocket 7 类事件，按 Query Key 精准失效并刷新对应视图。
+     - 接入 WebSocket 8 类事件，按 Query Key 精准失效并刷新对应视图。
   2. **今日专注与精力洞察（`/focus`、`/energy`）**：
      - 实现专注计时器与精力保护态提示、24 小时精力预测曲线、四因子正负贡献拆解与穿戴来源新鲜度徽标（区分 `live_wearable`、`recent_wearable`、`replay_demo`、`baseline_only`）。
   3. **时间地图日历与三策略救援控制台（`/calendar`）**：
@@ -137,7 +137,7 @@
                                ▼
                 ┌────────────────────────────────────────────────────────┐
                 │            锁 ②：contracts/openapi.json                │
-                │   (REST 端点 + 共享枚举 + WsEnvelope 7 类实时事件)      │
+                │   (REST 端点 + 共享枚举 + WsEnvelope 8 类实时事件)      │
                 └──────────────┬───────────────────────────┬─────────────┘
                                │ openapi-typescript        │ OpenAPI Generator 7.27.0
                                ▼                           ▼
@@ -165,7 +165,7 @@
 | --- | --- | --- | --- | --- | --- |
 | **Sprint 1**<br>基座与主干闭环 | 认证与双轨令牌轮换、用户档案、个人日程 CRUD | `EnergyEngine` 四因子模型与 DST 曲线单测 | 登录/注册流、`AppShell`、`/calendar` 日程基础 CRUD 与时区投影 | Keystore 令牌存储、Room 库基础表、登录与今日日程列表 | Web 与 Android 可登录同一账号并互通个人日程 CRUD |
 | **Sprint 2**<br>穿戴与个人救援 | 穿戴批量幂等入库、`replay-seed`、救援 `options`/`apply`/`undo` 事务 | `RescueEngine` 三策略确定性求解与黄金测试向量 | `/energy` 四因子拆解与新鲜度徽标、`/calendar` 救援对比抽屉 | Health Connect 14 天首拉 + 15m Worker、BLE `0x2A37` 解析、救援 BottomSheet | 手机上报或回放样本 → 后端重算精力 → Web 展示曲线并可应用/撤销三策略救援 |
-| **Sprint 3**<br>团队协同与实时推送 | 工作区、成员隐私接口、按序加锁会议确认事务、WS Hub 7 事件 | `TeamPlannerEngine` 脱敏投影、五目标求解与阻断诊断 | `/team` 脱敏网格、Top 3 黄金窗口排会向导、WS 精准失效刷新 | 团队会议邀请确认/拒绝、过载通知、`WsEventParser` + `AlarmManager` 闹钟 | Web 确认团队会议 → Android 秒级收到推送与闹钟对齐；成员拒绝后自动释放区间 |
+| **Sprint 3**<br>团队协同与实时推送 | 工作区、成员隐私接口、按序加锁会议确认事务、WS Hub 8 事件 | `TeamPlannerEngine` 脱敏投影、五目标求解与阻断诊断 | `/team` 脱敏网格、Top 3 黄金窗口排会向导、WS 精准失效刷新 | 团队会议邀请确认/拒绝、过载通知、`WsEventParser` + `AlarmManager` 闹钟 | Web 确认团队会议 → Android 秒级收到推送与闹钟对齐；成员拒绝后自动释放区间 |
 | **Sprint 4**<br>并发压测与答辩收口 | 边界状态码收敛、SQL 性能排查、生产安全配置检查 | `-race` 并发抢占压测、3 套 `replay_demo` 样本调参、全链路 E2E 验收 | `390px`/`1440px` 响应式与浅/深色巡检、MSW/Vitest 回归 | 真机穿戴长稳联调、断网 Room 补传验证、Debug/Release 包打样 | 三端 CI 门禁全绿 + 真机演示与 `replay_demo` 兜底演练一次通过 |
 
 ---

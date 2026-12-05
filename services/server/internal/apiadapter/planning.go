@@ -4,14 +4,32 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/shixu-app/server/internal/api"
 	"github.com/shixu-app/server/internal/auth"
 	"github.com/shixu-app/server/internal/planning"
 )
 
-type Planning struct{ service *planning.Service }
+type EventPublisher interface {
+	Publish([]uuid.UUID, any)
+}
 
-func NewPlanning(service *planning.Service) *Planning { return &Planning{service: service} }
+type Planning struct {
+	service   *planning.Service
+	publisher EventPublisher
+}
+
+func NewPlanning(service *planning.Service, publisher EventPublisher) *Planning {
+	return &Planning{service: service, publisher: publisher}
+}
+
+func (p *Planning) emit(ctx context.Context, scope api.PlanningUpdateScope, action api.PlanningUpdateAction, ids ...uuid.UUID) {
+	user := auth.UserID(ctx)
+	envelope, err := api.NewWsEnvelope(api.WsPlanningUpdatedPayload{UserID: user, Scope: scope, Action: action, ItemIDs: ids})
+	if err == nil {
+		p.publisher.Publish([]uuid.UUID{user}, envelope)
+	}
+}
 func planningProblem(err error) error {
 	if errors.Is(err, planning.ErrNotFound) {
 		return api.NewProblem(404, api.ErrNotFound, "planning item was not found")
@@ -36,6 +54,7 @@ func (p *Planning) CreateGoal(ctx context.Context, in *api.CreateGoalInput) (*ap
 	if err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeGoals, api.PlanningActionCreated, out.ID)
 	return &api.GoalOutput{Body: out}, nil
 }
 func (p *Planning) UpdateGoal(ctx context.Context, in *api.UpdateGoalInput) (*api.GoalOutput, error) {
@@ -43,12 +62,14 @@ func (p *Planning) UpdateGoal(ctx context.Context, in *api.UpdateGoalInput) (*ap
 	if err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeGoals, api.PlanningActionUpdated, out.ID)
 	return &api.GoalOutput{Body: out}, nil
 }
 func (p *Planning) DeleteGoal(ctx context.Context, in *api.PlanningIDInput) (*struct{}, error) {
 	if err := p.service.DeleteGoal(ctx, auth.UserID(ctx), in.ID); err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeGoals, api.PlanningActionDeleted, in.ID)
 	return nil, nil
 }
 func (p *Planning) ListMicrotasks(ctx context.Context, in *api.ListMicrotasksInput) (*api.MicrotaskListOutput, error) {
@@ -63,6 +84,7 @@ func (p *Planning) CreateMicrotask(ctx context.Context, in *api.CreateMicrotaskI
 	if err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeMicrotasks, api.PlanningActionCreated, out.ID)
 	return &api.MicrotaskOutput{Body: out}, nil
 }
 func (p *Planning) CreateMicrotasksBatch(ctx context.Context, in *api.CreateMicrotasksBatchInput) (*api.MicrotaskListOutput, error) {
@@ -70,6 +92,11 @@ func (p *Planning) CreateMicrotasksBatch(ctx context.Context, in *api.CreateMicr
 	if err != nil {
 		return nil, planningProblem(err)
 	}
+	ids := make([]uuid.UUID, len(out))
+	for i, item := range out {
+		ids[i] = item.ID
+	}
+	p.emit(ctx, api.PlanningScopeMicrotasks, api.PlanningActionBatchCreated, ids...)
 	return &api.MicrotaskListOutput{Body: api.MicrotaskListResponse{Items: out}}, nil
 }
 func (p *Planning) UpdateMicrotask(ctx context.Context, in *api.UpdateMicrotaskInput) (*api.MicrotaskOutput, error) {
@@ -77,12 +104,14 @@ func (p *Planning) UpdateMicrotask(ctx context.Context, in *api.UpdateMicrotaskI
 	if err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeMicrotasks, api.PlanningActionUpdated, out.ID)
 	return &api.MicrotaskOutput{Body: out}, nil
 }
 func (p *Planning) DeleteMicrotask(ctx context.Context, in *api.PlanningIDInput) (*struct{}, error) {
 	if err := p.service.DeleteMicrotask(ctx, auth.UserID(ctx), in.ID); err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeMicrotasks, api.PlanningActionDeleted, in.ID)
 	return nil, nil
 }
 func (p *Planning) ListMoodEntries(ctx context.Context, in *api.ListMoodEntriesInput) (*api.MoodEntryListOutput, error) {
@@ -97,11 +126,13 @@ func (p *Planning) CreateMoodEntry(ctx context.Context, in *api.CreateMoodEntryI
 	if err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeMood, api.PlanningActionCreated, out.ID)
 	return &api.MoodEntryOutput{Body: out}, nil
 }
 func (p *Planning) DeleteMoodEntry(ctx context.Context, in *api.PlanningIDInput) (*struct{}, error) {
 	if err := p.service.DeleteMoodEntry(ctx, auth.UserID(ctx), in.ID); err != nil {
 		return nil, planningProblem(err)
 	}
+	p.emit(ctx, api.PlanningScopeMood, api.PlanningActionDeleted, in.ID)
 	return nil, nil
 }

@@ -74,3 +74,56 @@ it.each(["energy.updated", "energy.overload_alert", "schedule.updated", "workspa
   receive(type);
   expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
 });
+
+function planningEvent(scope: "goals" | "microtasks" | "mood", ownerId = user.id): WsEvent {
+  return {
+    type: "planning.updated", version: 1, eventId: crypto.randomUUID(), occurredAt: "2026-12-05T00:00:00Z",
+    payload: { userId: ownerId, scope, action: "updated", itemIds: ["33333333-3333-4333-8333-333333333333"] },
+  };
+}
+
+const planningScopes = ["goals", "microtasks", "mood"] as const;
+function seedPlanningCaches() {
+  const keys = [
+    queryKeys.goals.all(user.id, 7),
+    queryKeys.microtasks.all(user.id, 7),
+    queryKeys.mood.entries(user.id, 7, { limit: 10 }),
+    queryKeys.mood.entries(user.id, 7, { from: "2026-12-01", to: "2026-12-05" }),
+    queryKeys.energy.today("2026-12-05"),
+    queryKeys.schedule.itemsRoot,
+    queryKeys.review.summary("2026-12-01", "2026-12-05"),
+    queryKeys.workspaces.all,
+  ];
+  for (const key of keys) cache.setQueryData(key, { marker: true });
+  return keys;
+}
+
+it.each(planningScopes)("silently invalidates only the caches affected by planning %s", scope => {
+  mount(); const keys = seedPlanningCaches();
+  const expected = scope === "goals" ? ["goals", "microtasks"] : [scope];
+  const invalidate = vi.spyOn(cache, "invalidateQueries");
+  act(() => sockets.at(-1)!.onEvent(planningEvent(scope)));
+  expect(invalidate.mock.calls).toEqual(expected.map(root => [{ queryKey: [root] }]));
+  for (const key of keys) {
+    expect(cache.getQueryState(key)?.isInvalidated).toBe(expected.includes(key[0]));
+  }
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
+});
+
+it.each(planningScopes)("ignores planning %s events for another owner", scope => {
+  mount(); const keys = seedPlanningCaches();
+  const invalidate = vi.spyOn(cache, "invalidateQueries");
+  act(() => sockets.at(-1)!.onEvent(planningEvent(scope, "other-user")));
+  expect(invalidate).not.toHaveBeenCalled();
+  for (const key of keys) expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
+});
+
+it("ignores planning events from the previous account's socket after an account switch", () => {
+  mount(); const previous = sockets.at(-1)!;
+  act(() => useAuthStore.getState().setSession("other", { ...user, id: "other-user" }));
+  const keys = seedPlanningCaches(); const invalidate = vi.spyOn(cache, "invalidateQueries");
+  act(() => previous.onEvent(planningEvent("goals", "other-user")));
+  expect(invalidate).not.toHaveBeenCalled();
+  for (const key of keys) expect(cache.getQueryState(key)?.isInvalidated).toBe(false);
+});

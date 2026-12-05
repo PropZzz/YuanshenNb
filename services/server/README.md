@@ -108,7 +108,7 @@ internal/biometrics/     来源标注、批量幂等写入、精力持久化与�
 internal/engine/         无数据库、无客户端依赖的纯函数引擎
 internal/schedule/       用户隔离日程、48h 救援事务与快照撤销
 internal/workspace/      成员隐私、推荐、用户按序行锁与会议回执
-internal/realtime/       摘要票据、Origin 校验、7 类下行事件
+internal/realtime/       摘要票据、Origin 校验、8 类下行事件
 internal/planning/       用户隔离目标、微任务批量事务与独立心境日记
 internal/review/         日程、精力与救援的只读聚合复盘
 internal/testutil/       真实 PostgreSQL 的独立 schema 测试支持

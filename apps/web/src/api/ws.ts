@@ -30,6 +30,13 @@ export type WsEvent =
       version: number;
       eventId: string;
       occurredAt: string;
+      type: "planning.updated";
+      payload: Schemas["WsPlanningUpdatedPayload"];
+    }
+  | {
+      version: number;
+      eventId: string;
+      occurredAt: string;
       type: "workspace.meeting_confirmed";
       payload: Schemas["WsWorkspaceMeetingConfirmedPayload"];
     }
@@ -59,6 +66,7 @@ const VALID_WS_EVENT_TYPES = new Set<string>([
   "energy.updated",
   "energy.overload_alert",
   "schedule.updated",
+  "planning.updated",
   "workspace.meeting_confirmed",
   "workspace.meeting_cancelled",
   "workspace.meeting_responded",

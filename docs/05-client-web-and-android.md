@@ -44,6 +44,7 @@ apps/web/src/
   - `schedule.updated`：失效 `['schedule', 'items']` 与 `['schedule', 'rescue', 'history']`；
   - `workspace.meeting_confirmed` / `workspace.meeting_cancelled` / `workspace.meeting_responded`：失效 `['schedule', 'items']`、`['workspace', id, 'meetings']` 与 `['workspace', id, 'availability']`；
   - `workspace.availability_changed`：静默失效 `['workspace', id, 'availability']`。
+  - `planning.updated`：先确认 socket 仍属于当前会话且 `payload.userId` 等于当前用户；`scope='goals'` 静默失效 `['goals']` 与 `['microtasks']`，`scope='microtasks'` 仅失效 `['microtasks']`，`scope='mood'` 仅失效 `['mood']`。保留各查询 key 的用户与会话 epoch 隔离，不为该事件新增 Toast；游客、未登录或锁屏预览不申请票据、不建立 WS。
 
 ### 2.1 个人规划与主观心境的云端状态
 

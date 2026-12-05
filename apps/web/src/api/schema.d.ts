@@ -1078,6 +1078,10 @@ export interface components {
         /** @enum {string} */
         OverloadSeverity: "warning" | "critical";
         /** @enum {string} */
+        PlanningUpdateAction: "created" | "updated" | "deleted" | "batch_created";
+        /** @enum {string} */
+        PlanningUpdateScope: "goals" | "microtasks" | "mood";
+        /** @enum {string} */
         Priority: "P0" | "P1" | "P2" | "P3";
         PrivacyEnergyBucket: {
             /** Format: date-time */
@@ -1716,7 +1720,14 @@ export interface components {
             version: number;
         };
         /** @enum {string} */
-        WsEventType: "energy.updated" | "energy.overload_alert" | "schedule.updated" | "workspace.meeting_confirmed" | "workspace.meeting_cancelled" | "workspace.meeting_responded" | "workspace.availability_changed";
+        WsEventType: "energy.updated" | "energy.overload_alert" | "schedule.updated" | "planning.updated" | "workspace.meeting_confirmed" | "workspace.meeting_cancelled" | "workspace.meeting_responded" | "workspace.availability_changed";
+        WsPlanningUpdatedPayload: {
+            action: components["schemas"]["PlanningUpdateAction"];
+            itemIds: string[];
+            scope: components["schemas"]["PlanningUpdateScope"];
+            /** Format: uuid */
+            userId: string;
+        };
         WsScheduleUpdatedPayload: {
             /** Format: date-time */
             affectedFrom: string;
