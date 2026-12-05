@@ -115,11 +115,11 @@ func (p *Planning) DeleteMicrotask(ctx context.Context, in *api.PlanningIDInput)
 	return nil, nil
 }
 func (p *Planning) ListMoodEntries(ctx context.Context, in *api.ListMoodEntriesInput) (*api.MoodEntryListOutput, error) {
-	out, err := p.service.ListMoodEntries(ctx, auth.UserID(ctx), in.From, in.To, in.Limit)
+	out, err := p.service.ListMoodEntriesPage(ctx, auth.UserID(ctx), in.From, in.To, in.Limit, in.Cursor)
 	if err != nil {
 		return nil, planningProblem(err)
 	}
-	return &api.MoodEntryListOutput{Body: api.MoodEntryListResponse{Items: out}}, nil
+	return &api.MoodEntryListOutput{Body: out}, nil
 }
 func (p *Planning) CreateMoodEntry(ctx context.Context, in *api.CreateMoodEntryInput) (*api.MoodEntryOutput, error) {
 	out, err := p.service.CreateMoodEntry(ctx, auth.UserID(ctx), in.Body)

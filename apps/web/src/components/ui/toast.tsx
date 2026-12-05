@@ -90,7 +90,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       {toasts.length > 0 && (
         <div
-          className="fixed bottom-5 right-5 z-90 flex w-[min(390px,calc(100vw-24px))] flex-col gap-2.5 pointer-events-none"
+          className="fixed bottom-5 right-5 z-50 flex w-[min(390px,calc(100vw-24px))] flex-col gap-2.5 pointer-events-none"
           aria-live="polite"
           aria-label="操作提示"
         >

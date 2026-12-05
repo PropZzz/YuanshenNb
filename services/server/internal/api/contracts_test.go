@@ -73,6 +73,14 @@ func (s *stubAuthHandlers) UpdateCurrentUser(context.Context, *api.UpdateMeInput
 	return &api.UserProfileOutput{}, nil
 }
 
+func (s *stubAuthHandlers) ListAuthSessions(context.Context, *api.ListAuthSessionsInput) (*api.AuthSessionListOutput, error) {
+	return &api.AuthSessionListOutput{Body: api.AuthSessionListResponse{Items: []api.AuthSessionDTO{}}}, nil
+}
+
+func (s *stubAuthHandlers) RevokeAuthSession(context.Context, *api.RevokeAuthSessionInput) (*struct{}, error) {
+	return nil, nil
+}
+
 func (s *stubAuthHandlers) IssueWsTicket(context.Context, *struct{}) (*api.WsTicketOutput, error) {
 	return &api.WsTicketOutput{}, nil
 }
@@ -398,8 +406,8 @@ func TestOpenAPIExportInvariants(t *testing.T) {
 			}
 		}
 	}
-	if opCount != 45 {
-		t.Fatalf("expected 45 REST operations, got %d", opCount)
+	if opCount != 51 {
+		t.Fatalf("expected 51 REST operations, got %d", opCount)
 	}
 
 	for _, enumSchema := range []string{"CognitiveLoad", "EnergyTier", "ErrorCode", "PrivacyLevel", "WsEventType"} {
@@ -415,7 +423,7 @@ func TestPlanningUpdatedOpenAPIContract(t *testing.T) {
 	api.RegisterExtraSchemas(humaAPI.OpenAPI())
 	schemas := humaAPI.OpenAPI().Components.Schemas.Map()
 	for name, want := range map[string][]any{
-		"PlanningUpdateScope":  {"goals", "microtasks", "mood"},
+		"PlanningUpdateScope":  {"goals", "microtasks", "mood", "focus", "preferences"},
 		"PlanningUpdateAction": {"created", "updated", "deleted", "batch_created"},
 	} {
 		schema := schemas[name]
@@ -453,7 +461,7 @@ func TestPlanningUpdatedOpenAPIContract(t *testing.T) {
 func TestWsPlanningUpdatedEnvelope(t *testing.T) {
 	user := uuid.New()
 	ids := []uuid.UUID{uuid.New(), uuid.New()}
-	for _, scope := range []api.PlanningUpdateScope{api.PlanningScopeGoals, api.PlanningScopeMicrotasks, api.PlanningScopeMood} {
+	for _, scope := range []api.PlanningUpdateScope{api.PlanningScopeGoals, api.PlanningScopeMicrotasks, api.PlanningScopeMood, api.PlanningScopeFocus, api.PlanningScopePreferences} {
 		for _, action := range []api.PlanningUpdateAction{api.PlanningActionCreated, api.PlanningActionUpdated, api.PlanningActionDeleted, api.PlanningActionBatchCreated} {
 			t.Run(string(scope)+"/"+string(action), func(t *testing.T) {
 				want := api.WsPlanningUpdatedPayload{UserID: user, Scope: scope, Action: action, ItemIDs: ids}

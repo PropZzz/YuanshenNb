@@ -117,6 +117,15 @@ describe("restored microtask workspace", () => {
 });
 
 describe("local goals and data", () => {
+  it("focuses on manual goals and calendar guidance without the unavailable decomposition drawer", () => {
+    mount(<GoalsPage />, "/goals?panel=decompose");
+    expect(screen.getByRole("button", { name: "新建目标" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "打开智能日历" }).getAttribute("href")).toBe("/calendar");
+    expect(screen.getByText(/请先手动确认步骤，再前往智能日历选择真实空档/)).toBeTruthy();
+    expect(screen.getByText(/保存目标不会自动创建日程/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /一键自动拆解|开始自动拆解|查看接入说明/ })).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
   it("saves user-defined goals without an invented algorithm or sample milestones", async () => {
     mount(<GoalsPage />); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "新建目标" }));
@@ -164,7 +173,9 @@ describe("service and reserved capabilities", () => {
     await user.type(screen.getByLabelText("导入日历或协同消息"), "用户粘贴的会议原文");
     await user.click(screen.getByRole("button", { name: "保存本机草稿" }));
     expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).drafts.integration).toBe("用户粘贴的会议原文");
-    expect(screen.getByRole("button", { name: "智能解析（未接入）" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("button", { name: "智能解析（未接入）" })).toBeNull();
+    expect(screen.getByText(/支持保存为本机草稿或一键转入微任务录入/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "手动录入为微任务" }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByText("置信度 99.4%")).toBeNull();
   });
   it("clears unsaved private input when the active account changes", async () => {
@@ -177,6 +188,15 @@ describe("service and reserved capabilities", () => {
     expect(screen.getByText(/当前浏览器不支持 Web Bluetooth/)).toBeTruthy();
     expect(screen.queryByText("Polar H10 心率带")).toBeNull();
     expect(screen.getByRole("button", { name: "选择并连接设备" }).hasAttribute("disabled")).toBe(true);
+  });
+  it("describes App wearable collection without a fake hardware HRV setting", () => {
+    mount(<BluetoothPage />);
+    const section = screen.getByRole("heading", { name: "穿戴数据采集说明" }).closest("section")!;
+    expect(section.textContent).toContain("独立 Android App");
+    expect(section.textContent).toContain("服务端");
+    expect(section.textContent).toContain("尚不向服务端上传遥测数据");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.getByRole("heading", { name: "GATT 服务与特征值检查器" })).toBeTruthy();
   });
   it("requests an actual Bluetooth chooser on an explicit click and connects the selected GATT device", async () => {
     const device = Object.assign(new EventTarget(), { id: "selected-device", name: "用户授权的心率设备", gatt: { connected: false, connect: vi.fn(), disconnect: vi.fn(), getPrimaryServices: vi.fn(async () => []) } });

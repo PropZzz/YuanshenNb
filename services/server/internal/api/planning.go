@@ -139,7 +139,8 @@ type CreateMoodEntryRequest struct {
 	RecordedAt *time.Time    `json:"recordedAt,omitempty" format:"date-time" doc:"导入可保留原始记录时间；省略使用服务端当前时间"`
 }
 type MoodEntryListResponse struct {
-	Items []MoodEntryDTO `json:"items"`
+	Items      []MoodEntryDTO `json:"items"`
+	NextCursor string         `json:"nextCursor,omitempty" doc:"按 recordedAt、id 倒序的下一页游标；省略表示已返回全部记录"`
 }
 
 type CreateGoalInput struct{ Body CreateGoalRequest }
@@ -164,9 +165,10 @@ type UpdateMicrotaskInput struct {
 type MicrotaskOutput struct{ Body MicrotaskDTO }
 type MicrotaskListOutput struct{ Body MicrotaskListResponse }
 type ListMoodEntriesInput struct {
-	From  time.Time `query:"from" format:"date-time"`
-	To    time.Time `query:"to" format:"date-time"`
-	Limit int       `query:"limit" minimum:"1" maximum:"500" default:"100"`
+	From   time.Time `query:"from" format:"date-time"`
+	To     time.Time `query:"to" format:"date-time"`
+	Limit  int       `query:"limit" minimum:"1" maximum:"500" default:"100"`
+	Cursor string    `query:"cursor" doc:"上一页响应的 nextCursor；分页时保留相同 from、to 与 limit"`
 }
 type CreateMoodEntryInput struct{ Body CreateMoodEntryRequest }
 type MoodEntryOutput struct{ Body MoodEntryDTO }

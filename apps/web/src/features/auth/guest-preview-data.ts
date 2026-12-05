@@ -32,6 +32,15 @@ export function guestGoals(): ApiComponents["GoalDTO"][] {
   return [{ id: "99999999-0000-4000-8000-000000000001", userId: user.id, title: "演示 · 准备周末阅读", description: `${GUEST_SAMPLE_LABEL}，登录正式账号后可创建自己的目标。`, deadline: shiftDay(day, 7), priority: "P2", steps: [{ id: "sample-step-1", title: "演示 · 选一本书", completed: true }, { id: "sample-step-2", title: "演示 · 整理阅读笔记", completed: false }], createdAt: timestamp, updatedAt: timestamp }];
 }
 
+export function guestFocusSessions(): ApiComponents["FocusSessionDTO"][] {
+  const { user, day, at, timestamp } = guestSampleContext();
+  return [0, -1, -3].map((offset, index) => ({ id: `77777777-0000-4000-8000-00000000000${index + 1}`, userId: user.id, scheduleItemId: null, goalId: guestGoals()[0].id, title: "演示 · 安静阅读", mode: "countdown", startedAt: at("07:00", shiftDay(day, offset)), endedAt: at("07:25", shiftDay(day, offset)), durationSeconds: 1500, completedTask: true, createdAt: timestamp }));
+}
+
+export function guestPreferences(): ApiComponents["UserPreferencesDTO"] {
+  return { userId: guestSampleContext().user.id, defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false, updatedAt: null };
+}
+
 export function guestMicrotasks(): ApiComponents["MicrotaskDTO"][] {
   const { user, at, timestamp } = guestSampleContext();
   const common = { userId: user.id, description: `${GUEST_SAMPLE_LABEL}，仅供浏览，不会排入真实日历。`, durationMinutes: 5, priority: "P2" as const, cognitiveLoad: "low" as const, tags: ["演示"], completed: false, completedAt: null, archived: false, createdAt: timestamp, updatedAt: timestamp };
@@ -110,6 +119,13 @@ export function guestReviewSummary(from: string, to: string): ApiComponents["Rev
   const schedules = from <= day && day <= to ? guestSchedules() : [];
   const items = schedules.filter(item => item.status !== "cancelled"), completed = items.filter(item => item.status === "completed");
   const categories = new Map<ApiComponents["ScheduleCategory"], ApiComponents["ReviewScheduleCategory"]>();
+  const focusSessions = guestFocusSessions().filter(session => { const localDay = localDate(session.startedAt, user.timezone); return localDay >= from && localDay <= to; });
+  const totalFocusMinutes = focusSessions.reduce((sum, session) => sum + session.durationSeconds, 0) / 60;
+  const focusDaily = focusSessions.map(session => ({ localDay: localDate(session.startedAt, user.timezone), focusMinutes: session.durationSeconds / 60, sessionCount: 1 })).sort((a, b) => a.localDay.localeCompare(b.localDay));
+  const recordedDays = new Set(guestFocusSessions().map(session => localDate(session.startedAt, user.timezone)));
+  let streakDays = 0;
+  while (recordedDays.has(shiftDay(to, -streakDays))) streakDays++;
+  const totalPlannedMinutes = items.reduce((sum, item) => sum + item.durationMinutes, 0);
   for (const item of items) {
     const category = categories.get(item.category) ?? { category: item.category, itemCount: 0, completedCount: 0, plannedMinutes: 0 };
     category.itemCount++; category.plannedMinutes += item.durationMinutes;
@@ -118,6 +134,7 @@ export function guestReviewSummary(from: string, to: string): ApiComponents["Rev
   }
   return {
     from, to, timezone: user.timezone,
+    focus: { totalFocusMinutes, sessionCount: focusSessions.length, streakDays, accuracyRatio: totalPlannedMinutes > 0 && totalFocusMinutes > 0 ? totalFocusMinutes / totalPlannedMinutes : null, daily: focusDaily, minutesByGoalId: totalFocusMinutes > 0 ? { [guestGoals()[0].id]: totalFocusMinutes } : {} },
     schedule: {
       totalItems: items.length, completedItems: completed.length, pendingItems: items.length - completed.length,
       cancelledItems: schedules.length - items.length, completionRate: items.length ? completed.length / items.length : null,

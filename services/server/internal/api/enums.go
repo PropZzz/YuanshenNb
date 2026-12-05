@@ -417,13 +417,15 @@ func (AvailabilityChangeReason) Schema(r huma.Registry) *huma.Schema {
 type PlanningUpdateScope string
 
 const (
-	PlanningScopeGoals      PlanningUpdateScope = "goals"
-	PlanningScopeMicrotasks PlanningUpdateScope = "microtasks"
-	PlanningScopeMood       PlanningUpdateScope = "mood"
+	PlanningScopeGoals       PlanningUpdateScope = "goals"
+	PlanningScopeMicrotasks  PlanningUpdateScope = "microtasks"
+	PlanningScopeMood        PlanningUpdateScope = "mood"
+	PlanningScopeFocus       PlanningUpdateScope = "focus"
+	PlanningScopePreferences PlanningUpdateScope = "preferences"
 )
 
 func (PlanningUpdateScope) Schema(r huma.Registry) *huma.Schema {
-	return registerEnumSchema(r, "PlanningUpdateScope", string(PlanningScopeGoals), string(PlanningScopeMicrotasks), string(PlanningScopeMood))
+	return registerEnumSchema(r, "PlanningUpdateScope", string(PlanningScopeGoals), string(PlanningScopeMicrotasks), string(PlanningScopeMood), string(PlanningScopeFocus), string(PlanningScopePreferences))
 }
 
 type PlanningUpdateAction string

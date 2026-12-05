@@ -70,6 +70,20 @@ type UpdateMeRequest struct {
 	ThemeMode   *ThemeMode `json:"themeMode,omitempty"`
 }
 
+// AuthSessionDTO contains audit metadata only; token material never leaves the auth service.
+type AuthSessionDTO struct {
+	FamilyID        uuid.UUID `json:"familyId" format:"uuid"`
+	DeviceName      string    `json:"deviceName"`
+	CreatedAt       time.Time `json:"createdAt" format:"date-time" doc:"会话族首次签发时间（轮换后保持不变）"`
+	LastRefreshedAt time.Time `json:"lastRefreshedAt" format:"date-time" doc:"会话族最近一次令牌签发时间"`
+	ExpiresAt       time.Time `json:"expiresAt" format:"date-time"`
+	Current         bool      `json:"current" doc:"有效 Cookie 匹配当前用户的活跃令牌；无 Cookie 时为 false"`
+}
+
+type AuthSessionListResponse struct {
+	Items []AuthSessionDTO `json:"items"`
+}
+
 type WsTicketResponse struct {
 	Ticket    string    `json:"ticket"`
 	ExpiresAt time.Time `json:"expiresAt" format:"date-time"`

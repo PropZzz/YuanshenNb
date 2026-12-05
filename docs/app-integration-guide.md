@@ -49,6 +49,27 @@ Content-Type: application/json
 
 实现依据：[`apiadapter/auth.go`](../services/server/internal/apiadapter/auth.go)、[`auth/service.go`](../services/server/internal/auth/service.go)、[`config/config.go`](../services/server/internal/config/config.go)。
 
+### 活跃登录会话审计与远程撤销
+
+两个接口均需 Bearer，复用现有 `refresh_tokens`，无需新增迁移。它们只查询或修改当前登录用户的会话族，不接受客户端指定 `userId`。
+
+| 方法与路径（前缀 `/api/v1`） | operationId | 响应 |
+| --- | --- | --- |
+| `GET /auth/sessions` | `listAuthSessions` | `200 {items: AuthSessionDTO[]}`；无活跃会话时 `items: []` |
+| `DELETE /auth/sessions/{familyId}` | `revokeAuthSession` | 成功 `204`；不存在或属于其他用户时 `404 application/problem+json` |
+
+`AuthSessionDTO` 仅含 `familyId`、`deviceName`、`createdAt`、`lastRefreshedAt`、`expiresAt`、`current`。每个未吊销且未过期的会话族返回一条：`createdAt` 为该族最早签发时间，`lastRefreshedAt` 为最近签发时间，设备名与过期时间取当前活跃令牌。三个时间字段均为 RFC 3339。响应绝不包含原始 Refresh Token、Token 摘要或密码哈希；设备名是登录 / 刷新时的客户端描述，不能用作设备身份或在线证明。
+
+GET 可选携带浏览器的 `rc_refresh_token` Cookie；只有摘要匹配当前用户活跃令牌时，该族才标记 `current: true`。独立 App 仅发送 Bearer 时可全部为 `false`，仍会得到完整活跃列表。不要为了标记当前会话在查询参数或日志里传令牌。
+
+DELETE 按 `family_id` 与当前 `user_id` 共同约束，撤销该族全部历史及当前 Refresh Token；与刷新并发时使用同一用户锁。被撤销设备后续刷新返回 `401`，需重新登录。已经签发的无状态 Access Token 仍可使用到自身过期，所以远程撤销不代表立即终止所有在途请求。Web 对非当前会话二次确认后撤销并重新读取列表；游客审计返回本地“当前演示会话”，写操作在本地返回 `403 GUEST_PREVIEW_READONLY`，无真实网络请求。
+
+### Web 周报与账户数据副本的范围
+
+周报读取用户时区最近 7 个本地自然日的 `review/summary`，缺失精力快照保留空缺。个人页另外读取近 7 天日程，按各本地日期与日程相交的分钟数绘制每日计划点图；未安排日期不补点，重叠日程分别计入，不能当作实际专注时长。它与复盘接口按相交日程完整时长统计的周期汇总口径不同。账户副本另外读取 `auth/me`、`auth/preferences`、`energy/profile`、最近 62 个本地自然日的日程（含取消项，分窗读取以适应夏令时）、全部目标、全部微任务（含归档）及全部心境分页。任何读取失败都不下载部分文件；账户切换时停止导出。
+
+副本不是事务快照，仅含近 7 天实际专注汇总，不含专注片段原始明细、更早的日程、完整救援快照、原始生理样本、登录会话、其他用户数据或浏览器偏好 / 草稿，且移除密码哈希与身份令牌。游客导出显式标记 `demo: true`。App 如实现类似导出，应保留这些范围说明，并完整遍历心境 `nextCursor`，不能把单页上限当成全部历史。
+
 ## 2. 穿戴样本批量上报
 
 `POST /biometrics/samples/batch` 接收 `samples`，每批 **1–500** 条。本路由请求体限额为 **2 MiB（2,097,152 字节）**，外层 `MAX_REQUEST_BODY_BYTES` 默认同为 2 MiB，调小后会进一步收紧；请将序列化 JSON 的字节数保持低于限额。500 条不代表一定低于字节上限，尤其应限制 `metadata` 大小。
@@ -313,9 +334,9 @@ Authorization: Bearer <accessToken>
 - `AvailabilityChangeReason` 契约为 `schedule_changed | privacy_changed | energy_tier_changed`；当前发射点使用前两种，客户端仍应接受契约中的全部值。
 - `PlanningUpdateScope`: `goals | microtasks | mood`；`PlanningUpdateAction`: `created | updated | deleted | batch_created`。
 
-`planning.updated` 在目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除的数据库写入成功后发送；批量创建必须等整个事务提交后仅发送一次，`itemIds` 包含该批全部新微任务 ID。失败与事务回滚不发送。投递范围严格限定为操作用户自己的全部在线连接，团队成员不会收到。
+`planning.updated` 在目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除、专注片段首次写入、工作台偏好实际变更的数据库提交成功后发送；批量创建必须等整个事务提交后仅发送一次，`itemIds` 包含该批全部新微任务 ID。失败与事务回滚不发送。投递范围严格限定为操作用户自己的全部在线连接，团队成员不会收到。
 
-App 收到后先核对当前会话及 `payload.userId`，再按 `scope` 局部重拉 REST：`goals` 刷新目标与微任务（目标改名 / 删除会影响关联目标显示），`microtasks` 仅刷新微任务，`mood` 仅刷新心境列表及其统计。`itemIds` 是受影响记录的 ID，删除事件也携带被删除 ID；事件不携带目标标题或心境正文。Web 采用同样的静默失效策略，不为规划事件额外弹 Toast。断线重连后仍需刷新这些个人域，不能只依赖在线事件。
+App 收到后先核对当前会话及 `payload.userId`，再按 `scope` 局部重拉 REST：`goals` 刷新目标与微任务（目标改名 / 删除会影响关联目标显示），`microtasks` 仅刷新微任务，`mood` 仅刷新心境列表及其统计；`focus` 刷新专注历史及复盘（含目标投入）；`preferences` 刷新当前账户偏好。`itemIds` 是受影响记录的 ID，删除事件也携带被删除 ID；事件不携带目标标题或心境正文。Web 采用同样的静默失效策略，不为规划事件额外弹 Toast。断线重连后仍需刷新这些个人域，不能只依赖在线事件。
 
 收到 `energy.updated` 后刷新今日精力及当前复盘；`schedule.updated` 后刷新日程、救援历史、复盘；会议相关事件后刷新相关团队会议、可用性及个人日程；可用性事件刷新对应团队投影。未知事件类型 / 版本应安全忽略并回到 REST 刷新。没有专用 `review.updated` 事件。
 
@@ -410,11 +431,13 @@ printf '%s' "$(jq -n --arg r "$REFRESH" '{refreshToken:$r}')" |
 | `POST /microtasks/batch` | `createMicrotasksBatch` | `{items: CreateMicrotaskRequest[]}`，1–100 条；`201 {items: MicrotaskDTO[]}`，单事务全成或全回滚 |
 | `PATCH /microtasks/{id}` | `updateMicrotask` | `UpdateMicrotaskRequest` → 更新后的 `MicrotaskDTO` |
 | `DELETE /microtasks/{id}` | `deleteMicrotask` | `204` |
-| `GET /mood/entries` | `listMoodEntries` | 可选 `from` / `to` 为 RFC 3339，含两端；`limit` 默认 100、范围 1–500；按 `recordedAt` 倒序返回 `{items: MoodEntryDTO[]}` |
+| `GET /mood/entries` | `listMoodEntries` | 可选 `from` / `to` 为 RFC 3339，含两端；`limit` 默认 100、范围 1–500；可选不透明 `cursor`；按 `(recordedAt, id)` 倒序返回 `{items: MoodEntryDTO[], nextCursor?: string}` |
 | `POST /mood/entries` | `createMoodEntry` | `CreateMoodEntryRequest` → `201 MoodEntryDTO` |
 | `DELETE /mood/entries/{id}` | `deleteMoodEntry` | `204` |
 
 共享枚举：`Priority = P0 | P1 | P2 | P3`；`CognitiveLoad = low | medium | high`；`Emotion = Serene | Focused | Fatigued | Anxious | Exhausted`；`MoodEntryKind = checkin | breathing`。
+
+心境分页首次省略 `cursor`，收到 `nextCursor` 后原样传入下一次请求，直到响应不再包含它；整次遍历保持 `from`、`to`、`limit` 不变。游标按时间与 ID 共同定位，因此同一时刻超过 500 条也不会因时间相等而漏页；非法游标返回 `422`。分页不是事务快照，遍历期间的并发增删可能需要重新读取；不要解析或自行拼接游标。
 
 目标创建必填 `title`，其余字段为 `description`（默认空）、`deadline`（可空 `YYYY-MM-DD`）、`priority`（默认 `P1`）、`steps`（默认空）。标题去除首尾空白后为 1–240 字符，说明最多 4000 字符。步骤最多 100 个，每项为 `{id, title, completed}`；`id` 1–128 字符且同一目标内唯一，步骤标题 1–240 字符。PATCH 省略字段保持原值，`deadline: null` 清空日期，传 `steps` 完整替换步骤数组，勾选里程碑时保留其他步骤。
 
@@ -424,6 +447,69 @@ printf '%s' "$(jq -n --arg r "$REFRESH" '{refreshToken:$r}')" |
 
 **主观心境独立云端保存，不作为生理测量或调度算法输入。** 打卡、呼吸完成记录的写入与删除均不修改 `biometric_samples`、精力推理分数或日程；界面应说明仅本人可见。呼吸练习需计时完成且用户确认后才创建完成记录。
 
-无效枚举、空白标题、超长备注、非法日期 / 范围或超过 100 条批量请求返回 `422 application/problem+json`；跨账户更新 / 删除返回 `404`，未登录返回 `401`。每次成功写入后重新拉取对应集合；这些资源目前没有新增 WS 推送事件，另一设备回到前台时应重新读取。新建 POST 没有通用幂等键保证，遇到响应丢失先重新查询确认，避免盲目重复提交。
+无效枚举、空白标题、超长备注、非法日期 / 范围或超过 100 条批量请求返回 `422 application/problem+json`；跨账户更新 / 删除返回 `404`，未登录返回 `401`。每次成功写入后重新拉取对应集合；在线设备可按第 6 节的 `planning.updated` scope 刷新，断线重连或回到前台仍须重新读取。新建 POST 没有通用幂等键保证，遇到响应丢失先重新查询确认，避免盲目重复提交。
 
 Web 对旧本机记录仅展示导入提示，用户明确确认后才上传。确认所有条目保存成功后清理该域旧数据，保留编辑器草稿与其他域；部分失败保留原始记录并记录已确认的导入进度；响应结果未知时保留待核对状态，避免盲目重复上传。旧目标 / 微任务的创建和完成时间由服务端重新维护；心境导入保留原始 recordedAt。游客只读取本地固定演示样本，所有写操作在本地返回 `403 GUEST_PREVIEW_READONLY`，不发送真实网络请求。
+
+## 9. 实际专注片段、工作台偏好与浏览器提醒
+
+应用 [0005_focus_sessions_and_preferences.sql](../services/server/migrations/0005_focus_sessions_and_preferences.sql)，完整迁移为 `0001`–`0005`。以下接口均需 Bearer，用户身份只取认证上下文。
+
+| 方法与路径（前缀 `/api/v1`） | operationId | 请求与响应 |
+| --- | --- | --- |
+| `GET /focus/sessions` | `listFocusSessions` | 可选 RFC 3339 `from` / `to`，按 `startedAt` 半开区间 `[from,to)` 过滤；`limit` 默认 100，1–500；`{items: FocusSessionDTO[]}`，按开始时间 / ID 倒序 |
+| `POST /focus/sessions` | `recordFocusSession` | `RecordFocusSessionRequest`，可选 `Idempotency-Key`；`201 FocusSessionDTO` |
+| `GET /auth/preferences` | `getUserPreferences` | `200 UserPreferencesDTO`；未保存时返回安全默认值，`updatedAt: null` |
+| `PUT /auth/preferences` | `updateUserPreferences` | 全量 `UpdateUserPreferencesRequest`；`200 UserPreferencesDTO`，UPSERT 当前用户 |
+
+专注写入示例（不包含请求用户 ID）：
+
+```http
+POST /api/v1/focus/sessions
+Authorization: Bearer <accessToken>
+Idempotency-Key: 20261205-app-focus-9b77
+Content-Type: application/json
+
+{"title":"阅读方法章节","mode":"countdown","scheduleItemId":null,"goalId":null,"startedAt":"2026-12-05T01:00:00Z","endedAt":"2026-12-05T01:25:00Z","durationSeconds":1500,"completedTask":false}
+```
+
+`title` 去除首尾空白后为 1–240 字符；`mode` 为 `flow | countdown`；`endedAt > startedAt`；`durationSeconds` 为 1–86400 整数，且不得大于起止物理时间差的整秒数。关联 `scheduleItemId` / `goalId` 可省略或 `null`，非空时必须属于当前用户，否则 `422 VALIDATION_FAILED`。DTO 另外含 `id`、`userId`、`createdAt`；时间均为 UTC RFC 3339。保存片段不会自行修改日程状态，`completedTask` 是客户端本次完成动作的记录，不能当作数据库日程已完成的替代证明。
+
+建议每个连续运行片段开始时固定一个随机 UUID 作为幂等键，暂停时冻结请求内容；恢复后建立新片段，休息不计时。键最多 200 字符、按用户隔离。同用户同键同内容重试返回原记录 `201`，不重复计次、不再次推送；同键不同内容返回 `409 CONFLICT`。关联对象删除置空后，同键原始请求仍可重试。请求摘要仅在数据库内部用于重试判定，不输出。不要在响应未知时生成新键重交。列表没有分页游标；500 条是单次上限，不能当作无限历史的完整导出。
+
+`UserPreferencesDTO` 包含 `userId`、`updatedAt` 及以下七项；PUT 必须完整提交七项，不能用局部 PUT 覆盖其他设备的配置：
+
+| 字段 | 默认值 | 合法范围 / 含义 |
+| --- | --- | --- |
+| `defaultFocusMinutes` | 25 | 整数 15–90，无日程关联的自定义专注默认时长 |
+| `shortBreakMinutes` | 5 | 整数 1–30 |
+| `longBreakMinutes` | 15 | 整数 5–60 |
+| `longBreakInterval` | 4 | 整数 2–8，每几轮选择长休息 |
+| `autoStartNextFocus` | false | 当前工作台的休息倒计时结束后自动开始下一轮；关闭时等待用户操作 |
+| `quietDuringFocus` | false | 专注运行时静默普通工作台实时 Toast，保留过载预警及数据刷新 |
+| `browserNotificationsEnabled` | false | 账户的浏览器桌面提醒意愿，不代表本机已有通知权限 |
+
+无记录的 GET 不创建偏好行；UPSERT 触发 `updated_at` 更新。真实变更提交后仅向当前用户发送 `planning.updated`，scope 为 `preferences`、action 为 `updated`、`itemIds` 为用户 ID；相同值保存不再发送。新专注记录的 scope 为 `focus`、action 为 `created`、`itemIds` 为片段 ID。新字段与 scope 扩展均应重新生成 App 类型，旧客户端须安全忽略未知 scope。
+
+### `review/summary.focus` 统计口径
+
+既有 schedule / energy / rescue / wearable 字段保持不变，新增：
+
+- `totalFocusMinutes`：所选本地日期范围内片段的 `sum(durationSeconds) / 60`，保留秒精度，不以计划时长填充。
+- `sessionCount`：所选周期的真实片段数。
+- `streakDays`：截至 `to` 连续有片段的本地自然日天数，向前查询完整历史，不截断在 `from`；`to` 没有记录时为 0。
+- `accuracyRatio`：实际分钟 / `schedule.totalPlannedMinutes`；两者都大于 0 时有值，否则 `null`。它可以超过 1，是时长比值，不是正确率或绩效评分。
+- `daily`：`[{localDay, focusMinutes, sessionCount}]`，只返回真实有片段的日期，升序；空周期为 `[]`。
+- `minutesByGoalId`：当前周期按非空目标 ID 汇总的分钟映射；无关联记录为 `{}`。
+
+完整片段按 `startedAt` 在**用户当前时区**对应的日期归属，跨午夜时也不拆分到结束日。例如纽约 23:50–次日 00:15 的 25 分钟全部归开始日期；连续天数按本地日历递减，DST 的 23/25 小时日不会被当成固定 24 小时。用户修改时区后历史日期归属会随当前统计时区改变。复盘日程仍按相交日程的完整计划时长计入，因此精准度的计划与实际归属规则必须如实说明。个人页实际总量标注近 7 天，目标投入标注近 62 天，均不是终身累计。
+
+### Web 计时与通知边界
+
+Web 在实际运行至少 60 秒后暂停，或完成且运行大于 0 秒时，冻结片段并使用原键提交；失败保留可重试项。切换账户会隔离旧身份和迟到响应。计时状态与未保存项只在当前页面进程内保留，关闭标签页不会自动保证上传；离开前应暂停并确认保存状态。游客可以体验本地计时，片段不写入云端统计。
+
+单次连续运行超过 24 小时时，停止后拆成合法片段保留全部实际秒数，每个片段固定自己的重试键。日程移出当前读取区间不代表关联失效，首次提交保留原 ID；只有服务端明确返回关联归属校验的 `422` 后，才提供用户主动“解除失效关联后另存”，使用新键并清空日程与目标关联，原拒绝载荷保留。超时、断网或响应未知时只允许原键原载荷重试。
+
+浏览器权限仅在用户主动开启“浏览器桌面提醒”时请求；进入页面、读取云偏好、计时启动、WS 推送均不得触发权限弹窗。每个浏览器分别授权，拒绝、不支持或不安全上下文时显示实际状态，不假装开启。首次授权并保存后立即调度；等待授权期间的新编辑会保留，恢复默认、关闭或保存会取消迟到的授权结果。已授权且云开关开启时，页面打开期间可按大于 0 的 `reminderMinutes` 发送日程开始前提醒（0 表示不提醒），以及每轮倒计时到期一次提醒；同轮暂停 / 续跑沿用 `countdownCycleId`，写入片段仍各用独立幂等键。完成 / 取消 / 已过时日程不提醒，同一账户的同一日程发生时间去重。导航页面不重建会话，不应重复提醒。
+
+这使用浏览器 Notification API，未新增 Web Push 或 Service Worker 后台推送。关闭页面、浏览器休眠、操作系统限制或移动端不支持时无法保证桌面送达；返回前台先刷新日程状态。提醒开关不会修改系统免打扰，也不拦截其他应用。App 可复用云偏好与记录协议，但本机通知权限及原生提醒由各端自行实现；本批未修改 Android。

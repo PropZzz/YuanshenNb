@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import type { components } from '../src/api/schema';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { emptyReviewSummary } from '../src/features/review/__fixtures__/summary';
 
 // Isolated motion fixtures: no production data and no successful write responses.
 const user={id:'motion-fixture',email:'motion@example.com',displayName:'动效验收',timezone:'Asia/Shanghai',themeMode:'light',createdAt:'2026-11-23T00:00:00Z',updatedAt:'2026-11-23T00:00:00Z'};
@@ -15,11 +16,14 @@ async function prepare(page:Page){
   if(url.pathname.endsWith('/auth/refresh'))body={accessToken:'motion-fixture',user};
   else if(url.pathname.endsWith('/auth/ws-ticket')){await route.fulfill({status:503,json:{detail:'No realtime connection in motion fixtures'}});return;}
   else if(url.pathname.endsWith('/auth/me'))body=user;
+  else if(url.pathname.endsWith('/auth/preferences'))body={userId:user.id,defaultFocusMinutes:25,shortBreakMinutes:5,longBreakMinutes:15,longBreakInterval:4,autoStartNextFocus:false,quietDuringFocus:false,browserNotificationsEnabled:false,updatedAt:null} satisfies components['schemas']['UserPreferencesDTO'];
   else if(url.pathname.endsWith('/health'))body={ok:true,dbStatus:'up'};
   else if(url.pathname.endsWith('/schedule/items'))body={items:[]};
   else if(['/api/v1/goals','/api/v1/microtasks','/api/v1/mood/entries'].includes(url.pathname))body={items:[]};
   else if(url.pathname.endsWith('/rescue/history'))body={snapshots:[]};
   else if(url.pathname.endsWith('/energy/today'))body={localDay:url.searchParams.get('day')!,timezone:user.timezone,computedAt:'2026-12-01T01:00:00Z',score:70,tier:'steady',dataFreshness:'baseline_only',hourlyCurve:[],focusShields:[],drivers:{sleepRecoveryScore:30,autonomicDeltaScore:0,circadianScore:40,cognitiveLoadDrainScore:0,recoveryBufferBonusScore:0,summary:'动效验收的基线样本'},diagnostics:{baselineReadyDays:0}} satisfies components['schemas']['EnergyTodayResponse'];
+  else if(url.pathname.endsWith('/energy/profile'))body={userId:user.id,chronotype:'balanced',workStartMinute:540,workEndMinute:1080,minRecoveryBufferMin:15,preferredFocusWindows:[],updatedAt:user.updatedAt} satisfies components['schemas']['EnergyProfileDTO'];
+  else if(url.pathname.endsWith('/review/summary'))body=emptyReviewSummary(url.searchParams.get('from')!,url.searchParams.get('to')!);
   else if(url.pathname.endsWith('/workspaces'))body={workspaces:[]};
   await route.fulfill({json:body});
  });

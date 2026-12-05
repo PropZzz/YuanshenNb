@@ -1,0 +1,18 @@
+# Copy to /etc/caddy/Caddyfile and replace the domain with your public DNS name.
+# Point its A/AAAA records here and allow inbound TCP 80/443 for automatic HTTPS.
+# Keep Compose WEB_BIND_ADDR=127.0.0.1 and WEB_PORT=8088.
+# .env.prod: COOKIE_SECURE=true; CORS_ALLOWED_ORIGINS=https://shixu.example.com
+shixu.example.com {
+    # Caddy's MB is decimal: 2MB = 2,000,000 bytes, a slightly stricter cap
+    # than the API's 2 MiB. Use 2MiB for exactly MAX_REQUEST_BODY_BYTES=2097152.
+    request_body {
+        max_size 2MB
+    }
+
+    # Caddy forwards Host and supplies X-Forwarded-For / X-Forwarded-Proto.
+    # WebSocket upgrades, bidirectional streaming and automatic HTTP->HTTPS
+    # redirects are built in; no separate /api/v1/ws handler is needed.
+    reverse_proxy 127.0.0.1:8088 {
+        header_up X-Real-IP {remote_host}
+    }
+}

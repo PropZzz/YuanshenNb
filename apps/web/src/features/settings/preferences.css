@@ -39,5 +39,22 @@
   .preferences-footer > .button { min-height: 40px; font-size: 12px; }
   .preferences-footer > .button:first-child { background: var(--rc-surface); padding-inline: 16px; }
   .preferences-footer > .button:last-child { flex: 1; }
+  .preference-active-row { align-items: center; cursor: pointer; }
+  .preference-active-row > span { min-width: 0; }
+  .preference-active-row small { display: block; color: var(--rc-on-surface-variant); font-size: 12px; line-height: 1.6; }
+  .preference-active-row > input { width: 20px; height: 20px; flex: none; accent-color: var(--rc-primary); cursor: pointer; }
+  .preference-active-row > input:disabled { cursor: not-allowed; }
+  .browser-notification-controls,.focus-preferences-editor { display: grid; gap: 16px; min-width: 0; }
+  .preference-permission-note { color: var(--rc-on-surface-variant); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+  .focus-preferences-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+  .focus-preferences-fields label { display: grid; gap: 6px; min-width: 0; font-size: 12px; }
+  .focus-preferences-fields > div { display: grid; gap: 8px; min-width: 0; }
+  .focus-preferences-duration { grid-column: 1 / -1; }
+  .focus-preferences-fields input { width: 100%; min-width: 0; min-height: 40px; padding: 8px 10px; border: 1px solid var(--rc-outline-variant); border-radius: 8px; background: var(--rc-surface); color: var(--rc-on-surface); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .focus-preferences-fields input:focus-visible { outline: 2px solid var(--rc-primary); outline-offset: 2px; }
+  .focus-preferences-fields .focus-preferences-slider { min-height: 40px; padding: 0; border: 0; background: transparent; accent-color: var(--rc-primary); cursor: pointer; }
+  .focus-preferences-fields small { color: var(--rc-on-surface-variant); }
+  .focus-preferences-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  .focus-preferences-actions > span { color: var(--rc-primary); font-size: 12px; }
 }
 @media (max-width: 780px) { .preferences-drawer .dialog-body { padding: 22px 20px; } .preferences-drawer .dialog-header { padding: 20px; } }

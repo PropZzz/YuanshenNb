@@ -1,5 +1,6 @@
 import { vi } from "vitest";
 import type { components } from "@/api/schema";
+import { emptyReviewSummary } from "@/features/review/__fixtures__/summary";
 
 type Schemas = components["schemas"];
 export const json = (body: unknown, status = 200) => new Response(JSON.stringify(status >= 400 ? { type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", code: "SERVICE_UNAVAILABLE", ...(body as object) } : body), { status, headers: { "Content-Type": "application/json" } });
@@ -8,7 +9,8 @@ export function planningServer() {
   const writes: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
   let serial = 0;
   const fetch = vi.fn(async (request: Request) => {
-    const path = new URL(request.url).pathname;
+    const url = new URL(request.url), path = url.pathname;
+    if (path === "/api/v1/review/summary" && request.method === "GET") return json(emptyReviewSummary(url.searchParams.get("from")!, url.searchParams.get("to")!));
     const body = request.method === "GET" || request.method === "DELETE" ? {} : await request.clone().json();
     if (request.method !== "GET") writes.push({ method: request.method, path, body });
     const task = (value: Record<string, unknown>): Schemas["MicrotaskDTO"] => ({ id: `cloud-task-${++serial}`, userId: "local-user", title: "", description: "", durationMinutes: 15, priority: "P1", cognitiveLoad: "medium", tags: [], completed: false, completedAt: value.completed ? "2026-12-04T12:00:00Z" : null, archived: false, goalId: null, createdAt: "2026-12-04T12:00:00Z", updatedAt: "2026-12-04T12:00:00Z", ...value });

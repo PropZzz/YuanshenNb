@@ -6,6 +6,8 @@ import { App } from "./App";
 import { useAuthStore } from "@/stores/auth-store";
 
 const connect = vi.hoisted(() => vi.fn());
+const download = vi.hoisted(() => vi.fn());
+vi.mock("@/features/legacy/local-data", async importOriginal => ({ ...await importOriginal<typeof import("@/features/legacy/local-data")>(), downloadText: download }));
 // Lazy-route transforms can exceed the DOM library's 1s default in the full suite.
 configure({ asyncUtilTimeout: 5_000 });
 vi.setConfig({ testTimeout: 15_000 });
@@ -13,7 +15,7 @@ vi.mock("@/api/ws", () => ({ ShixuWsClient: class { connect = connect; disconnec
 let fetcher: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-30T01:30:00Z"));
-  useAuthStore.getState().clearSession(); sessionStorage.clear(); connect.mockClear();
+  useAuthStore.getState().clearSession(); sessionStorage.clear(); connect.mockClear(); download.mockClear();
   window.history.replaceState({}, "", "/login"); vi.stubGlobal("scrollTo", vi.fn());
   fetcher = vi.fn().mockRejectedValue(new Error("Unexpected real network request")); vi.stubGlobal("fetch", fetcher);
 });
@@ -25,6 +27,22 @@ async function enter(path = "/login") {
   await screen.findByText(/当前处于游客预览模式/, {}, { timeout: 5_000 });
   return user;
 }
+
+it("exports local profile samples and audits the guest session without fetch or WebSocket", async () => {
+  const user = await enter("/profile");
+  expect(await screen.findByRole("img", { name: "近 7 天认知能量" })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "导出周报" }));
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(1));
+  expect(JSON.parse(download.mock.calls[0][1])).toMatchObject({ format: "shixu-weekly-review", demo: true });
+  await user.click(screen.getByRole("button", { name: "导出完整数据副本" }));
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(download.mock.calls[1][1])).toMatchObject({ format: "shixu-account-data", demo: true, scope: { moodEntries: "all_pages" } });
+  await user.click(screen.getByRole("button", { name: "账号安全审计" }));
+  const dialog = await screen.findByRole("dialog", { name: "账号安全审计" });
+  expect((await within(dialog).findAllByText("当前演示会话")).length).toBeGreaterThan(0);
+  expect(within(dialog).queryByRole("button", { name: /^撤销此设备会话/ })).toBeNull();
+  expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
+});
 
 it("enters focus from the glass login card with no fetch or WebSocket and keeps all navigation", async () => {
   await enter(); expect(window.location.pathname).toBe("/focus");
@@ -90,10 +108,11 @@ it("previews planning and mood samples and rejects their writes without fetch or
   expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
 });
 
-it("blocks a schedule write visibly and previews dark appearance only for this guest session", async () => {
+it("keeps guest focus local and blocks preference writes while previewing dark appearance", async () => {
   const user = await enter(); await user.click(await screen.findByRole("button", { name: "开始专注" }));
-  expect(await screen.findByText(/游客预览模式为只读体验，登录正式账号后可保存/)).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "暂停专注" })).toBeNull();
+  expect(await screen.findByText(/游客专注仅保留在本次预览中，不计入云端统计/)).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "暂停专注" }));
+  expect(fetcher).not.toHaveBeenCalled();
   await user.click(screen.getByRole("button", { name: "设置" }));
   await user.click(await screen.findByRole("button", { name: "深色模式" }));
   expect(document.documentElement.classList.contains("dark")).toBe(true);

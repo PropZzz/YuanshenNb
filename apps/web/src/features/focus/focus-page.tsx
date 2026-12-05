@@ -13,20 +13,30 @@ import { useEnergy, freshnessLabels, tierLabels } from "@/features/energy/querie
 import { categoryLabels, loadLabels, useInvalidateSchedule, useRescueHistory } from "@/features/calendar/queries";
 import { FocusElapsed, FocusTimer } from "./focus-timer";
 import { useFocusBoundaryClock } from "./focus-timing";
-import { useFocusSession } from "./focus-session";
+import { useFocusSession, type FocusSegment } from "./focus-session";
 import { useFocusCalendar } from "./focus-calendar";
 import { useWakeLock } from "./use-wake-lock";
 import { FocusMicrotaskCard, FocusSoundscape, FocusSteps, FocusTeamCard, QuickFeelingFeedback } from "./focus-local-tools";
+import { canDetachRejectedFocusRecord, recordFocusSegment, saveFocusRecordWithoutLinks, sendFocusRecord, useFocusRecords } from "./focus-recording";
+import { useUserPreferences } from "@/features/settings/user-preferences";
+import { notifyFocusCompletion } from "@/features/settings/use-browser-notifications";
+import { FocusCustomForm } from "./focus-custom-form";
 
 export function FocusPage() {
   const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
   const session=useFocusSession(),ownerId=useAuthStore(s=>s.user?.id??"");
+  const sessionEpoch = useAuthStore(s => s.sessionEpoch), guest = useAuthStore(s => s.status === "guest");
+  const { preferences } = useUserPreferences();
+  const records = useFocusRecords(state => state.records);
   const {mode,setMode}=session;
   const [now, setNow] = useState(Date.now());
   const calendar = useFocusCalendar(now, ownerId, timezone);
-  const { day, schedule, current, pending, choose, todayItems: items } = calendar;
+  const { day, schedule, pending, choose, todayItems: items } = calendar;
+  const custom = session.ownerId === ownerId ? session.custom : null;
+  const current = custom ? undefined : calendar.current;
+  const rest = session.ownerId === ownerId ? session.rest : null;
   const energy = useEnergy(day), history = useRescueHistory(), invalidate = useInvalidateSchedule(), cache = useQueryClient();
-  const matchingSession = session.ownerId === ownerId && session.itemId === current?.id;
+  const matchingSession = session.ownerId === ownerId && session.itemId === (custom?.id ?? current?.id);
   const startedAt=matchingSession?session.startedAt:null,savedSeconds=matchingSession?session.savedSeconds:0;
   const [immersive, setImmersive] = useState(false), [fullscreenError, setFullscreenError] = useState<unknown>(null);
   const focusRoot = useRef<HTMLDivElement>(null);
@@ -35,22 +45,60 @@ export function FocusPage() {
   useEffect(() => { if (!immersive) return; function escape(event: KeyboardEvent) { if (event.key === "Escape") exitImmersion(); } document.addEventListener("keydown", escape); return () => document.removeEventListener("keydown", escape); }, [immersive]);
   useEffect(() => { const root = focusRoot.current; return () => { if (document.fullscreenElement === root && document.exitFullscreen) void document.exitFullscreen().catch(() => undefined); }; }, []);
   const running = startedAt !== null, elapsed = savedSeconds;
-  useWakeLock(immersive || running);
-  const total = (current?.durationMinutes ?? 25) * 60;
+  useWakeLock(immersive || running || !!rest);
+  const total = session.run?.totalSeconds ?? custom?.totalSeconds ?? (current?.durationMinutes ?? preferences.defaultFocusMinutes) * 60;
   useFocusBoundaryClock(setNow, schedule.data?.items, timezone);
-  const update = useMutation({mutationFn: async ({ itemId, status }: { itemId: string; ownerId: string; status: "in_progress" | "completed" }) => {
+  type StatusChange = { itemId: string; ownerId: string; epoch: number; status: "in_progress" | "completed"; title: string; total: number; segment: FocusSegment | null };
+  function isCurrent(identity: { ownerId: string; epoch: number }) { const auth = useAuthStore.getState(); return auth.user?.id === identity.ownerId && auth.sessionEpoch === identity.epoch; }
+  const update = useMutation({retry: false, mutationFn: async (variables: StatusChange) => {
+    if (!isCurrent(variables)) throw new Error("账户已切换，请在当前账户重新确认操作。");
+    const { itemId, status } = variables;
     return unwrap(await apiClient.PATCH("/api/v1/schedule/items/{id}", { params: { path: { id: itemId } }, body: { status } }));
   }, onSuccess: (data, variables) => {
     // A response can arrive after navigation, a time boundary, or account changes.
     // Always bind to the requested item and ignore a previous account's response.
-    if (useAuthStore.getState().user?.id !== variables.ownerId || data.item.userId !== variables.ownerId) return;
+    if (!isCurrent(variables) || data.item.userId !== variables.ownerId) return;
     cache.setQueriesData<ApiComponents["ScheduleItemListResponse"]>({ queryKey: queryKeys.schedule.itemsRoot }, old => old && ({ ...old, items: old.items.map(item => item.id === variables.itemId ? data.item : item) }));
-    if (variables.status === "in_progress") { setNow(Date.now()); session.start(variables.ownerId,variables.itemId,data.item.startAt); }
-    else if (useFocusSession.getState().ownerId === variables.ownerId && useFocusSession.getState().itemId === variables.itemId) session.clear();
+    if (variables.status === "in_progress") { setNow(Date.now()); session.start(variables.ownerId,variables.itemId,data.item.startAt,{ title: variables.title, totalSeconds: variables.total }); }
+    else {
+      recordFocusSegment(variables.segment, true, cache);
+      if (useFocusSession.getState().ownerId === variables.ownerId && useFocusSession.getState().itemId === variables.itemId) session.clear();
+    }
     void invalidate();
+  }, onError: (_error, variables) => {
+    if (variables.status === "completed" && isCurrent(variables)) recordFocusSegment(variables.segment, false, cache);
   }});
-  function pause() { session.pause(); }
-  function changeStatus(status: "in_progress" | "completed") { if (current) update.mutate({ itemId: current.id, ownerId, status }); }
+  const updatePending = update.isPending && update.variables?.ownerId === ownerId && update.variables.epoch === sessionEpoch;
+  function pause() { recordFocusSegment(session.pause(), false, cache); }
+  function startWork() {
+    if (useFocusSession.getState().startedAt !== null || updatePending) return;
+    if (custom) session.start(ownerId, custom.id, new Date().toISOString(), { title: custom.title, goalId: custom.goalId, custom: true, totalSeconds: custom.totalSeconds });
+    else if (guest && current) session.start(ownerId, current.id, current.startAt, { title: current.title, totalSeconds: total });
+    else if (current) update.mutate({ itemId: current.id, ownerId, epoch: sessionEpoch, status: "in_progress", title: current.title, total, segment: null });
+  }
+  function complete() {
+    if (updatePending) return;
+    const segment = session.pause();
+    if (guest) session.clear();
+    else if (current) update.mutate({ itemId: current.id, ownerId, epoch: sessionEpoch, status: "completed", title: current.title, total, segment });
+    else if (custom) { recordFocusSegment(segment, true, cache); session.clear(); }
+  }
+  const nextBreakLong = (session.completedPeriods + 1) % preferences.longBreakInterval === 0;
+  function startRest() {
+    if ((!running && savedSeconds === 0) || updatePending || rest) return;
+    pause();
+    session.beginRest((nextBreakLong ? preferences.longBreakMinutes : preferences.shortBreakMinutes) * 60, nextBreakLong ? "long" : "short");
+  }
+  function finishRest() {
+    const latest = useFocusSession.getState().rest;
+    if (!rest || latest?.key !== rest.key || !isCurrent(rest)) return;
+    session.endRest();
+    if (preferences.autoStartNextFocus) startWork();
+  }
+  function countdownComplete() {
+    const run = useFocusSession.getState().run;
+    if (run && run.ownerId === ownerId && run.epoch === sessionEpoch) notifyFocusCompletion({ ownerId, sessionEpoch, segmentId: run.countdownCycleId, title: run.title });
+  }
   function itemTime(startAt: string, endAt?: string) {
     const startDay = localDate(startAt, timezone), endDay = endAt ? localDate(endAt, timezone) : startDay;
     const start = `${startDay === day ? "" : `${displayDay(startDay, { month: "long", day: "numeric" })} `}${localTime(startAt, timezone)}`;
@@ -69,22 +117,26 @@ export function FocusPage() {
     <section className="metric-grid" aria-label="今日安排概览">{metrics.map(({label,value,note,icon:Icon})=><div key={label} className="surface-card metric-card"><div className="metric-label">{label}</div><div className="focus-metric-reading"><p className="metric-value">{value}</p><p className="metric-note" title={note}>{note}</p></div><span className="metric-icon"><Icon size={22}/></span></div>)}</section>
     <div className="focus-columns"><div className="focus-main-column"><section className="surface-card focus-control">{immersive && <div className="focus-immersion-toolbar"><p>仅简化本页显示，不会屏蔽系统通知或控制其他应用。</p><div><Button variant="ghost" size="sm" disabled={typeof document.documentElement.requestFullscreen !== "function"} onClick={() => void enterFullscreen()}>浏览器全屏</Button><Button variant="outline" size="sm" onClick={exitImmersion}>退出沉浸</Button></div><InlineError error={fullscreenError} /></div>}
       {calendar.stoppedMessage && <Notice>{calendar.stoppedMessage}</Notice>}
-      {calendar.loading ? <LoadingState label="正在读取日历专注任务"/> : calendar.error && !current ? <ErrorState error={calendar.error} retry={()=>void calendar.retry()}/> : current ? <>
-        <div className="focus-calendar-association"><span aria-label="日历关联状态"><CalendarCheck size={14}/>智能日历 · {association}</span><Link to={`/calendar?day=${localDate(current.startAt,timezone)}&detail=${encodeURIComponent(current.id)}`} aria-label="在智能日历中查看当前事项">查看事项 <ArrowRight size={13}/></Link></div>
-        <div className="flex flex-wrap justify-between gap-2"><div className="flex gap-2"><span className="badge badge-info">{loadLabels[current.cognitiveLoad]}</span><span className="badge">{categoryLabels[current.category]}</span></div><span className="badge" aria-label="当前事项时间"><Clock3 size={12}/>{itemTime(current.startAt,current.endAt)}</span></div>
+      {guest && <Notice>游客专注仅保留在本次预览中，不计入云端统计。</Notice>}
+      <FocusCustomForm key={`${ownerId}:${sessionEpoch}`} ownerId={ownerId} defaultMinutes={preferences.defaultFocusMinutes} disabled={running || !!rest || updatePending}/>
+      {records.filter(record => record.parts > 1 && record.part === 0).map(record => <Notice key={`split-${record.key}`}>「{record.body.title}」的超长专注已按每段最多 24 小时拆为 {record.parts} 段，完整保留计时。{records.filter(part => part.runKey === record.runKey).every(part => part.status === "saved" || records.some(copy => copy.key === part.supersededBy && copy.status === "saved")) ? "全部已保存。" : "保存进度见下方。"}</Notice>)}
+      {records.filter(record => record.status !== "saved" && !record.supersededBy).map(record => <div className="focus-save-status" key={record.key} role="status"><p>{record.status === "failed" ? "专注片段尚未保存，已保留原始计时，可重试。" : "正在保存专注片段…"} {record.body.title} · {record.body.durationSeconds} 秒</p>{record.status === "failed" && <><InlineError error={record.error}/><Button variant="outline" size="sm" onClick={() => void sendFocusRecord(record.key, cache)} aria-label={`重试保存 ${record.body.title}`}>重试保存</Button>{canDetachRejectedFocusRecord(record) && <><p>另存会解除本片段的日程和目标关联，保留标题及计时。</p><Button variant="outline" size="sm" onClick={() => saveFocusRecordWithoutLinks(record.key, cache)}>解除失效关联后另存</Button></>}</>}</div>)}
+      {calendar.loading && !custom ? <LoadingState label="正在读取日历专注任务"/> : calendar.error && !current && !custom ? <ErrorState error={calendar.error} retry={()=>void calendar.retry()}/> : current || custom ? <>
+        {current ? <><div className="focus-calendar-association"><span aria-label="日历关联状态"><CalendarCheck size={14}/>智能日历 · {association}</span><Link to={`/calendar?day=${localDate(current.startAt,timezone)}&detail=${encodeURIComponent(current.id)}`} aria-label="在智能日历中查看当前事项">查看事项 <ArrowRight size={13}/></Link></div>
+        <div className="flex flex-wrap justify-between gap-2"><div className="flex gap-2"><span className="badge badge-info">{loadLabels[current.cognitiveLoad]}</span><span className="badge">{categoryLabels[current.category]}</span></div><span className="badge" aria-label="当前事项时间"><Clock3 size={12}/>{itemTime(current.startAt,current.endAt)}</span></div></> : <div className="focus-calendar-association"><span>自定义专注 · 默认 {Math.round(total / 60)} 分钟{custom?.goalId ? " · 已关联目标" : ""}</span>{calendar.current && <Button variant="ghost" size="sm" disabled={running || !!rest || updatePending} onClick={() => choose(calendar.current!.id)}>返回日历事项</Button>}</div>}
         {calendar.error && <InlineError error={calendar.error}/>}
-        <h1 className="focus-task-title">{current?.title??"把注意力，留给重要的事。"}</h1>
-        <div className="focus-timer-panel"><div className="segmented" aria-label="计时方式"><button type="button" aria-pressed={mode==="flow"} disabled={running} onClick={()=>setMode("flow")}>正向心流</button><button type="button" aria-pressed={mode==="countdown"} disabled={running} onClick={()=>setMode("countdown")}>任务倒计时</button><button type="button" aria-pressed={immersive} onClick={() => immersive ? exitImmersion() : setImmersive(true)}>沉浸 · 勿扰</button></div>
-          <FocusTimer key={ownerId} startedAt={startedAt} savedSeconds={savedSeconds} total={total} mode={mode}/>
-          <div className="focus-timer-actions"><Button disabled={!current||update.isPending} onClick={()=>running?pause():changeStatus("in_progress")} pending={update.isPending&&update.variables?.status==="in_progress"}>{running?<Pause size={17}/>:<Play size={17}/>}<span>{running?"暂停专注":elapsed?"继续专注":"开始专注"}</span></Button><Button variant="outline" disabled={!current||update.isPending} onClick={()=>changeStatus("completed")} aria-label="完成当前任务"><CheckCheck size={17}/><span>完成</span></Button></div>
-          <InlineError error={update.error}/>
+        <h1 className="focus-task-title">{custom?.title ?? current?.title}</h1>
+        <div className="focus-timer-panel">{rest ? <p className="focus-rest-label">{rest.kind === "long" ? "长" : "短"}休息中 · 休息不计入专注时长</p> : <div className="segmented" aria-label="计时方式"><button type="button" aria-pressed={mode==="flow"} disabled={running} onClick={()=>setMode("flow")}>正向心流</button><button type="button" aria-pressed={mode==="countdown"} disabled={running} onClick={()=>setMode("countdown")}>任务倒计时</button><button type="button" aria-pressed={immersive} onClick={() => immersive ? exitImmersion() : setImmersive(true)}>沉浸 · 勿扰</button></div>}
+          {rest ? <FocusTimer key={`${ownerId}:${sessionEpoch}:rest`} startedAt={rest.startedAt} savedSeconds={0} total={rest.totalSeconds} mode="countdown" completionId={rest.key} onComplete={finishRest} resting/> : <FocusTimer key={`${ownerId}:${sessionEpoch}:work`} startedAt={startedAt} savedSeconds={savedSeconds} total={total} mode={mode} completionId={session.run?.countdownCycleId} onComplete={countdownComplete}/>}
+          <div className="focus-timer-actions">{rest ? <Button variant="outline" onClick={() => session.endRest()}>结束休息</Button> : <><Button disabled={updatePending} onClick={()=>running?pause():startWork()} pending={updatePending&&update.variables?.status==="in_progress"}>{running?<Pause size={17}/>:<Play size={17}/>}<span>{running?"暂停专注":elapsed?"继续专注":"开始专注"}</span></Button><Button variant="outline" disabled={updatePending} onClick={complete} aria-label="完成当前任务"><CheckCheck size={17}/><span>{custom ? "结束专注" : "完成"}</span></Button><Button variant="ghost" disabled={updatePending || (!running && !savedSeconds)} onClick={startRest}>开始{nextBreakLong ? `长休息 · ${preferences.longBreakMinutes}` : `短休息 · ${preferences.shortBreakMinutes}`} 分钟</Button></>}</div>
+          <InlineError error={update.variables?.epoch === sessionEpoch ? update.error : null}/>
         </div>
-        <div className="focus-task-detail"><CircleCheck size={19}/><div><strong>{current.notes||"为这一件事，留一段不被打扰的时间。"}</strong><p>本次计时仅记录当前会话，不作为今日实际专注总时长。</p></div></div>
+        <div className="focus-task-detail"><CircleCheck size={19}/><div><strong>{current?.notes||"为这一件事，留一段不被打扰的时间。"}</strong><p>{guest ? "本次预览仅作本地计时，不会更改日程或云端记录。" : "运行满 60 秒后暂停，或完成任务的有效计时会保存至云端；休息不计时。"}</p></div></div>
       </> : <div className="focus-empty-control"><CircleCheck size={30}/><h1>今天没有更多日程</h1><p className="focus-empty-note">未来 62 天内暂无待专注事项。</p><div><Button variant="ghost" size="sm" aria-label="检查今日日程" onClick={()=>void calendar.retry()}><RefreshCw size={14}/>检查</Button><Link to="/calendar?new=1" className="button button-ghost button-sm"><CalendarCheck size={14}/>去安排第一段专注</Link></div></div>}
-    </section><FocusSteps ownerId={ownerId} taskId={current?.id} timezone={timezone} /><FocusSoundscape ownerId={ownerId} /><section className="surface-card focus-task-list"><header className="card-header"><h2 className="card-title">今日任务进程 <span className="badge ml-2">{items.filter(i=>i.status==="completed").length} / {items.length} 已完成</span></h2><Link to="/calendar" className="text-xs text-secondary">查看完整日历 <ArrowRight size={13} className="inline"/></Link></header><div className="focus-task-rows">{items.map(i=><button type="button" key={i.id} disabled={running||update.isPending||i.status==="completed"||Date.parse(i.endAt)<=now} onClick={()=>choose(i.id)} className={`focus-task-row ${current?.id===i.id?"selected":""} ${i.status==="completed"?"completed":""}`}><span className="task-check">{i.status==="completed"?<CircleCheck size={18}/>:<span/>}</span><span><strong>{i.title}</strong><small>{localTime(i.startAt,timezone)} · 计划 {i.durationMinutes} 分钟 · {categoryLabels[i.category]}</small></span><span className="badge">{i.status==="completed"?"已完成":current?.id===i.id?"当前任务":Date.parse(i.endAt)<=now?"已过时段":"选择专注"}</span></button>)}{items.length===0&&<p className="p-5 text-xs text-on-surface-variant">日程会显示在这里。已完成记录不会被替换为示例数据。</p>}</div></section></div>
+    </section><FocusSteps ownerId={ownerId} taskId={current?.id} timezone={timezone} /><FocusSoundscape ownerId={ownerId} /><section className="surface-card focus-task-list"><header className="card-header"><h2 className="card-title">今日任务进程 <span className="badge ml-2">{items.filter(i=>i.status==="completed").length} / {items.length} 已完成</span></h2><Link to="/calendar" className="text-xs text-secondary">查看完整日历 <ArrowRight size={13} className="inline"/></Link></header><div className="focus-task-rows">{items.map(i=><button type="button" key={i.id} disabled={running||!!rest||updatePending||i.status==="completed"||Date.parse(i.endAt)<=now} onClick={()=>choose(i.id)} className={`focus-task-row ${current?.id===i.id?"selected":""} ${i.status==="completed"?"completed":""}`}><span className="task-check">{i.status==="completed"?<CircleCheck size={18}/>:<span/>}</span><span><strong>{i.title}</strong><small>{localTime(i.startAt,timezone)} · 计划 {i.durationMinutes} 分钟 · {categoryLabels[i.category]}</small></span><span className="badge">{i.status==="completed"?"已完成":current?.id===i.id?"当前任务":Date.parse(i.endAt)<=now?"已过时段":"选择专注"}</span></button>)}{items.length===0&&<p className="p-5 text-xs text-on-surface-variant">日程会显示在这里。已完成记录不会被替换为示例数据。</p>}</div></section></div>
     <aside className="focus-side-column"><section className="surface-card focus-energy"><header className="flex items-center justify-between gap-2"><h2 className="card-title">认知状态与恢复策略</h2><span className="badge badge-success">{energy.data?tierLabels[energy.data.tier]:"等待计算"}</span></header>{energy.isError?<ErrorState error={energy.error} retry={()=>void energy.refetch()}/>:energy.isPending?<LoadingState label="正在读取精力状态"/>:<><div className="focus-energy-score"><span>今日精力储备</span><strong>{energy.data.score}<small> / 100</small></strong></div><progress max={100} value={energy.data.score} aria-label="今日精力储备"/><div className="focus-energy-advice"><BatteryCharging size={16}/><strong>{freshnessLabels[energy.data.dataFreshness]}</strong><p>{energy.data.drivers.summary}</p></div><Link to="/energy" className="text-xs text-secondary">查看来源与节律曲线 <ArrowRight size={12} className="inline"/></Link></>}<QuickFeelingFeedback ownerId={ownerId} /></section>
     <section className="surface-card focus-protection"><ShieldCheck size={20}/><div><h2>给专注一点保护</h2><p>临时有事？先比较调整方案，再决定是否重排。</p><Link to="/calendar?rescue=1">查看救援方案 <ArrowRight size={12}/></Link></div></section>
-    <section className="surface-card"><header className="card-header"><h2 className="card-title">后续待办流水线</h2><span className="badge">{upcoming.length} 项</span></header><div className="focus-upcoming">{upcoming.slice(0,5).map(i=><button type="button" key={i.id} disabled={running||update.isPending} onClick={()=>choose(i.id)}><span className={`upcoming-line category-${i.category}`}/><div><strong>{i.title}</strong><small>{categoryLabels[i.category]} · {i.durationMinutes} 分钟</small></div><time dateTime={i.startAt}>{itemTime(i.startAt)}</time></button>)}{upcoming.length===0&&<p>暂时没有更多待办，专注于眼前的这一刻。</p>}</div></section>
+    <section className="surface-card"><header className="card-header"><h2 className="card-title">后续待办流水线</h2><span className="badge">{upcoming.length} 项</span></header><div className="focus-upcoming">{upcoming.slice(0,5).map(i=><button type="button" key={i.id} disabled={running||!!rest||updatePending} onClick={()=>choose(i.id)}><span className={`upcoming-line category-${i.category}`}/><div><strong>{i.title}</strong><small>{categoryLabels[i.category]} · {i.durationMinutes} 分钟</small></div><time dateTime={i.startAt}>{itemTime(i.startAt)}</time></button>)}{upcoming.length===0&&<p>暂时没有更多待办，专注于眼前的这一刻。</p>}</div></section>
     <FocusMicrotaskCard /><FocusTeamCard /><Link to="/calendar?new=1" className="surface-card focus-plan-link"><Timer size={21}/><span><strong>留出下一段专注</strong><small>在时间地图里，为重要的事预留位置</small></span><Zap size={16}/></Link></aside></div>
   </div>;
 }

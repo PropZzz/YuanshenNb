@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shixu-app/server/internal/api"
+	"github.com/shixu-app/server/internal/db"
 )
 
 var (
@@ -314,14 +315,23 @@ func (s *Service) DeleteMicrotask(ctx context.Context, user, id uuid.UUID) error
 	return nil
 }
 func (s *Service) ListMoodEntries(ctx context.Context, user uuid.UUID, from, to time.Time, limit int) ([]api.MoodEntryDTO, error) {
+	page, err := s.ListMoodEntriesPage(ctx, user, from, to, limit, "")
+	return page.Items, err
+}
+
+func (s *Service) ListMoodEntriesPage(ctx context.Context, user uuid.UUID, from, to time.Time, limit int, cursor string) (api.MoodEntryListResponse, error) {
 	if !from.IsZero() && !to.IsZero() && from.After(to) {
-		return nil, ErrValidation
+		return api.MoodEntryListResponse{}, ErrValidation
 	}
 	if limit == 0 {
 		limit = 100
 	}
 	if limit < 1 || limit > 500 {
-		return nil, ErrValidation
+		return api.MoodEntryListResponse{}, ErrValidation
+	}
+	cursorAt, cursorID, err := db.DecodeCursor(cursor)
+	if err != nil {
+		return api.MoodEntryListResponse{}, ErrValidation
 	}
 	var start, end *time.Time
 	if !from.IsZero() {
@@ -330,20 +340,28 @@ func (s *Service) ListMoodEntries(ctx context.Context, user uuid.UUID, from, to 
 	if !to.IsZero() {
 		end = &to
 	}
-	rows, err := s.pool.Query(ctx, "SELECT "+moodColumns+" FROM mood_entries WHERE user_id=$1 AND ($2::timestamptz IS NULL OR recorded_at >= $2) AND ($3::timestamptz IS NULL OR recorded_at <= $3) ORDER BY recorded_at DESC,id DESC LIMIT $4", user, start, end, limit)
+	rows, err := s.pool.Query(ctx, "SELECT "+moodColumns+" FROM mood_entries WHERE user_id=$1 AND ($2::timestamptz IS NULL OR recorded_at >= $2) AND ($3::timestamptz IS NULL OR recorded_at <= $3) AND ($4::timestamptz IS NULL OR (recorded_at,id) < ($4,$5)) ORDER BY recorded_at DESC,id DESC LIMIT $6", user, start, end, cursorAt, cursorID, limit+1)
 	if err != nil {
-		return nil, err
+		return api.MoodEntryListResponse{}, err
 	}
 	defer rows.Close()
-	out := []api.MoodEntryDTO{}
+	out := api.MoodEntryListResponse{Items: []api.MoodEntryDTO{}}
 	for rows.Next() {
 		g, e := scanMood(rows)
 		if e != nil {
-			return nil, e
+			return api.MoodEntryListResponse{}, e
 		}
-		out = append(out, g)
+		out.Items = append(out.Items, g)
 	}
-	return out, rows.Err()
+	if err = rows.Err(); err != nil {
+		return api.MoodEntryListResponse{}, err
+	}
+	if len(out.Items) > limit {
+		out.Items = out.Items[:limit]
+		last := out.Items[len(out.Items)-1]
+		out.NextCursor = db.EncodeCursor(last.RecordedAt, last.ID)
+	}
+	return out, nil
 }
 func (s *Service) CreateMoodEntry(ctx context.Context, user uuid.UUID, in api.CreateMoodEntryRequest) (api.MoodEntryDTO, error) {
 	switch in.Emotion {

@@ -11,6 +11,15 @@
   .focus-main-column { grid-column: span 8; }
   .focus-side-column { grid-column: span 4; }
   .focus-control { padding: 24px; }
+  .focus-custom-tools { display: grid; gap: 12px; margin-bottom: 16px; }
+  .focus-custom-tools > .button { justify-self: start; }
+  .focus-custom-form { display: grid; gap: 12px; padding: 16px; background: var(--rc-surface-container-low); border-radius: 10px; }
+  .focus-custom-form label { display: grid; gap: 6px; font-size: 12px; color: var(--rc-on-surface-variant); }
+  .focus-custom-form input, .focus-custom-form select { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--rc-line); border-radius: 8px; background: var(--rc-surface); color: var(--rc-on-surface); }
+  .focus-custom-form p, .focus-save-status p, .focus-rest-label { font-size: 12px; line-height: 1.7; color: var(--rc-on-surface-variant); }
+  .focus-custom-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+  .focus-save-status { display: grid; gap: 8px; padding: 12px; margin-bottom: 12px; background: var(--rc-surface-container-low); border-radius: 8px; overflow-wrap: anywhere; }
+  .focus-save-status > .button { justify-self: start; }
   .focus-calendar-association { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; color: inherit; font-size: 12px; }
   .focus-calendar-association > span, .focus-calendar-association > a { display: inline-flex; align-items: center; gap: 6px; }
   .focus-calendar-association > a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
@@ -90,6 +99,7 @@
   .focus-page .metric-note { font-size: 10px; }
 }
 @media (max-width: 779px) {
+  .focus-custom-tools .button { min-height: 40px; }
   .focus-page > .metric-grid { display: none; }
   .focus-columns { grid-template-columns: minmax(0,1fr); gap: 18px; }
   .focus-task-title { font-size: 21px; }

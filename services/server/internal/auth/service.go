@@ -133,6 +133,7 @@ func (s *Service) Refresh(ctx context.Context, token, device string) (Tokens, er
 	var id, family uuid.UUID
 	var expires time.Time
 	var revoked *time.Time
+	var previousDevice string
 	e = tx.QueryRow(ctx, "SELECT user_id FROM refresh_tokens WHERE token_hash=$1", TokenHash(token)).Scan(&id)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return Tokens{}, ErrRefresh
@@ -143,7 +144,7 @@ func (s *Service) Refresh(ctx context.Context, token, device string) (Tokens, er
 	if _, e = tx.Exec(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", id); e != nil {
 		return Tokens{}, e
 	}
-	e = tx.QueryRow(ctx, "SELECT family_id,expires_at,revoked_at FROM refresh_tokens WHERE token_hash=$1 AND user_id=$2 FOR UPDATE", TokenHash(token), id).Scan(&family, &expires, &revoked)
+	e = tx.QueryRow(ctx, "SELECT family_id,expires_at,revoked_at,device_name FROM refresh_tokens WHERE token_hash=$1 AND user_id=$2 FOR UPDATE", TokenHash(token), id).Scan(&family, &expires, &revoked, &previousDevice)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return Tokens{}, ErrRefresh
 	}
@@ -168,6 +169,9 @@ func (s *Service) Refresh(ctx context.Context, token, device string) (Tokens, er
 	user, e := scanUser(tx.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id=$1", id))
 	if e != nil {
 		return Tokens{}, e
+	}
+	if device == "" {
+		device = previousDevice
 	}
 	out, e := s.issue(ctx, tx, user, family, device)
 	if e != nil {

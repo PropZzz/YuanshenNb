@@ -7,6 +7,7 @@ import type { WsConnectionState } from "@/api/ws";
 import { ToastProvider } from "@/components/ui/toast";
 import { applyThemeToDom, useAuthStore } from "@/stores/auth-store";
 import { AppShell } from "./workbench-shell";
+import { DEFAULT_USER_PREFERENCES } from "@/features/settings/user-preferences";
 
 const realtime = vi.hoisted(() => ({ state: "connected" as WsConnectionState }));
 vi.mock("@/api/use-realtime", () => ({ useRealtime: () => ({ state: realtime.state, alert: null, dismissAlert: vi.fn() }) }));
@@ -18,7 +19,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 beforeEach(() => {
   useAuthStore.getState().setSession("shell-token", profile); realtime.state = "connected"; online = true;
   vi.spyOn(navigator, "onLine", "get").mockImplementation(() => online);
-  vi.stubGlobal("scrollTo", vi.fn()); vi.stubGlobal("fetch", vi.fn(async () => json({ ok: true, dbStatus: "up" })));
+  vi.stubGlobal("scrollTo", vi.fn()); vi.stubGlobal("fetch", vi.fn(async (request: Request) => json(new URL(request.url).pathname === "/api/v1/auth/preferences" ? { userId: profile.id, ...DEFAULT_USER_PREFERENCES, updatedAt: null } : { ok: true, dbStatus: "up" })));
 });
 afterEach(() => { cleanup(); cache?.clear(); useAuthStore.getState().clearSession(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 function mount(path = "/focus", locked = false) {

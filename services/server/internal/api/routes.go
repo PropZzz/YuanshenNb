@@ -51,6 +51,18 @@ type UserProfileOutput struct {
 	Body UserProfile
 }
 
+type ListAuthSessionsInput struct {
+	RefreshCookie string `cookie:"rc_refresh_token" hidden:"true"`
+}
+
+type AuthSessionListOutput struct {
+	Body AuthSessionListResponse
+}
+
+type RevokeAuthSessionInput struct {
+	FamilyID uuid.UUID `path:"familyId" format:"uuid"`
+}
+
 type UpdateMeInput struct {
 	Body UpdateMeRequest
 }
@@ -295,6 +307,8 @@ type AuthHandlers interface {
 	LogoutUser(ctx context.Context, in *LogoutInput) (*LogoutOutput, error)
 	GetCurrentUser(ctx context.Context, in *struct{}) (*UserProfileOutput, error)
 	UpdateCurrentUser(ctx context.Context, in *UpdateMeInput) (*UserProfileOutput, error)
+	ListAuthSessions(ctx context.Context, in *ListAuthSessionsInput) (*AuthSessionListOutput, error)
+	RevokeAuthSession(ctx context.Context, in *RevokeAuthSessionInput) (*struct{}, error)
 	IssueWsTicket(ctx context.Context, in *struct{}) (*WsTicketOutput, error)
 }
 
@@ -342,6 +356,7 @@ type RouteHandlers struct {
 	Energy     EnergyHandlers
 	Review     ReviewHandlers
 	Planning   PlanningHandlers
+	Focus      FocusHandlers
 	Schedule   ScheduleHandlers
 	Workspaces WorkspacesHandlers
 }
@@ -403,6 +418,9 @@ func RegisterContractRoutes(humaAPI huma.API, h RouteHandlers, opts RouteOptions
 	}
 	if h.Planning != nil || opts.AllowUnimplementedStubs {
 		registerPlanningRoutes(protectedGroup, h.Planning)
+	}
+	if h.Focus != nil || opts.AllowUnimplementedStubs {
+		registerFocusRoutes(protectedGroup, h.Focus)
 	}
 	if h.Schedule != nil || opts.AllowUnimplementedStubs {
 		registerScheduleRoutes(protectedGroup, h.Schedule)
@@ -481,6 +499,29 @@ func registerAuthPublicRoutes(api huma.API, h AuthHandlers) {
 
 func registerAuthProtectedRoutes(api huma.API, h AuthHandlers) {
 	isNil := h == nil
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listAuthSessions",
+		Method:      http.MethodGet,
+		Path:        "/api/v1/auth/sessions",
+		Summary:     "列出当前账户未吊销且未过期的登录会话族（仅审计元数据）",
+		Tags:        []string{"Auth"},
+		Errors:      []int{http.StatusUnauthorized},
+	}, pick(h, isNil, func(x AuthHandlers) func(context.Context, *ListAuthSessionsInput) (*AuthSessionListOutput, error) {
+		return x.ListAuthSessions
+	}))
+
+	huma.Register(api, huma.Operation{
+		OperationID:   "revokeAuthSession",
+		Method:        http.MethodDelete,
+		Path:          "/api/v1/auth/sessions/{familyId}",
+		Summary:       "吊销当前账户指定登录会话族的全部 Refresh Token",
+		Tags:          []string{"Auth"},
+		DefaultStatus: http.StatusNoContent,
+		Errors:        []int{http.StatusUnauthorized, http.StatusNotFound, http.StatusUnprocessableEntity},
+	}, pick(h, isNil, func(x AuthHandlers) func(context.Context, *RevokeAuthSessionInput) (*struct{}, error) {
+		return x.RevokeAuthSession
+	}))
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "logoutUser",

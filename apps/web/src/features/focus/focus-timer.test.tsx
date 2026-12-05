@@ -31,6 +31,18 @@ afterEach(() => { cleanup(); document.title = initialTitle; vi.unstubAllGlobals(
 const tick = async (milliseconds: number) => { await act(async () => { vi.advanceTimersByTime(milliseconds); }); };
 
 describe("focus timer background feedback", () => {
+  it("calls completion once for a segment and reports an expired restored segment", async () => {
+    const complete = vi.fn(), startedAt = Date.now();
+    const view = render(<FocusTimer startedAt={startedAt} savedSeconds={0} total={2} mode="countdown" completionId="first-run" onComplete={complete} />);
+    await tick(2_000); await tick(3_000);
+    expect(complete).toHaveBeenCalledTimes(1);
+    view.rerender(<FocusTimer startedAt={startedAt} savedSeconds={0} total={2} mode="countdown" completionId="first-run" onComplete={complete} />);
+    expect(complete).toHaveBeenCalledTimes(1);
+    view.unmount();
+    render(<FocusTimer startedAt={startedAt} savedSeconds={0} total={2} mode="countdown" completionId="restored-run" onComplete={complete} />);
+    expect(complete).toHaveBeenCalledTimes(2);
+  });
+
   it("updates the title with isolated second ticks and restores it on pause", async () => {
     const startedAt = Date.now(); let pageRenders = 0;
     function Page({ running }: { running: boolean }) { pageRenders++; return <FocusTimer startedAt={running ? startedAt : null} savedSeconds={0} total={60} mode="flow" />; }

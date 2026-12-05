@@ -56,6 +56,24 @@ export interface paths {
         patch: operations["updateCurrentUser"];
         trace?: never;
     };
+    "/api/v1/auth/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get cloud workbench preferences, or safe unsaved defaults */
+        get: operations["getUserPreferences"];
+        /** Replace all current user's cloud workbench preferences */
+        put: operations["updateUserPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -85,6 +103,40 @@ export interface paths {
         /** 注册新账号并初始化默认精力节律档案 */
         post: operations["registerUser"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 列出当前账户未吊销且未过期的登录会话族（仅审计元数据） */
+        get: operations["listAuthSessions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/sessions/{familyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** 吊销当前账户指定登录会话族的全部 Refresh Token */
+        delete: operations["revokeAuthSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -173,6 +225,24 @@ export interface paths {
         get: operations["getTodayEnergy"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/focus/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List current user's measured focus segments by startedAt, newest first */
+        get: operations["listFocusSessions"];
+        put?: never;
+        /** Record a measured focus segment with optional user-scoped idempotency */
+        post: operations["recordFocusSession"];
         delete?: never;
         options?: never;
         head?: never;
@@ -616,6 +686,28 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AuthSessionDTO: {
+            /**
+             * Format: date-time
+             * @description 会话族首次签发时间（轮换后保持不变）
+             */
+            createdAt: string;
+            /** @description 有效 Cookie 匹配当前用户的活跃令牌；无 Cookie 时为 false */
+            current: boolean;
+            deviceName: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: uuid */
+            familyId: string;
+            /**
+             * Format: date-time
+             * @description 会话族最近一次令牌签发时间
+             */
+            lastRefreshedAt: string;
+        };
+        AuthSessionListResponse: {
+            items: components["schemas"]["AuthSessionDTO"][];
+        };
         AuthTokensResponse: {
             accessToken: string;
             /** Format: int64 */
@@ -870,6 +962,32 @@ export interface components {
         /** @enum {string} */
         Flexibility: "hard_locked" | "flexible" | "focus_shield";
         /** @enum {string} */
+        FocusMode: "flow" | "countdown";
+        FocusSessionDTO: {
+            completedTask: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: int64 */
+            durationSeconds: number;
+            /** Format: date-time */
+            endedAt: string;
+            /** Format: uuid */
+            goalId: string | null;
+            /** Format: uuid */
+            id: string;
+            mode: components["schemas"]["FocusMode"];
+            /** Format: uuid */
+            scheduleItemId: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            title: string;
+            /** Format: uuid */
+            userId: string;
+        };
+        FocusSessionListResponse: {
+            items: components["schemas"]["FocusSessionDTO"][];
+        };
+        /** @enum {string} */
         FocusShieldSource: "preferred_window" | "auto_peak";
         FocusShieldWindow: {
             /** Format: int64 */
@@ -1065,6 +1183,8 @@ export interface components {
         MoodEntryKind: "checkin" | "breathing";
         MoodEntryListResponse: {
             items: components["schemas"]["MoodEntryDTO"][];
+            /** @description 按 recordedAt、id 倒序的下一页游标；省略表示已返回全部记录 */
+            nextCursor?: string;
         };
         OverloadAlert: {
             /** Format: int64 */
@@ -1080,7 +1200,7 @@ export interface components {
         /** @enum {string} */
         PlanningUpdateAction: "created" | "updated" | "deleted" | "batch_created";
         /** @enum {string} */
-        PlanningUpdateScope: "goals" | "microtasks" | "mood";
+        PlanningUpdateScope: "goals" | "microtasks" | "mood" | "focus" | "preferences";
         /** @enum {string} */
         Priority: "P0" | "P1" | "P2" | "P3";
         PrivacyEnergyBucket: {
@@ -1123,6 +1243,30 @@ export interface components {
         RecommendMeetingResponse: {
             blockingDiagnostics: components["schemas"]["BlockingDiagnostic"][];
             recommendations: components["schemas"]["GoldenWindowRecommendation"][];
+        };
+        RecordFocusSessionRequest: {
+            completedTask: boolean;
+            /**
+             * Format: int64
+             * @description Measured running seconds, at most floor(endedAt - startedAt) in seconds
+             */
+            durationSeconds: number;
+            /**
+             * Format: date-time
+             * @description Must be later than startedAt
+             */
+            endedAt: string;
+            /** Format: uuid */
+            goalId?: string | null;
+            mode: components["schemas"]["FocusMode"];
+            /** Format: uuid */
+            scheduleItemId?: string | null;
+            /**
+             * Format: date-time
+             * @description Measured segment start; its date in the user's timezone owns the complete segment, even across midnight
+             */
+            startedAt: string;
+            title: string;
         };
         RefreshTokenRequest: {
             deviceName?: string;
@@ -1303,6 +1447,39 @@ export interface components {
             /** Format: int64 */
             recordedDays: number;
         };
+        ReviewFocusDailyPoint: {
+            /** Format: double */
+            focusMinutes: number;
+            /** Format: date */
+            localDay: string;
+            /** Format: int64 */
+            sessionCount: number;
+        };
+        ReviewFocusSummary: {
+            /**
+             * Format: double
+             * @description Period totalFocusMinutes / schedule.totalPlannedMinutes when both are positive; otherwise null
+             */
+            accuracyRatio: number | null;
+            /** @description Real local startedAt dates only, ascending; complete segments belong to their start date even across midnight */
+            daily: components["schemas"]["ReviewFocusDailyPoint"][];
+            /** @description Requested period's measured seconds / 60 grouped by non-null goalId; empty object without linked records */
+            minutesByGoalId: {
+                [key: string]: number;
+            };
+            /** Format: int64 */
+            sessionCount: number;
+            /**
+             * Format: int64
+             * @description Consecutive local startedAt dates ending at to, using full prior history; zero if to has no segment
+             */
+            streakDays: number;
+            /**
+             * Format: double
+             * @description Measured seconds / 60 for segments whose startedAt local date is in the requested period; no rounding
+             */
+            totalFocusMinutes: number;
+        };
         ReviewRescueByReason: {
             /** Format: int64 */
             team_meeting_overload: number;
@@ -1378,6 +1555,7 @@ export interface components {
         };
         ReviewSummaryResponse: {
             energy: components["schemas"]["ReviewEnergySummary"];
+            focus: components["schemas"]["ReviewFocusSummary"];
             /** Format: date */
             from: string;
             rescue: components["schemas"]["ReviewRescueSummary"];
@@ -1597,6 +1775,19 @@ export interface components {
             status?: components["schemas"]["ScheduleStatus"];
             title?: string;
         };
+        UpdateUserPreferencesRequest: {
+            autoStartNextFocus: boolean;
+            browserNotificationsEnabled: boolean;
+            /** Format: int64 */
+            defaultFocusMinutes: number;
+            /** Format: int64 */
+            longBreakInterval: number;
+            /** Format: int64 */
+            longBreakMinutes: number;
+            quietDuringFocus: boolean;
+            /** Format: int64 */
+            shortBreakMinutes: number;
+        };
         UpdateWorkspaceMemberConfigRequest: {
             privacyLevel: components["schemas"]["PrivacyLevel"];
         };
@@ -1608,6 +1799,26 @@ export interface components {
             durationMinutes: number;
             notes?: string;
             title: string;
+        };
+        UserPreferencesDTO: {
+            autoStartNextFocus: boolean;
+            browserNotificationsEnabled: boolean;
+            /** Format: int64 */
+            defaultFocusMinutes: number;
+            /** Format: int64 */
+            longBreakInterval: number;
+            /** Format: int64 */
+            longBreakMinutes: number;
+            quietDuringFocus: boolean;
+            /** Format: int64 */
+            shortBreakMinutes: number;
+            /**
+             * Format: date-time
+             * @description Null for safe defaults that have not yet been saved
+             */
+            updatedAt: string | null;
+            /** Format: uuid */
+            userId: string;
         };
         UserProfile: {
             /** Format: date-time */
@@ -1987,6 +2198,104 @@ export interface operations {
             };
         };
     };
+    getUserPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateUserPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateUserPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPreferencesDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
     refreshTokens: {
         parameters: {
             query?: never;
@@ -2064,6 +2373,109 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listAuthSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSessionListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    revokeAuthSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                familyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2352,6 +2764,122 @@ export interface operations {
             };
             /** @description Unauthorized */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    listFocusSessions: {
+        parameters: {
+            query?: {
+                /** @description Inclusive startedAt lower bound */
+                from?: string;
+                /** @description Exclusive startedAt upper bound; must be later than from when both are supplied */
+                to?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSessionListResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    recordFocusSession: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Optional user-scoped retry key; identical payload returns the original record with 201, different payload returns 409 */
+                "Idempotency-Key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordFocusSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FocusSessionDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2953,6 +3481,8 @@ export interface operations {
                 from?: string;
                 to?: string;
                 limit?: number;
+                /** @description 上一页响应的 nextCursor；分页时保留相同 from、to 与 limit */
+                cursor?: string;
             };
             header?: never;
             path?: never;

@@ -55,6 +55,32 @@ describe("guest API boundary", () => {
     const fetcher = vi.fn().mockImplementation(async () => new Response("{}", { status: 418 }));
     return { fetcher, client: createApiClient({ baseUrl: "http://localhost", fetch: fetcher }) };
   }
+  it("serves local focus history and safe preferences, while all new writes stay readonly", async () => {
+    const { client, fetcher } = setup();
+    const preferences = unwrap(await client.GET("/api/v1/auth/preferences"));
+    expect(preferences).toMatchObject({ userId: "guest-preview", defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false });
+    const sessions = unwrap(await client.GET("/api/v1/focus/sessions"));
+    expect(sessions.items.length).toBeGreaterThan(0);
+    expect(sessions.items.every(item => item.title.startsWith("演示 ·") && item.userId === "guest-preview")).toBe(true);
+    const summary = unwrap(await client.GET("/api/v1/review/summary", { params: { query: { from: "2026-11-24", to: "2026-11-30" } } }));
+    expect(summary.focus.totalFocusMinutes).toBeGreaterThan(0); expect(summary.focus.daily.length).toBeGreaterThan(0);
+    expect(summary.focus.totalFocusMinutes).toBe(sessions.items.reduce((sum, item) => sum + item.durationSeconds, 0) / 60);
+    const entry = sessions.items[0];
+    for (const response of [await client.PUT("/api/v1/auth/preferences", { body: preferences }), await client.POST("/api/v1/focus/sessions", { body: { title: entry.title, mode: entry.mode, startedAt: entry.startedAt, endedAt: entry.endedAt, durationSeconds: entry.durationSeconds, completedTask: false }, headers: { "Idempotency-Key": "guest-readonly" } })]) {
+      expect(response.response.status).toBe(403); expect(response.error).toMatchObject({ code: "GUEST_PREVIEW_READONLY" });
+    }
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("lists one clearly labelled local session and blocks revocation without a network request", async () => {
+    const { client, fetcher } = setup();
+    const sessions = unwrap(await client.GET("/api/v1/auth/sessions"));
+    expect(sessions.items).toHaveLength(1);
+    expect(sessions.items[0]).toMatchObject({ deviceName: "当前演示会话", current: true });
+    expect(Object.keys(sessions.items[0]).sort()).toEqual(["familyId", "deviceName", "createdAt", "lastRefreshedAt", "expiresAt", "current"].sort());
+    const result = await client.DELETE("/api/v1/auth/sessions/{familyId}", { params: { path: { familyId: sessions.items[0].familyId } } });
+    expect(result.response.status).toBe(403); expect(result.error).toMatchObject({ code: "GUEST_PREVIEW_READONLY" });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
   it("serves labelled planning and mood samples locally, preserving filters and energy", async () => {
     const { client, fetcher } = setup();
     const before = unwrap(await client.GET("/api/v1/energy/today"));

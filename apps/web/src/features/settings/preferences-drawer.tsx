@@ -9,6 +9,8 @@ import { Drawer } from "@/components/ui/drawer";
 import { InlineError } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { applyThemeToDom, useAuthStore } from "@/stores/auth-store";
+import { BrowserNotificationControls } from "./browser-notification-controls";
+import { isCurrentPreferencesIdentity, usePreferencesEditor, type PreferencesIdentity } from "./user-preferences";
 import "./preferences.css";
 
 const themes: { value: ApiComponents["ThemeMode"]; title: string; icon: string }[] = [
@@ -23,8 +25,14 @@ function UnavailableSwitch({ title, description }: { title: string; description:
 }
 
 export function PreferencesDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const ownerId = useAuthStore(state => state.user?.id), sessionEpoch = useAuthStore(state => state.sessionEpoch);
+  return <PreferencesWorkspace key={`${ownerId}:${sessionEpoch}`} open={open} onClose={onClose} />;
+}
+
+function PreferencesWorkspace({ open, onClose }: { open: boolean; onClose: () => void }) {
   const user = useAuthStore(state => state.user), savedTheme = useAuthStore(state => state.themeMode), cache = useQueryClient();
   const guest = useAuthStore(state => state.status === "guest"), { push } = useToast();
+  const editor = usePreferencesEditor({ enabled: open });
   const guestAppearanceNotice = "游客模式仅本机临时预览外观，登录后可跨设备保存";
   const [draft, setDraft] = useState(savedTheme);
   useEffect(() => {
@@ -33,13 +41,20 @@ export function PreferencesDrawer({ open, onClose }: { open: boolean; onClose: (
     return () => applyThemeToDom(useAuthStore.getState().themeMode);
   }, [open, user?.id]);
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async ({ identity, theme }: { identity: PreferencesIdentity; theme: ApiComponents["ThemeMode"] }) => {
+      if (!isCurrentPreferencesIdentity(identity)) throw new Error("账户已切换，请重新确认设置。");
       if (!user) throw new Error("请登录后保存账户外观");
-      return unwrap(await apiClient.PATCH("/api/v1/auth/me", { body: { themeMode: draft } }));
+      if (editor.dirty) await editor.save();
+      if (!isCurrentPreferencesIdentity(identity)) throw new Error("账户已切换，请重新确认设置。");
+      if (!guest && theme === savedTheme) return null;
+      const updated = unwrap(await apiClient.PATCH("/api/v1/auth/me", { body: { themeMode: theme } }));
+      if (!isCurrentPreferencesIdentity(identity)) throw new Error("账户已切换，请重新确认设置。");
+      return updated;
     },
-    onSuccess: updated => {
+    onSuccess: (updated, variables) => {
+      if (!isCurrentPreferencesIdentity(variables.identity)) return;
       const auth = useAuthStore.getState();
-      if (auth.accessToken && auth.user?.id === updated.id) {
+      if (updated && auth.accessToken && auth.user?.id === updated.id) {
         auth.setSession(auth.accessToken, updated);
         cache.setQueryData(queryKeys.auth.me, updated);
       }
@@ -47,15 +62,16 @@ export function PreferencesDrawer({ open, onClose }: { open: boolean; onClose: (
     },
   });
   function preview(theme: ApiComponents["ThemeMode"]) { setDraft(theme); save.reset(); if (guest) useAuthStore.getState().setThemeMode(theme); else applyThemeToDom(theme); }
-  function close() { if (save.isPending) return; applyThemeToDom(useAuthStore.getState().themeMode); save.reset(); if (guest) push({ title: guestAppearanceNotice, tone: "info" }); onClose(); }
-  return <Drawer open={open} onOpenChange={next => { if (!next) close(); }} width={420} className="preferences-drawer" title="系统偏好与设置" description="个性化您的工作台外观、语言与系统偏好" footer={<div className="preferences-footer"><Button variant="ghost" disabled={save.isPending} onClick={() => preview("system")}>恢复默认设置</Button><Button variant="secondary" pending={save.isPending} onClick={() => save.mutate()}>保存并应用配置</Button></div>}>
+  const pending = save.isPending || editor.isPending;
+  function close() { if (pending) return; applyThemeToDom(useAuthStore.getState().themeMode); save.reset(); editor.reset(); if (guest) push({ title: guestAppearanceNotice, tone: "info" }); onClose(); }
+  return <Drawer open={open} onOpenChange={next => { if (!next) close(); }} width={420} className="preferences-drawer" title="系统偏好与设置" description="个性化您的工作台外观、语言与系统偏好" footer={<div className="preferences-footer"><Button variant="ghost" disabled={pending} onClick={() => { preview("system"); editor.restoreDefaults(); }}>恢复默认设置</Button><Button variant="secondary" pending={pending} onClick={() => { editor.cancelPendingUpdates(); save.mutate({ identity: { ownerId: editor.ownerId, sessionEpoch: editor.sessionEpoch }, theme: draft }); }}>保存并应用配置</Button></div>}>
     <div className="preferences-sections">
       {guest && <p className="preference-note" role="status">{guestAppearanceNotice}</p>}
-      <section><h3><Symbol>translate</Symbol>语言与国际化</h3><div className="preference-segment preference-languages"><button type="button" className="selected" disabled><Symbol>check</Symbol>简体中文 (当前)</button><button type="button" disabled aria-label="English" title="当前账户API未提供语言偏好保存">English</button></div><p className="preference-unavailable">语言切换暂未接入账户保存接口。</p></section>
-      <section><div className="preference-section-line"><h3><Symbol>notifications_active</Symbol>系统通知与外部提醒</h3><span className="preference-reserved">预留能力</span></div><div className="preference-box"><UnavailableSwitch title="桌面系统推送通知" description="任务即将超时或缓冲即将耗尽时弹出" /><UnavailableSwitch title="浏览器 Web Push 静默同步" description="在后台接收工作台的更新与提醒" /><p className="preference-note"><Symbol>info</Symbol>通知推送尚未接入保存接口，当前不会发送外部提醒。</p></div></section>
+      <section><h3><Symbol>translate</Symbol>语言与国际化</h3><p className="preference-note">当前界面使用简体中文，暂不支持切换语言。</p></section>
+      <section><h3><Symbol>notifications_active</Symbol>系统通知与外部提醒</h3><div className="preference-box"><BrowserNotificationControls editor={editor} disabled={pending} /><label className="preference-switch-row preference-active-row"><span><strong>专注时段免打扰</strong><small>专注运行时静默普通同步提示，保留过载保护提醒</small></span><input type="checkbox" aria-label="专注时段免打扰" checked={editor.draft.quietDuringFocus} disabled={pending || editor.isLoading || (!editor.data && editor.isError)} onChange={event => editor.setDraft({ ...editor.draft, quietDuringFocus: event.target.checked })} /></label></div></section>
       <section><h3><Symbol>palette</Symbol>外观模式与强调色</h3><div className="preference-segment preference-themes" aria-label="外观模式">{themes.map(theme => <button type="button" key={theme.value} className={draft === theme.value ? "selected" : ""} aria-label={theme.title} aria-pressed={draft === theme.value} disabled={save.isPending} onClick={() => preview(theme.value)}><Symbol>{theme.icon}</Symbol>{theme.title}</button>)}</div><div className="preference-palette-label"><span>强调主题色板</span><strong>深青色 (Deep Forest Teal)</strong></div><div className="preference-swatches">{swatches.map((swatch, index) => <button type="button" key={swatch.name} aria-label={swatch.name} title={`${swatch.name} · 当前服务器未提供保存接口`} disabled className={index === 0 ? "selected" : ""} style={{ backgroundColor: swatch.color }}>{index === 0 && <Symbol>check</Symbol>}</button>)}</div><p className="preference-unavailable">主题可预览并保存；强调色暂未提供账户保存接口。</p></section>
       <section><h3><Symbol>instant_mix</Symbol>时序引擎行为偏好</h3><div className="preference-box"><UnavailableSwitch title="开启紧急任务自动三方案推演" description="遭遇冲突事件时，预计算可比较的缓冲转移方案" /><div className="preference-locked"><div><strong>重排前显示代价比较确认</strong><span>严禁静默覆盖</span><p>任何时间表重排均须人工审视确认</p></div><Symbol>lock</Symbol></div><UnavailableSwitch title="日程写入自动创建撤销快照" description="每次重编排保存快照，支持安全回滚" /><p className="preference-unavailable">以上开关暂不可配置。方案比较、明确确认与救援快照由现有服务端规则执行。</p></div></section>
-      <InlineError error={save.error} />
+      <InlineError error={save.error ?? editor.error} />
     </div>
   </Drawer>;
 }

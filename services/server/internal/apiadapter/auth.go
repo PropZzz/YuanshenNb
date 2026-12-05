@@ -64,6 +64,8 @@ func problem(err error) error {
 		return api.NewProblem(409, api.ErrEmailAlreadyExists, "email is already registered")
 	case errors.Is(err, auth.ErrValidation):
 		return api.NewProblem(422, api.ErrValidationFailed, "profile fields are invalid")
+	case errors.Is(err, auth.ErrSessionNotFound):
+		return api.NewProblem(404, api.ErrNotFound, "session family was not found")
 	}
 	var p *api.ProblemDetail
 	if errors.As(err, &p) {
@@ -124,6 +126,25 @@ func (a *Auth) GetCurrentUser(ctx context.Context, _ *struct{}) (*api.UserProfil
 		return nil, problem(e)
 	}
 	return &api.UserProfileOutput{Body: userDTO(u)}, nil
+}
+
+func (a *Auth) ListAuthSessions(ctx context.Context, in *api.ListAuthSessionsInput) (*api.AuthSessionListOutput, error) {
+	sessions, err := a.service.ListSessions(ctx, auth.UserID(ctx), in.RefreshCookie)
+	if err != nil {
+		return nil, problem(err)
+	}
+	items := make([]api.AuthSessionDTO, 0, len(sessions))
+	for _, session := range sessions {
+		items = append(items, api.AuthSessionDTO{FamilyID: session.FamilyID, DeviceName: session.DeviceName, CreatedAt: session.CreatedAt, LastRefreshedAt: session.LastRefreshedAt, ExpiresAt: session.ExpiresAt, Current: session.Current})
+	}
+	return &api.AuthSessionListOutput{Body: api.AuthSessionListResponse{Items: items}}, nil
+}
+
+func (a *Auth) RevokeAuthSession(ctx context.Context, in *api.RevokeAuthSessionInput) (*struct{}, error) {
+	if err := a.service.RevokeSession(ctx, auth.UserID(ctx), in.FamilyID); err != nil {
+		return nil, problem(err)
+	}
+	return nil, nil
 }
 func (a *Auth) UpdateCurrentUser(ctx context.Context, in *api.UpdateMeInput) (*api.UserProfileOutput, error) {
 	var theme *string
