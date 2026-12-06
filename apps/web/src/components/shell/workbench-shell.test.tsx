@@ -8,6 +8,7 @@ import { ToastProvider } from "@/components/ui/toast";
 import { applyThemeToDom, useAuthStore } from "@/stores/auth-store";
 import { AppShell } from "./workbench-shell";
 import { DEFAULT_USER_PREFERENCES } from "@/features/settings/user-preferences";
+import { AssistantModal } from "@/features/assistant/assistant-modal";
 
 const realtime = vi.hoisted(() => ({ state: "connected" as WsConnectionState }));
 vi.mock("@/api/use-realtime", () => ({ useRealtime: () => ({ state: realtime.state, alert: null, dismissAlert: vi.fn() }) }));
@@ -34,6 +35,17 @@ function expectState(state: string) {
 
 it("marks only a healthy authenticated realtime connection as connected", async () => {
   mount(); await screen.findByText("实时同步已连接"); expectState("is-connected");
+});
+
+it("opens AI capture with Ctrl Shift A and registers the action without creating a schedule", async () => {
+  // Resolve the split module before measuring the shell interaction. Browser
+  // coverage exercises the actual cold-load boundary; modal tests cover its UI.
+  expect(AssistantModal).toBeTypeOf("function");
+  mount(); await screen.findByText("实时同步已连接");
+  expect(screen.getByRole("button", { name: "打开 AI 调度助手" })).toBeDefined();
+  fireEvent.keyDown(window, { key: "a", ctrlKey: true, shiftKey: true });
+  await screen.findByRole("dialog", { name: "AI 调度助手" });
+  expect((vi.mocked(fetch).mock.calls as [Request][]).some(([request]) => new URL(request.url).pathname.endsWith("/schedule/items") && request.method === "POST")).toBe(false);
 });
 it.each(["connecting", "disconnected"] as const)("marks %s realtime as reconnecting after health succeeds", async state => {
   realtime.state = state; mount(); await screen.findByText("实时同步重连中"); expectState("is-reconnecting");

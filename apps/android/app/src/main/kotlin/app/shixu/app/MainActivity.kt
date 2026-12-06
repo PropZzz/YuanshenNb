@@ -45,6 +45,9 @@ import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.SmartToy
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -106,6 +109,13 @@ import app.shixu.feature.schedule.ScheduleViewModel
 import app.shixu.feature.team.TeamScreen
 import app.shixu.feature.settings.SettingsScreen
 import dagger.hilt.android.AndroidEntryPoint
+import app.shixu.feature.capture.QuickCaptureActivity
+import app.shixu.core.network.ShixuJson
+import app.shixu.core.network.generated.models.RescueOptionsRequest
+import app.shixu.core.network.generated.models.AssistantUIContext
+import app.shixu.feature.assistant.AssistantHostNavigator
+import app.shixu.feature.assistant.AssistantLaunchRequest
+import app.shixu.feature.team.TeamViewModel
 
 private data class ShixuDestination(
     val route: String,
@@ -135,6 +145,8 @@ private data class DeepLinkRequest(
     val route: String,
     val openRescue: Boolean = false,
     val rescueReason: RescueTriggerReason? = null,
+    val rescuePrefill: RescueOptionsRequest? = null,
+    val sessionKey: String? = null,
 )
 
 @AndroidEntryPoint
@@ -175,6 +187,10 @@ class MainActivity : ComponentActivity() {
             route = route,
             openRescue = openRescue,
             rescueReason = reason,
+            rescuePrefill = intent.getStringExtra(QuickCaptureActivity.EXTRA_RESCUE_PREFILL)?.let { raw ->
+                runCatching { ShixuJson.json.decodeFromString<RescueOptionsRequest>(raw) }.getOrNull()
+            },
+            sessionKey = intent.getStringExtra(QuickCaptureActivity.EXTRA_SESSION_KEY),
         )
     }
 }
@@ -256,11 +272,19 @@ private fun ShixuMainScaffold(
     onDeepLinkConsumed: () -> Unit,
     onDismissOverloadBanner: () -> Unit,
     scheduleViewModel: ScheduleViewModel = activityHiltViewModel(),
+    assistantNavigator: AssistantHostNavigator = activityHiltViewModel(),
+    teamViewModel: TeamViewModel = activityHiltViewModel(),
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: DESTINATIONS.first().route
     val calendar by scheduleViewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val team by teamViewModel.uiState.collectAsStateWithLifecycle()
+    fun openAssistant(request: AssistantLaunchRequest) {
+        val hint = request.uiContext?.copy(activeWorkspaceId = request.uiContext.activeWorkspaceId ?: team.activeWorkspace?.id)
+        assistantNavigator.open(context, request.copy(uiContext = hint))
+    }
 
     fun navigateToTab(route: String) {
         if (backStackEntry?.destination?.route == route) return
@@ -283,7 +307,8 @@ private fun ShixuMainScaffold(
             navigateToTab(dl.route)
         }
         if (dl.openRescue) {
-            scheduleViewModel.openRescueSheet(dl.rescueReason ?: RescueTriggerReason.wearable_fatigue)
+            if (dl.rescuePrefill != null && dl.sessionKey != null) scheduleViewModel.openCaptureRescue(dl.rescuePrefill, dl.sessionKey)
+            else scheduleViewModel.openRescueSheet(dl.rescueReason ?: RescueTriggerReason.wearable_fatigue)
         }
         onDeepLinkConsumed()
     }
@@ -309,6 +334,9 @@ private fun ShixuMainScaffold(
                         color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     ConnectionBadge(connectionState, offline = isOfflineEnergy)
+                    IconButton(onClick = { openAssistant(AssistantLaunchRequest(AssistantUIContext(activeRoute = currentRoute, focusedDay = if (currentRoute == "calendar") calendar.selectedDay else calendar.today))) }) {
+                        Icon(Icons.Outlined.SmartToy, contentDescription = "AI 调度助手")
+                    }
                     if (currentRoute != "calendar") {
                         FilledIconButton(
                             onClick = {
@@ -372,7 +400,7 @@ private fun ShixuMainScaffold(
                     )
                 }
                 composable("calendar") {
-                    CalendarScreen()
+                    CalendarScreen(onOpenAssistant = ::openAssistant)
                 }
                 composable("team") {
                     TeamScreen()
@@ -380,7 +408,7 @@ private fun ShixuMainScaffold(
                 composable("energy") {
                     EnergyScreen(onOpenReview = {
                         navController.navigate("review") { launchSingleTop = true }
-                    })
+                    }, onOpenAssistant = ::openAssistant)
                 }
                 composable("review") {
                     ReviewScreen(onBack = { navController.popBackStack() })

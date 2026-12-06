@@ -93,8 +93,9 @@ class SyncPreferencesStore @Inject constructor(
         }
     }
 
-    suspend fun clearUserScopedData() {
+    suspend fun clearUserScopedData(stillCurrent: () -> Boolean = { true }) {
         dataStore.edit { prefs ->
+            if (!stillCurrent()) return@edit
             prefs.remove(KEY_HC_CHANGES_TOKEN)
             prefs.remove(KEY_HC_INITIAL_SYNCED)
             prefs.remove(KEY_HC_LAST_SYNC_MS)

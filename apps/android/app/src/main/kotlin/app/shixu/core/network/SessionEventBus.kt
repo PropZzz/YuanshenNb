@@ -8,9 +8,10 @@ import javax.inject.Singleton
 
 sealed interface SessionEvent {
     val detail: String
+    val generation: Long
 
-    data class TokenReuseDetected(override val detail: String) : SessionEvent
-    data class SessionExpired(override val detail: String) : SessionEvent
+    data class TokenReuseDetected(override val detail: String, override val generation: Long) : SessionEvent
+    data class SessionExpired(override val detail: String, override val generation: Long) : SessionEvent
 }
 
 /**

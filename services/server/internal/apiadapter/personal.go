@@ -13,6 +13,7 @@ import (
 	"github.com/shixu-app/server/internal/realtime"
 	"github.com/shixu-app/server/internal/schedule"
 	"log/slog"
+	"strings"
 	"time"
 )
 
@@ -36,12 +37,16 @@ func personalProblem(err error) error {
 		})
 	}
 	switch {
+	case errors.Is(err, schedule.ErrIdempotency):
+		return api.NewProblem(409, api.ErrConflict, "Idempotency-Key already refers to a different schedule request")
+	case errors.Is(err, schedule.ErrIdempotencyKey):
+		return api.NewProblem(422, api.ErrValidationFailed, "Idempotency-Key must be at most 200 characters without surrounding whitespace")
 	case errors.Is(err, schedule.ErrPresentation):
 		return api.NewProblem(422, api.ErrValidationFailed, "schedule attribute or goal link is invalid")
 	case errors.Is(err, schedule.ErrNotFound):
 		return api.NewProblem(404, api.ErrNotFound, "schedule or snapshot was not found")
 	case errors.Is(err, schedule.ErrOverlap):
-		return api.NewProblem(409, api.ErrConflictScheduleOverlap, "time overlaps a locked schedule or meeting")
+		return api.NewProblem(409, api.ErrConflictScheduleOverlap, "time overlaps an existing schedule")
 	case errors.Is(err, schedule.ErrManaged):
 		return api.NewProblem(409, api.ErrMeetingManagedByProposal, "manage this meeting through its proposal")
 	case errors.Is(err, schedule.ErrTime):
@@ -182,21 +187,54 @@ func (p *Personal) ListScheduleItems(ctx context.Context, in *api.ListScheduleIt
 }
 func (p *Personal) CreateScheduleItem(ctx context.Context, in *api.CreateScheduleItemInput) (*api.ScheduleMutationOutput, error) {
 	id := auth.UserID(ctx)
-	it, e := p.calendar.Create(ctx, id, in.Body)
+	create := p.calendar.CreateWithKey
+	if in.RequireConflictFree {
+		create = p.calendar.CreateConflictFreeWithKey
+	}
+	it, created, e := create(ctx, id, in.IdempotencyKey, in.Body)
 	if e != nil {
 		return nil, personalProblem(e)
 	}
-	p.Mutation(ctx, id, it.StartAt, it.EndAt, "item_created", []uuid.UUID{it.ID})
+	if created {
+		p.Mutation(ctx, id, it.StartAt, it.EndAt, "item_created", []uuid.UUID{it.ID})
+	}
 	day, baseline, e := p.calendar.Baseline(ctx, id, it.StartAt)
 	if e != nil {
 		return nil, personalProblem(e)
 	}
-	return &api.ScheduleMutationOutput{Status: 201, Body: api.ScheduleMutationResponse{Item: it, BaselineLocalDay: day, BaselineVersion: baseline}}, nil
+	status := 200
+	if created {
+		status = 201
+	}
+	return &api.ScheduleMutationOutput{Status: status, Body: api.ScheduleMutationResponse{Item: it, BaselineLocalDay: day, BaselineVersion: baseline}}, nil
 }
+
+func expectedScheduleVersion(value string) (*time.Time, error) {
+	if value == "" {
+		return nil, nil
+	}
+	if value != strings.TrimSpace(value) {
+		return nil, api.NewProblem(422, api.ErrValidationFailed, "X-Expected-Updated-At must be an RFC3339 timestamp")
+	}
+	expected, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil || expected.IsZero() {
+		return nil, api.NewProblem(422, api.ErrValidationFailed, "X-Expected-Updated-At must be an RFC3339 timestamp")
+	}
+	return &expected, nil
+}
+
 func (p *Personal) UpdateScheduleItem(ctx context.Context, in *api.UpdateScheduleItemInput) (*api.ScheduleMutationOutput, error) {
+	expected, e := expectedScheduleVersion(in.ExpectedUpdatedAt)
+	if e != nil {
+		return nil, e
+	}
 	id := auth.UserID(ctx)
 	old, _ := p.calendar.Get(ctx, id, in.ID)
-	it, e := p.calendar.Update(ctx, id, in.ID, in.Body)
+	update := p.calendar.UpdateIfUnmodified
+	if in.RequireConflictFree {
+		update = p.calendar.UpdateConflictFreeIfUnmodified
+	}
+	it, e := update(ctx, id, in.ID, expected, in.Body)
 	if e != nil {
 		return nil, personalProblem(e)
 	}
@@ -215,12 +253,16 @@ func (p *Personal) UpdateScheduleItem(ctx context.Context, in *api.UpdateSchedul
 	return &api.ScheduleMutationOutput{Status: 200, Body: api.ScheduleMutationResponse{Item: it, BaselineLocalDay: day, BaselineVersion: baseline}}, nil
 }
 func (p *Personal) DeleteScheduleItem(ctx context.Context, in *api.ScheduleItemIDInput) (*struct{}, error) {
+	expected, e := expectedScheduleVersion(in.ExpectedUpdatedAt)
+	if e != nil {
+		return nil, e
+	}
 	id := auth.UserID(ctx)
 	it, e := p.calendar.Get(ctx, id, in.ID)
 	if e != nil {
 		return nil, personalProblem(e)
 	}
-	if e = p.calendar.Delete(ctx, id, in.ID); e != nil {
+	if e = p.calendar.DeleteIfUnmodified(ctx, id, in.ID, expected); e != nil {
 		return nil, personalProblem(e)
 	}
 	p.Mutation(ctx, id, it.StartAt, it.EndAt, "item_cancelled", []uuid.UUID{it.ID})

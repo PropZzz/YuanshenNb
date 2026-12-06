@@ -8,6 +8,7 @@ import (
 	"github.com/shixu-app/server/internal/api"
 	"github.com/shixu-app/server/internal/config"
 	"github.com/shixu-app/server/internal/testutil"
+	"net/http"
 	"net/http/httptest"
 	"regexp"
 	"strings"
@@ -18,6 +19,14 @@ import (
 func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	pool := testutil.Postgres(t)
 	cfg := config.Load()
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"candidates": []any{map[string]any{"content": map[string]any{"parts": []any{map[string]any{"text": `{"transcript":"","drafts":[{"title":"HTTP captured draft","notes":"","category":"routine","cognitiveLoad":"low","flexibility":"flexible","startAt":"2026-12-07T09:00:00Z","endAt":"2026-12-07T09:30:00Z","deadlineAt":null,"reminderMinutes":10,"presentation":null,"missingFields":[]}],"warnings":[]}`}}}}}})
+	}))
+	defer provider.Close()
+	cfg.AIProvider = "gemini"
+	cfg.AIGeminiAPIKey = "test-only"
+	cfg.AIGeminiBaseURL = provider.URL
+	cfg.AIAllowPrivateURLs = true
 	router := NewRouter(cfg, newRuntimeDeps(cfg, pool))
 	successfulOperations := map[string]bool{}
 	idsInPath := regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
@@ -56,8 +65,9 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	protected = append(protected, [2]string{"GET", "/review/summary"}, [2]string{"GET", "/goals"}, [2]string{"POST", "/goals"}, [2]string{"PATCH", "/goals/" + id}, [2]string{"DELETE", "/goals/" + id}, [2]string{"GET", "/microtasks"}, [2]string{"POST", "/microtasks"}, [2]string{"POST", "/microtasks/batch"}, [2]string{"PATCH", "/microtasks/" + id}, [2]string{"DELETE", "/microtasks/" + id}, [2]string{"GET", "/mood/entries"}, [2]string{"POST", "/mood/entries"}, [2]string{"DELETE", "/mood/entries/" + id})
 	protected = append(protected, [2]string{"GET", "/auth/sessions"}, [2]string{"DELETE", "/auth/sessions/" + id})
 	protected = append(protected, [2]string{"GET", "/focus/sessions"}, [2]string{"POST", "/focus/sessions"}, [2]string{"GET", "/auth/preferences"}, [2]string{"PUT", "/auth/preferences"})
-	if len(protected) != 47 {
-		t.Fatalf("expected all 47 protected operations, got %d", len(protected))
+	protected = append(protected, [2]string{"GET", "/schedule/capture/capabilities"}, [2]string{"POST", "/schedule/capture/parse"})
+	if len(protected) != 49 {
+		t.Fatalf("expected all 49 protected operations, got %d", len(protected))
 	}
 	for _, route := range protected {
 		res := call(route[0], "/api/v1"+route[1], "", nil)
@@ -87,6 +97,8 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect(call("GET", "/api/v1/auth/me", tokens.AccessToken, nil), 200)
+	expect(call("GET", "/api/v1/schedule/capture/capabilities", tokens.AccessToken, nil), 200)
+	expect(call("POST", api.CaptureParsePath, tokens.AccessToken, api.AICaptureParseRequest{Text: "tomorrow routine", ClientNow: time.Now().UTC(), Timezone: "UTC"}), 200)
 	sessionList := call("GET", "/api/v1/auth/sessions", tokens.AccessToken, nil)
 	expect(sessionList, 200)
 	var sessions api.AuthSessionListResponse
@@ -229,7 +241,7 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	expect(call("GET", "/api/v1/focus/sessions", tokens.AccessToken, nil), 200)
 	expect(call("DELETE", "/api/v1/auth/sessions/"+sessions.Items[0].FamilyID.String(), tokens.AccessToken, nil), 204)
 	expect(call("POST", "/api/v1/auth/logout", tokens.AccessToken, api.LogoutRequest{RefreshToken: tokens.RefreshToken}), 204)
-	if len(successfulOperations) != 51 {
-		t.Fatalf("expected successful database-backed coverage of all 51 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
+	if len(successfulOperations) != 53 {
+		t.Fatalf("expected successful database-backed coverage of all 53 HTTP operations; got %d: %v", len(successfulOperations), successfulOperations)
 	}
 }

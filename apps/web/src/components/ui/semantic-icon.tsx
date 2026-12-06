@@ -24,6 +24,8 @@ import {
   Headphones,
   Hourglass,
   Info,
+  Image,
+  Mic,
   KeyRound,
   Keyboard,
   Leaf,
@@ -61,6 +63,8 @@ import {
 
 const icons: Record<string, LucideIcon> = {
   add: Plus,
+  image: Image,
+  mic: Mic,
   add_task: ListTodo,
   alarm: AlarmClock,
   apps: Grid2X2,

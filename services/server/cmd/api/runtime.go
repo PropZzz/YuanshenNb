@@ -2,6 +2,8 @@ package main
 
 import (
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shixu-app/server/internal/aiassistant"
+	"github.com/shixu-app/server/internal/aicapture"
 	"github.com/shixu-app/server/internal/api"
 	"github.com/shixu-app/server/internal/apiadapter"
 	"github.com/shixu-app/server/internal/auth"
@@ -29,6 +31,15 @@ func newRuntimeDeps(cfg config.Config, pool *pgxpool.Pool) RouterDeps {
 	reviewHTTP := apiadapter.NewReview(review.NewService(pool))
 	planningHTTP := apiadapter.NewPlanning(planning.NewService(pool), hub)
 	focusHTTP := apiadapter.NewFocus(focus.NewService(pool), hub)
+	providers, err := aiassistant.NewProviderManager(pool, cfg, nil)
+	if err != nil {
+		panic("invalid AI provider encryption configuration: " + err.Error())
+	}
+	captureHTTP := apiadapter.NewCapture(aicapture.NewServiceWithResolver(pool, providers, cfg.AITimeout, cfg.AIRateLimitPerMinute))
+	assistantService := aiassistant.NewService(pool, providers, cfg.AITimeout, cfg.AIRateLimitPerMinute)
+	providers.SetEventPublisher(hub)
+	assistantService.SetEventPublisher(hub)
+	assistantHTTP := apiadapter.NewAssistant(assistantService, providers)
 	authHTTP.OnChange = personal.Recompute
-	return RouterDeps{Pinger: pool, Handlers: api.RouteHandlers{Auth: authHTTP, Biometrics: personal, Energy: personal, Review: reviewHTTP, Planning: planningHTTP, Focus: focusHTTP, Schedule: personal, Workspaces: team}, AuthMiddleware: authHTTP.Middleware, WSHandler: hub}
+	return RouterDeps{Pinger: pool, Handlers: api.RouteHandlers{Auth: authHTTP, Biometrics: personal, Energy: personal, Review: reviewHTTP, Planning: planningHTTP, Focus: focusHTTP, Schedule: personal, Capture: captureHTTP, Assistant: assistantHTTP, Workspaces: team}, AuthMiddleware: authHTTP.Middleware, WSHandler: hub, AssistantStreamHandler: apiadapter.NewAssistantStreamHandler(assistantService, authHTTP.Middleware, cfg.AICaptureMaxBodyBytes)}
 }

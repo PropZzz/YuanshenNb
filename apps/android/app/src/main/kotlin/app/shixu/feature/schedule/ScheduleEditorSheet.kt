@@ -55,6 +55,7 @@ fun ScheduleEditorSheet(
     onSave: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    onAdjustWithAI: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isTeamManaged = state.isTeamManagedMeeting
@@ -83,6 +84,7 @@ fun ScheduleEditorSheet(
                 },
                 style = MaterialTheme.typography.titleLarge,
             )
+            if (state.editingItem != null && onAdjustWithAI != null) OutlinedButton(onClick = onAdjustWithAI, enabled = !state.isSaving, modifier = Modifier.fillMaxWidth()) { Text("让 AI 调整此日程") }
 
             if (isTeamManaged) {
                 StateBanner(

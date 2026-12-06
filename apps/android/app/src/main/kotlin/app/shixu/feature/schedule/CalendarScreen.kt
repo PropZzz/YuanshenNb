@@ -67,10 +67,14 @@ import app.shixu.feature.schedule.importing.ScheduleImportSheet
 import app.shixu.feature.schedule.importing.ScheduleImportViewModel
 import java.time.LocalDate
 import java.time.ZoneId
+import app.shixu.feature.assistant.AssistantLaunchRequest
+import app.shixu.core.network.generated.models.AssistantUIContext
+import androidx.compose.material3.TextButton
 
 @Composable
 fun CalendarScreen(
     viewModel: ScheduleViewModel = activityHiltViewModel(),
+    onOpenAssistant: ((AssistantLaunchRequest) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val importViewModel: ScheduleImportViewModel = activityHiltViewModel()
@@ -112,6 +116,7 @@ fun CalendarScreen(
                     onImport = { showImport = true },
                     onRescue = { viewModel.openRescueSheet() },
                 )
+                if (onOpenAssistant != null) TextButton(onClick = { onOpenAssistant(AssistantLaunchRequest(AssistantUIContext(activeRoute = "calendar", focusedDay = state.selectedDay))) }) { Text("与 AI 讨论这天的安排") }
             }
             if (state.isOfflineReadOnly) {
                 item {
@@ -156,6 +161,7 @@ fun CalendarScreen(
                         alert = alert,
                         onOpenRescue = { viewModel.openRescueSheet(alert.triggerReason) },
                     )
+                    if (onOpenAssistant != null) TextButton(onClick = { onOpenAssistant(AssistantLaunchRequest(AssistantUIContext(activeRoute = "calendar", focusedDay = state.selectedDay), "今天精力过载，请核对我的日程和精力，帮我减负重排并给出待确认方案。", true)) }) { Text("让 AI 帮我减负重排") }
                 }
             }
 
@@ -200,6 +206,7 @@ fun CalendarScreen(
                 detailId = null
                 viewModel.openEditEditor(item)
             },
+            onAdjustWithAI = onOpenAssistant?.let { launch -> { detailId = null; launch(AssistantLaunchRequest(AssistantUIContext(activeRoute = "calendar", focusedDay = state.selectedDay, selectedItemId = item.id, selectedItemTitle = item.title), "请核对并帮我调整这个日程：${item.title}")) } },
         )
     }
 
@@ -210,6 +217,7 @@ fun CalendarScreen(
             onSave = viewModel::saveEditor,
             onDelete = viewModel::deleteEditingItem,
             onDismiss = viewModel::dismissEditor,
+            onAdjustWithAI = editorState.editingItem?.let { item -> onOpenAssistant?.let { launch -> { viewModel.dismissEditor(); launch(AssistantLaunchRequest(AssistantUIContext(activeRoute = "calendar", focusedDay = state.selectedDay, selectedItemId = item.id, selectedItemTitle = item.title), "请核对并帮我调整这个日程：${item.title}")) } } },
         )
     }
 

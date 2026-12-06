@@ -64,15 +64,15 @@ class ApiClient(
     constructor(
         baseUrl: String = defaultBasePath,
         okHttpClientBuilder: OkHttpClient.Builder? = null,
-        
+
         authNames: Array<String>
     ) : this(baseUrl, okHttpClientBuilder) {
         authNames.forEach { authName ->
-            val auth: Interceptor? = when (authName) { 
+            val auth: Interceptor? = when (authName) {
                 "BearerAuth" -> HttpBearerAuth("bearer")
-                
+
                 "RefreshTokenCookie" -> ApiKeyAuth("cookie", "rc_refresh_token")
-                
+
                 else -> throw RuntimeException("auth name $authName not found in available auth names")
             }
             if (auth != null) {
@@ -84,7 +84,7 @@ class ApiClient(
     constructor(
         baseUrl: String = defaultBasePath,
         okHttpClientBuilder: OkHttpClient.Builder? = null,
-        
+
         authName: String,
         bearerToken: String
     ) : this(baseUrl, okHttpClientBuilder, arrayOf(authName)) {

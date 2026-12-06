@@ -1,0 +1,210 @@
+package aiassistant
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"github.com/shixu-app/server/internal/aicapture"
+	"github.com/shixu-app/server/internal/api"
+	"github.com/shixu-app/server/internal/config"
+	"github.com/shixu-app/server/internal/testutil"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+type fakeTools struct{ calls int }
+
+func TestToolDefinitionsRequiredFieldsSerializeAsArrays(t *testing.T) {
+	raw, err := json.Marshal(toolDefinitions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document any
+	if err = json.Unmarshal(raw, &document); err != nil {
+		t.Fatal(err)
+	}
+	var inspect func(any, string)
+	inspect = func(value any, path string) {
+		switch node := value.(type) {
+		case map[string]any:
+			if required, exists := node["required"]; exists {
+				fields, ok := required.([]any)
+				if !ok {
+					t.Fatalf("%s.required must serialize as a JSON array, got %#v", path, required)
+				}
+				for _, field := range fields {
+					if _, ok := field.(string); !ok {
+						t.Fatalf("%s.required contains non-string %#v", path, field)
+					}
+				}
+			}
+			for key, child := range node {
+				inspect(child, path+"."+key)
+			}
+		case []any:
+			for _, child := range node {
+				inspect(child, path+"[]")
+			}
+		}
+	}
+	inspect(document, "tools")
+}
+
+func (f *fakeTools) Execute(_ context.Context, name string, args json.RawMessage) (any, []api.AssistantActionProposal, error) {
+	f.calls++
+	return map[string]any{"items": []any{}}, nil, nil
+}
+func TestNativeToolProtocolsPreserveCallContext(t *testing.T) {
+	for _, kind := range []string{"gemini", "openai_compat"} {
+		t.Run(kind, func(t *testing.T) {
+			count := 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				count++
+				var body map[string]any
+				json.NewDecoder(r.Body).Decode(&body)
+				raw, _ := json.Marshal(body)
+				if count == 1 {
+					if kind == "gemini" {
+						w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"list_schedules","args":{"from":"2026-12-06T00:00:00Z","to":"2026-12-07T00:00:00Z"}},"thoughtSignature":"keep-me"}]}}]}`))
+					} else {
+						w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":null,"reasoning_content":"keep-me","tool_calls":[{"id":"call_1","type":"function","function":{"name":"list_schedules","arguments":"{}"}}]}}]}`))
+					}
+					return
+				}
+				if !strings.Contains(string(raw), "keep-me") {
+					t.Error("native call context lost")
+				}
+				if kind == "gemini" {
+					w.Write([]byte(`{"candidates":[{"content":{"role":"model","parts":[{"text":"今天没有日程"}]}}]}`))
+				} else {
+					w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"今天没有日程"}}]}`))
+				}
+			}))
+			defer server.Close()
+			cfg := config.Config{AIProvider: kind, AIGeminiAPIKey: "key", AIGeminiBaseURL: server.URL, AIGeminiModel: "test", AIOpenAIAPIKey: "key", AIOpenAIBaseURL: server.URL, AIOpenAIModel: "test"}
+			tools := &fakeTools{}
+			out, err := runAgent(context.Background(), aicapture.ResolvedProvider{Config: cfg, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "今天日程", ClientNow: time.Now(), Timezone: "UTC"}, tools)
+			if err != nil || out.Content != "今天没有日程" || tools.calls != 1 || len(out.ToolTraces) != 1 {
+				t.Fatalf("invalid tool loop %+v %v calls=%d", out, err, tools.calls)
+			}
+		})
+	}
+}
+func TestNativeToolLoopBoundedAndTimeout(t *testing.T) {
+	count := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		count++
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","tool_calls":[{"id":"again","type":"function","function":{"name":"list_schedules","arguments":"{}"}}]}}]}`))
+	}))
+	defer server.Close()
+	tools := &fakeTools{}
+	_, err := runAgent(context.Background(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "key", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "x"}, tools)
+	if err == nil || count != 5 || tools.calls != 4 {
+		t.Fatalf("unbounded calls=%d tools=%d err=%v", count, tools.calls, err)
+	}
+}
+
+func TestAssistantASRTranscriptFeedsNativeToolConversation(t *testing.T) {
+	transcribed, chat := false, false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/audio/transcriptions" {
+			transcribed = true
+			if !strings.Contains(r.Header.Get("Content-Type"), "multipart/form-data") || r.Header.Get("Authorization") != "Bearer asr-key" {
+				t.Error("ASR configuration not used")
+			}
+			w.Write([]byte(`{"text":"看看我今天精力"}`))
+			return
+		}
+		chat = true
+		var body map[string]any
+		json.NewDecoder(r.Body).Decode(&body)
+		raw, _ := json.Marshal(body)
+		if !strings.Contains(string(raw), "看看我今天精力") || strings.Contains(string(raw), "input_audio") {
+			t.Errorf("transcript not applied: %s", raw)
+		}
+		w.Write([]byte(`{"choices":[{"message":{"role":"assistant","content":"我会查询你的精力"}}]}`))
+	}))
+	defer server.Close()
+	cfg := config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "key", AIOpenAIModel: "m", AIASRBaseURL: server.URL, AIASRModel: "whisper", AIASRAPIKey: "asr-key"}
+	out, e := runAgent(t.Context(), aicapture.ResolvedProvider{Config: cfg, Client: server.Client()}, nil, api.AssistantSendMessageRequest{ClientNow: time.Now(), Timezone: "UTC", Attachments: []api.CaptureAttachment{{Kind: "audio", MimeType: "audio/webm", DataBase64: base64.StdEncoding.EncodeToString([]byte("ephemeral-audio"))}}}, &fakeTools{})
+	if e != nil || out.Transcript != "看看我今天精力" || !transcribed || !chat {
+		t.Fatalf("ASR failed %+v %v", out, e)
+	}
+}
+
+func TestAssistantNativeRequestHonorsTotalDeadline(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(200 * time.Millisecond):
+		}
+	}))
+	defer server.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Millisecond)
+	defer cancel()
+	_, e := runAgent(ctx, aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "timeout"}, &fakeTools{})
+	if !errors.Is(e, aicapture.ErrTimeout) {
+		t.Fatalf("deadline ignored %v", e)
+	}
+}
+
+func TestPostgresNativeAudioTranscriptPersistsIntoNextTurnWithoutBinary(t *testing.T) {
+	for _, kind := range []string{"gemini", "openai_compat"} {
+		t.Run(kind, func(t *testing.T) {
+			pool := testutil.Postgres(t)
+			user := assistantUser(t, pool)
+			calls := 0
+			binary := base64.StdEncoding.EncodeToString([]byte("do-not-persist-native-audio"))
+			sawHistory := false
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls++
+				raw, _ := io.ReadAll(r.Body)
+				var text string
+				if calls == 1 {
+					if !strings.Contains(string(raw), binary) {
+						t.Error("native transcription omitted ephemeral audio")
+					}
+					text = "帮我查询今天的精力"
+				} else {
+					if strings.Contains(string(raw), binary) {
+						t.Error("audio processed twice")
+					}
+					if calls == 3 {
+						sawHistory = strings.Contains(string(raw), "帮我查询今天的精力")
+					}
+					text = "收到，我会使用真实服务"
+				}
+				if kind == "gemini" {
+					json.NewEncoder(w).Encode(map[string]any{"candidates": []any{map[string]any{"content": map[string]any{"role": "model", "parts": []any{map[string]any{"text": text}}}}}})
+				} else {
+					json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": text}}}})
+				}
+			}))
+			defer server.Close()
+			cfg := config.Config{AIProvider: kind, AIGeminiBaseURL: server.URL, AIGeminiAPIKey: "k", AIGeminiModel: "m", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m", AIOpenAISupportsAudio: true}
+			resolver := fixedResolver{aicapture.ResolvedProvider{Config: cfg, Client: server.Client(), Provider: aicapture.NewProvider(cfg, server.Client())}}
+			s := NewService(pool, resolver, 5*time.Second, 12)
+			session, e := s.CreateSession(t.Context(), user, "")
+			if e != nil {
+				t.Fatal(e)
+			}
+			first, e := s.Send(t.Context(), user, session.ID, api.AssistantSendMessageRequest{ClientNow: time.Now(), Timezone: "UTC", Attachments: []api.CaptureAttachment{{Kind: "audio", MimeType: "audio/wav", DataBase64: binary}}})
+			if e != nil || first.UserMessage.Transcript != "帮我查询今天的精力" {
+				t.Fatalf("native transcript not retained %+v %v", first, e)
+			}
+			if _, e = s.Send(t.Context(), user, session.ID, api.AssistantSendMessageRequest{Text: "继续", ClientNow: time.Now(), Timezone: "UTC"}); e != nil {
+				t.Fatal(e)
+			}
+			history, e := s.Messages(t.Context(), user, session.ID)
+			raw, _ := json.Marshal(history)
+			if e != nil || len(history) != 4 || strings.Contains(string(raw), binary) || !sawHistory || calls != 3 {
+				t.Fatalf("native continuity failed calls=%d history=%s err=%v saw=%v", calls, raw, e, sawHistory)
+			}
+		})
+	}
+}

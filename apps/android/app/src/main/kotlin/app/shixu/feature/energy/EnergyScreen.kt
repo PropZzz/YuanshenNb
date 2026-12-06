@@ -77,6 +77,9 @@ import app.shixu.core.ui.components.WorkbenchHeroTrack
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import java.time.ZoneId
+import java.time.LocalDate
+import app.shixu.feature.assistant.AssistantLaunchRequest
+import app.shixu.core.network.generated.models.AssistantUIContext
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,6 +87,7 @@ import kotlin.math.roundToInt
 fun EnergyScreen(
     onOpenReview: () -> Unit,
     viewModel: EnergyViewModel = activityHiltViewModel(),
+    onOpenAssistant: ((AssistantLaunchRequest) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -229,6 +233,13 @@ fun EnergyScreen(
             }
         }
 
+        state.energy?.overloadAlert?.let { alert ->
+            item {
+                StateBanner(tone = TagTone.warning, icon = Icons.Outlined.WarningAmber, title = "精力过载预警", message = alert.message,
+                    actionLabel = if (onOpenAssistant != null) "让 AI 助手帮我减负重排" else null,
+                    onAction = onOpenAssistant?.let { launch -> { launch(AssistantLaunchRequest(AssistantUIContext(activeRoute = "energy", focusedDay = LocalDate.now(state.userZoneId)), "今天精力过载，请核对我的日程和精力，帮我减负重排并给出待确认方案。", true)) } })
+            }
+        }
         state.energy?.let { energy ->
             if (energy.hourlyCurve.isNotEmpty()) {
                 item {

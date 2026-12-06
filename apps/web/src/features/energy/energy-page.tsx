@@ -1,4 +1,5 @@
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Activity, ArrowRight, BatteryCharging, Bluetooth, Brain, CalendarPlus, Check, CircleHelp, Clock3, FlaskConical, HeartPulse, Leaf, Moon, Radio, RefreshCw, ShieldCheck, Smartphone, Sparkles, Waves, Zap } from "@/components/ui/reference-icons";
 import { Link } from "react-router-dom";
@@ -37,6 +38,7 @@ export function EnergyPage() {
 function EnergyPageContent() {
   const timezone = useAuthStore(state => state.user?.timezone ?? "Asia/Shanghai");
   const day = localDate(new Date(), timezone), energy = useEnergy(day), cache = useQueryClient();
+  useEffect(() => { useAssistantBridgeStore.getState().syncContext({ activeRoute: "/energy", focusedDay: day }); }, [day]);
   const [replayOpen, setReplayOpen] = useState(false), [scenario, setScenario] = useState<Scenario>("well_rested"), [confirmed, setConfirmed] = useState(false);
   const [careOpen, setCareOpen] = useState(false), [sourceOpen, setSourceOpen] = useState(false), journal = useCloudMoodJournal();
   const replay = useMutation({
@@ -45,9 +47,11 @@ function EnergyPageContent() {
   });
   function openReplay() { replay.reset(); setConfirmed(false); setReplayOpen(true); }
   const data = energy.data;
+  const authenticated = useAuthStore(state => state.status === "authenticated");
   return <div className="energy-page">
     <header className="page-intro energy-intro"><div><p className="energy-breadcrumb">系统 <span>/</span> 个人状态 <span>/</span> 情绪与能量</p><div className="energy-title-line"><h1>情绪与能量追踪</h1><span>EMOTION &amp; ENERGY HUB</span></div></div><div className="energy-header-actions">{data && <span className={`energy-source-pill source-${data.dataFreshness}`}><span />{freshnessLabels[data.dataFreshness]}</span>}<Button variant="ghost" size="icon" aria-label="刷新精力数据" pending={energy.isFetching && !energy.isPending} onClick={() => { void energy.refetch(); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); }}><RefreshCw size={17} /></Button><Button disabled={!data} onClick={() => setCareOpen(true)}><Leaf size={15} />关怀建议</Button><Button variant="ghost" onClick={openReplay}><FlaskConical size={15} />测试回放</Button></div></header>
     <LegacyMoodImport journal={journal} />
+    {authenticated && data?.overloadAlert && <Button variant="outline" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对当天精力过载和真实日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: data.localDay }, { activeRoute: "/energy", focusedDay: data.localDay })}>让 AI 帮我减负重排</Button>}
     {replay.isSuccess && <p role="status" className="energy-replay-result"><Check size={15} /><strong>回放测试源</strong>已载入“{scenarios.find(item => item.value === replay.data.scenario)?.label}”场景，共 {replay.data.seededCount} 条测试样本。</p>}
     {energy.isPending ? <section className="surface-card"><LoadingState label="正在读取穿戴精力与预测曲线" /></section> : !data ? <section className="surface-card"><ErrorState error={energy.error} retry={() => void energy.refetch()} /></section> : <>
       {energy.isError && <InlineError error={energy.error} />}

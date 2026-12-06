@@ -38,6 +38,7 @@ func TestValidateRejectsInvalidOrigins(t *testing.T) {
 }
 
 func TestValidOriginsAndExplicitHTTPModeRemainSupported(t *testing.T) {
+	t.Setenv("AI_CONFIG_ENCRYPTION_KEY", strings.Repeat("ab", 32))
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("JWT_SECRET", "test-only-long-secret-at-least-thirty-two-bytes")
 	t.Setenv("COOKIE_SECURE", "false")

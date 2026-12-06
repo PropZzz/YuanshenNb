@@ -29,7 +29,7 @@ import kotlinx.serialization.Serializable
 
 
 /**
- * Values: energyPeriodUpdated,energyPeriodOverload_alert,schedulePeriodUpdated,workspacePeriodMeeting_confirmed,workspacePeriodMeeting_cancelled,workspacePeriodMeeting_responded,workspacePeriodAvailability_changed
+ * Values: energyPeriodUpdated,energyPeriodOverload_alert,schedulePeriodUpdated,planningPeriodUpdated,assistantPeriodUpdated,workspacePeriodMeeting_confirmed,workspacePeriodMeeting_cancelled,workspacePeriodMeeting_responded,workspacePeriodAvailability_changed
  */
 @Serializable
 enum class WsEventType(val value: kotlin.String) {
@@ -42,6 +42,12 @@ enum class WsEventType(val value: kotlin.String) {
 
     @SerialName(value = "schedule.updated")
     schedulePeriodUpdated("schedule.updated"),
+
+    @SerialName(value = "planning.updated")
+    planningPeriodUpdated("planning.updated"),
+
+    @SerialName(value = "assistant.updated")
+    assistantPeriodUpdated("assistant.updated"),
 
     @SerialName(value = "workspace.meeting_confirmed")
     workspacePeriodMeeting_confirmed("workspace.meeting_confirmed"),

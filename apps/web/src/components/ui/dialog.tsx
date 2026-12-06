@@ -30,7 +30,9 @@ export function Dialog({ open, onOpenChange, title, description, children, wide 
         className={cn('dialog-content', wide && 'dialog-wide', drawer && 'drawer-content', className)}
         style={drawer ? { '--drawer-width': `${width}px` } as CSSProperties : undefined}
         onCloseAutoFocus={event => {
-          if (document.querySelector('[role="dialog"]:not([data-motion-state="closing"]):not([data-motion-state="closed"])')) { event.preventDefault(); return; }
+          const dialogs = document.querySelectorAll('[role="dialog"]:not([data-motion-state="closing"]):not([data-motion-state="closed"])');
+          const topDialog = dialogs[dialogs.length - 1];
+          if (topDialog && (!opener.current || !topDialog.contains(opener.current))) { event.preventDefault(); return; }
           if (opener.current?.isConnected) { event.preventDefault(); opener.current.focus({ preventScroll: true }); opener.current = null; }
         }}>
         {drawer && edge !== 'right' && <div className="drawer-grab-zone" {...dragHandlers}><span /></div>}

@@ -9,7 +9,9 @@ import app.shixu.core.network.SessionEventBus
 import app.shixu.core.network.ShixuJson
 import app.shixu.core.network.TokenAuthenticator
 import app.shixu.core.network.TokenStore
+import app.shixu.core.network.SessionBoundCallFactory
 import app.shixu.core.network.generated.apis.AuthApi
+import app.shixu.core.network.generated.apis.AssistantApi
 import app.shixu.core.network.generated.apis.BiometricsApi
 import app.shixu.core.network.generated.apis.EnergyApi
 import app.shixu.core.network.generated.apis.ReviewApi
@@ -57,19 +59,21 @@ object NetworkModule {
         val refreshRetrofit = newRetrofit(refreshClient, json)
         val refreshApi = refreshRetrofit.create(AuthApi::class.java)
 
-        var specificEventEmitted = false
+        var pendingCode: ErrorCode? = null
+        var pendingDetail: String? = null
         return TokenAuthenticator(
             tokenStore = tokenStore,
-            onInvalidSession = {
-                if (!specificEventEmitted) {
-                    sessionEventBus.tryEmit(
-                        SessionEvent.SessionExpired("登录状态已过期，请重新登录"),
-                    )
-                }
-                specificEventEmitted = false
+            onInvalidSession = { generation ->
+                val event = if (pendingCode == ErrorCode.TOKEN_REUSE_DETECTED)
+                    SessionEvent.TokenReuseDetected(pendingDetail ?: "检测到会话异常，请重新登录", generation)
+                else SessionEvent.SessionExpired(pendingDetail ?: "登录状态已过期，请重新登录", generation)
+                sessionEventBus.tryEmit(event)
+                pendingCode = null
+                pendingDetail = null
             },
         ) { refreshToken ->
-            specificEventEmitted = false
+            pendingCode = null
+            pendingDetail = null
             runBlocking {
                 val response = refreshApi.refreshTokens(RefreshTokenRequest(refreshToken = refreshToken))
                 if (response.code() >= 500 || response.code() == 429) {
@@ -79,30 +83,8 @@ object NetworkModule {
                     response.body()
                 } else {
                     val problem = ProblemDetailParser.parse(response)
-                    when (problem?.code) {
-                        ErrorCode.TOKEN_REUSE_DETECTED -> {
-                            specificEventEmitted = true
-                            sessionEventBus.tryEmit(
-                                SessionEvent.TokenReuseDetected(
-                                    problem.detail.ifBlank { "检测到会话异常，请重新登录" },
-                                ),
-                            )
-                        }
-                        ErrorCode.INVALID_REFRESH_TOKEN -> {
-                            specificEventEmitted = true
-                            sessionEventBus.tryEmit(
-                                SessionEvent.SessionExpired(
-                                    problem.detail.ifBlank { "登录状态已过期，请重新登录" },
-                                ),
-                            )
-                        }
-                        else -> if (response.code() == 401) {
-                            specificEventEmitted = true
-                            sessionEventBus.tryEmit(
-                                SessionEvent.SessionExpired("登录状态已过期，请重新登录"),
-                            )
-                        }
-                    }
+                    pendingCode = problem?.code
+                    pendingDetail = problem?.detail?.takeIf { it.isNotBlank() }
                     null
                 }
             }
@@ -134,11 +116,16 @@ object NetworkModule {
     fun provideRetrofit(
         okHttpClient: OkHttpClient,
         json: Json,
-    ): Retrofit = newRetrofit(okHttpClient, json)
+        tokenStore: TokenStore,
+    ): Retrofit = newRetrofit(okHttpClient, json, tokenStore)
 
     @Provides
     @Singleton
     fun provideAuthApi(retrofit: Retrofit): AuthApi = retrofit.create(AuthApi::class.java)
+
+    @Provides
+    @Singleton
+    fun provideAssistantApi(retrofit: Retrofit): AssistantApi = retrofit.create(AssistantApi::class.java)
 
     @Provides
     @Singleton
@@ -181,10 +168,10 @@ object NetworkModule {
         return builder
     }
 
-    private fun newRetrofit(client: OkHttpClient, json: Json): Retrofit =
+    private fun newRetrofit(client: OkHttpClient, json: Json, tokenStore: TokenStore? = null): Retrofit =
         Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
-            .client(client)
+            .callFactory(if (tokenStore == null) client else SessionBoundCallFactory(client, tokenStore))
             .addConverterFactory(Rfc3339StringConverterFactory)
             .addConverterFactory(ScalarsConverterFactory.create())
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))

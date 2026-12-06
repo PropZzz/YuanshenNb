@@ -39,6 +39,7 @@ class ReviewWindowTest {
               "schedule":{"totalItems":0,"completedItems":0,"pendingItems":0,"cancelledItems":0,
                           "completionRate":null,"totalPlannedMinutes":0,"completedPlannedMinutes":0,"byCategory":[]},
               "energy":{"daily":[],"recordedDays":0,"averageScore":null,"peakDay":null,"lowestDay":null},
+              "focus":{"accuracyRatio":null,"daily":[],"minutesByGoalId":{},"sessionCount":0,"streakDays":0,"totalFocusMinutes":0},
               "rescue":{"totalCount":0,"appliedCount":0,"revertedCount":0,
                         "byReason":{"urgent_task":0,"team_meeting_overload":0,"wearable_fatigue":0},
                         "byStrategy":{"protect_deadline":0,"protect_recovery":0,"minimize_changes":0}},
@@ -53,5 +54,8 @@ class ReviewWindowTest {
         assertNull(result.energy.lowestDay)
         assertNull(result.wearable.latestWearableSyncAt)
         assertEquals(0L, result.wearable.periodSampleCounts.replayDemo)
+        assertNull(result.focus.accuracyRatio)
+        assertTrue(result.focus.daily.isEmpty())
+        assertEquals(0.0, result.focus.totalFocusMinutes, 0.0)
     }
 }

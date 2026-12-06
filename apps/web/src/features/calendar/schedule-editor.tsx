@@ -21,7 +21,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { InlineError, Notice } from "@/components/ui/states";
 import { localDateTimeToISO, localInput, localTime } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
-import { categoryLabels, loadLabels, useInvalidateSchedule } from "./queries";
+import { categoryLabels, createScheduleItem, loadLabels, useInvalidateSchedule } from "./queries";
 import { scheduleAttributes } from "./schedule-presentation";
 
 type Item = ApiComponents["ScheduleItemDTO"];
@@ -138,7 +138,7 @@ export function ScheduleEditor({
               body: { ...body, ...(!body.deadlineAt ? { clearDeadline: true } : {}) },
             }),
           )
-        : unwrap(await apiClient.POST("/api/v1/schedule/items", { body })),
+        : createScheduleItem(body),
     onSuccess: async () => {
       await invalidate();
       onClose();

@@ -11,6 +11,7 @@ import { minuteLabel } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
 import { useEnergyProfile } from "@/features/energy/queries";
 import { privacyLabels, useWorkspaces } from "@/features/team/queries";
+import { AIProviderDialog } from "@/features/assistant/provider-center";
 
 type User = ApiComponents["UserProfile"];
 type Theme = ApiComponents["ThemeMode"];
@@ -19,9 +20,12 @@ const themeOptions: { value: Theme; label: string; icon: typeof Sun }[] = [{ val
 const chronotypes: { value: Chronotype; label: string; description: string; icon: typeof Sun }[] = [{ value: "morning_lark", label: "晨型", description: "更偏好上午的工作节律", icon: Sunrise }, { value: "balanced", label: "均衡型", description: "兼顾上午与下午的专注", icon: Sun }, { value: "night_owl", label: "夜猫型", description: "更偏好较晚的工作节律", icon: Moon }];
 
 export function SettingsPage() {
+  const [aiSettings, setAISettings] = useState(false);
   const me = useQuery({ queryKey: queryKeys.auth.me, queryFn: async () => unwrap(await apiClient.GET("/api/v1/auth/me")), staleTime: 60_000 });
   const profile = useEnergyProfile(), workspaces = useWorkspaces();
   return <div className="settings-page"><h1 className="sr-only">账号与隐私</h1>
+    <section className="surface-card"><div className="settings-section-heading"><div><h2>AI 模型与 API 调配</h2><p>为调度助手选择个人模型，管理密钥、图片和语音能力。</p></div></div><Button variant="outline" onClick={() => setAISettings(true)}>管理 AI API</Button></section>
+    <AIProviderDialog open={aiSettings} onClose={() => setAISettings(false)} />
     <section className="settings-account-grid"><article className="settings-account-card surface-card">{me.isPending ? <LoadingState label="正在读取账户信息" /> : me.isError ? <ErrorState error={me.error} retry={() => void me.refetch()} /> : <AccountSettings key={me.data.id} user={me.data} />}</article></section>
     <section className="settings-detail-grid"><article className="settings-rhythm-card surface-card">{profile.isPending ? <LoadingState label="正在读取个人工作节律" /> : profile.isError ? <ErrorState error={profile.error} retry={() => void profile.refetch()} /> : <RhythmSettings key={profile.data.userId} profile={profile.data} timezone={me.data?.timezone ?? useAuthStore.getState().user?.timezone ?? "Asia/Shanghai"} />}</article>
       <article className="settings-workspaces-card surface-card"><div className="settings-section-heading"><span className="settings-section-icon"><Users size={19} /></span><div><h2>团队共享范围</h2><p>为每一个团队选择适合的隐私颗粒度。</p></div></div>{workspaces.isPending ? <LoadingState label="正在读取团队共享设置" /> : workspaces.isError ? <ErrorState error={workspaces.error} retry={() => void workspaces.refetch()} /> : workspaces.data.workspaces.length ? <div className="settings-workspace-list">{workspaces.data.workspaces.map(workspace => <WorkspacePrivacy key={workspace.id} workspace={workspace} />)}</div> : <EmptyState icon={Users} title="还没有加入团队" description="加入或创建团队后，可以在这里分别管理每个团队的共享范围。" action="前往团队" to="/team" />}<div className="settings-privacy-legend"><h3><ShieldCheck size={15} />三个等级，都不共享原始生理数据</h3><dl><div><dt>仅忙闲</dt><dd>只显示占用状态，不显示精力档位与标题。</dd></div><div><dt>忙闲与精力等级</dt><dd>增加高峰、平稳等档位，不显示精确分数。</dd></div><div><dt>共享日程标题</dt><dd>在忙闲与精力档位之外，允许查看日程标题。</dd></div></dl></div></article></section>

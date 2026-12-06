@@ -54,7 +54,7 @@ export async function verifyDeployConfig(root = repo) {
   let migrations = [];
   try { migrations = await readdir(path.join(root, 'services/server/migrations')); }
   catch (error) { errors.push(`services/server/migrations: ${error.code ?? error.message}`); }
-  for (const prefix of ['0001', '0002', '0003', '0004', '0005']) {
+  for (const prefix of ['0001', '0002', '0003', '0004', '0005', '0006']) {
     check(migrations.filter(name => name.startsWith(`${prefix}_`) && name.endsWith('.sql')).length === 1,
       `migrations must contain exactly one ${prefix}_*.sql`);
   }
@@ -95,7 +95,11 @@ export async function verifyDeployConfig(root = repo) {
   // Both $VAR and ${VAR:-default} are Compose interpolation. Do not treat
   // $$DATABASE_URL (expanded later by the migration shell) as a host variable.
   const references = new Set([...compose.matchAll(/(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?=[:}?+\-])|([A-Za-z_][A-Za-z0-9_]*))/g)].map(match => match[1] ?? match[2]));
-  for (const key of references) check(values.get(key), `.env.prod.example must define a nonempty ${key} (referenced by Compose)`);
+  const optionalProviderKeys = new Set(['AI_GEMINI_API_KEY', 'AI_OPENAI_API_KEY', 'AI_ASR_API_KEY']);
+  for (const key of references) {
+    if (optionalProviderKeys.has(key)) check(values.has(key), `.env.prod.example must define optional ${key} (empty disables the provider)`);
+    else check(values.get(key), `.env.prod.example must define a nonempty ${key} (referenced by Compose)`);
+  }
   for (const key of ['POSTGRES_PASSWORD', 'JWT_SECRET', 'COOKIE_SECURE', 'CORS_ALLOWED_ORIGINS']) {
     check(values.get(key), `.env.prod.example must define ${key}`);
   }
@@ -126,5 +130,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (errors.length) {
     console.error(`Deployment configuration FAILED (${errors.length}):\n${errors.map(error => `  - ${error}`).join('\n')}`);
     process.exitCode = 1;
-  } else console.log('Deployment configuration PASS: Go, migrations 0001–0005, Compose, Nginx, environment and PWA icons.');
+  } else console.log('Deployment configuration PASS: Go, migrations 0001–0006, Compose, Nginx, environment and PWA icons.');
 }

@@ -1,0 +1,76 @@
+package app.shixu.feature.assistant
+
+import app.shixu.core.network.ShixuJson
+import app.shixu.core.network.generated.apis.AssistantApi
+import app.shixu.core.network.generated.models.*
+import kotlinx.serialization.encodeToString
+import org.junit.Assert.*
+import org.junit.Test
+import retrofit2.http.*
+import retrofit2.Response
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import app.shixu.core.network.ApiResult
+import java.lang.reflect.Proxy
+import java.util.UUID
+
+class AssistantRepositoryTest {
+    @Test fun `generated schedule create and update expose typed strict safety header`() {
+        for (name in listOf("createScheduleItem", "updateScheduleItem")) {
+            val method = app.shixu.core.network.generated.apis.ScheduleApi::class.java.methods.single { it.name == name }
+            val strict = method.parameterAnnotations.indexOfFirst { annotations -> annotations.any { it is Header && it.value == "X-Require-Conflict-Free" } }
+            assertTrue("$name must expose strict header", strict >= 0)
+            assertEquals(java.lang.Boolean::class.java, method.parameterTypes[strict])
+        }
+    }
+
+    @Test fun `batch uses deferred refresh executor and explicit final refresh`() = runTest {
+        val source = FakeAssistantSource()
+        val api = Proxy.newProxyInstance(AssistantApi::class.java.classLoader, arrayOf(AssistantApi::class.java)) { _, _, _ -> error("unused") } as AssistantApi
+        var immediate = 0; var deferred = 0; var refreshes = 0
+        val resource = UUID.randomUUID()
+        val repository = AssistantRepository(api, flowOf(source.accounts.value), { source.capabilities() },
+            refreshScheduleCache = { refreshes++; ApiResult.Success(Unit) },
+            executeBatchCommand = { _, key, strict -> assertTrue(strict); assertEquals(source.proposal.id.toString(), key); deferred++; ApiResult.Success(resource) },
+            executeCommand = { _, _ -> immediate++; ApiResult.Success(resource) })
+        val command = source.proposal.confirmedCommand()
+        repository.executeBatch(command, source.proposal.id.toString())
+        assertEquals(1, deferred); assertEquals(0, immediate); assertEquals(0, refreshes)
+        repository.refreshSchedules(); assertEquals(1, refreshes)
+        repository.execute(command, source.proposal.id.toString()); assertEquals(1, immediate)
+    }
+
+    @Test fun `generated assistant routes and request media types match contract`() {
+        val send = AssistantApi::class.java.methods.single { it.name == "sendAssistantMessage" }
+        assertEquals("api/v1/assistant/sessions/{id}/messages", requireNotNull(send.getAnnotation(POST::class.java)).value)
+        val mark = AssistantApi::class.java.methods.single { it.name == "updateAssistantProposal" }
+        assertTrue(requireNotNull(mark.getAnnotation(PATCH::class.java)).value.endsWith("/proposals/{proposalId}"))
+        val editor = ProviderEditorState(editingId = UUID.randomUUID(), name = "配置", baseUrl = "https://example.com/v1", model = "model")
+        val raw = ShixuJson.json.encodeToString(editor.request())
+        assertFalse(raw.contains("apiKey"))
+        assertFalse(raw.contains("asrApiKey"))
+        assertEquals(AIProviderConfigRequest.ProviderKind.openai_compat, editor.request().providerKind)
+    }
+    @Test fun `repository forwards generated conversation and BYOK requests without mutating proposals`() = runTest {
+        val source = FakeAssistantSource()
+        var sends = 0
+        var executions = 0
+        var saved: AIProviderConfigRequest? = null
+        val api = Proxy.newProxyInstance(AssistantApi::class.java.classLoader, arrayOf(AssistantApi::class.java)) { _, method, args -> when (method.name) {
+            "listAssistantSessions" -> Response.success(AssistantSessionListResponse(listOf(source.conversation)))
+            "sendAssistantMessage" -> { sends++; Response.success(AssistantSendMessageResponse(listOf(source.proposal), source.message, emptyList(), source.message)) }
+            "testAIProvider" -> Response.success(AIProviderTestResponse("", 12, true, "model"))
+            "updateAIProvider" -> { saved = args[1] as AIProviderConfigRequest; Response.error<AIProviderConfigDTO>(422, okhttp3.ResponseBody.create(null, "")) }
+            else -> error("Unexpected operation ${method.name}")
+        } } as AssistantApi
+        val repository = AssistantRepository(api, flowOf(source.accounts.value), { source.capabilities() }) { _, _ -> executions++; ApiResult.Success(UUID.randomUUID()) }
+        assertTrue(repository.sessions() is ApiResult.Success)
+        repository.send(source.conversation.id, AssistantSendMessageRequest(clientNow = java.time.OffsetDateTime.now(), timezone = "UTC", text = "查询"))
+        assertEquals(1, sends)
+        assertEquals(0, executions)
+        val form = ProviderEditorState(editingId = UUID.randomUUID(), name = "test", model = "model")
+        repository.saveProvider(form.editingId, form.request())
+        assertNull(saved!!.apiKey)
+        assertTrue((repository.testProvider(AIProviderTestRequest(providerId = form.editingId)) as ApiResult.Success).data.ok)
+    }
+}

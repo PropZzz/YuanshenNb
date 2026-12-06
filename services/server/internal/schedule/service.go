@@ -2,7 +2,10 @@
 package schedule
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -16,12 +19,14 @@ import (
 )
 
 var (
-	ErrNotFound     = errors.New("schedule not found")
-	ErrOverlap      = errors.New("schedule overlap")
-	ErrManaged      = errors.New("meeting managed by proposal")
-	ErrTime         = errors.New("invalid time range")
-	ErrRange        = errors.New("range exceeds 62 days")
-	ErrPresentation = errors.New("invalid schedule presentation")
+	ErrNotFound       = errors.New("schedule not found")
+	ErrOverlap        = errors.New("schedule overlap")
+	ErrManaged        = errors.New("meeting managed by proposal")
+	ErrTime           = errors.New("invalid time range")
+	ErrRange          = errors.New("range exceeds 62 days")
+	ErrPresentation   = errors.New("invalid schedule presentation")
+	ErrIdempotency    = errors.New("schedule idempotency key conflicts with another request")
+	ErrIdempotencyKey = errors.New("invalid schedule idempotency key")
 )
 
 type Service struct{ pool *pgxpool.Pool }
@@ -81,8 +86,12 @@ func lock(ctx context.Context, tx pgx.Tx, id uuid.UUID) error {
 	return err
 }
 func checkConflict(ctx context.Context, q Querier, user, id uuid.UUID, start, end time.Time) error {
+	return checkConflictWithMode(ctx, q, user, id, start, end, false)
+}
+
+func checkConflictWithMode(ctx context.Context, q Querier, user, id uuid.UUID, start, end time.Time, requireConflictFree bool) error {
 	var exists bool
-	err := q.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schedule_items WHERE user_id=$1 AND id<>$2 AND status<>'cancelled' AND (flexibility='hard_locked' OR category='meeting') AND time_range && tstzrange($3,$4,'[)'))", user, id, start, end).Scan(&exists)
+	err := q.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM schedule_items WHERE user_id=$1 AND id<>$2 AND status<>'cancelled' AND ($5::boolean OR flexibility='hard_locked' OR category='meeting') AND time_range && tstzrange($3,$4,'[)'))", user, id, start, end, requireConflictFree).Scan(&exists)
 	if err != nil {
 		return err
 	}
@@ -92,39 +101,111 @@ func checkConflict(ctx context.Context, q Querier, user, id uuid.UUID, start, en
 	return nil
 }
 func (s *Service) Create(ctx context.Context, user uuid.UUID, in api.CreateScheduleItemRequest) (api.ScheduleItemDTO, error) {
+	item, _, err := s.CreateWithKey(ctx, user, "", in)
+	return item, err
+}
+
+// CreateWithKey serializes the receipt with the calendar write under the same
+// owner lock. Replays return the same resource without recomputing or writing.
+func (s *Service) CreateWithKey(ctx context.Context, user uuid.UUID, key string, in api.CreateScheduleItemRequest) (api.ScheduleItemDTO, bool, error) {
+	return s.createWithKey(ctx, user, key, in, false)
+}
+
+// CreateConflictFreeWithKey rejects any active overlap while holding the owner
+// lock. The transport guard is not part of the payload fingerprint: successful
+// replays must still resolve to the original resource before revalidation.
+func (s *Service) CreateConflictFreeWithKey(ctx context.Context, user uuid.UUID, key string, in api.CreateScheduleItemRequest) (api.ScheduleItemDTO, bool, error) {
+	return s.createWithKey(ctx, user, key, in, true)
+}
+
+func (s *Service) createWithKey(ctx context.Context, user uuid.UUID, key string, in api.CreateScheduleItemRequest, requireConflictFree bool) (api.ScheduleItemDTO, bool, error) {
+	if len(key) > 200 || strings.TrimSpace(key) != key || strings.ContainsAny(key, "\r\n\t") {
+		return api.ScheduleItemDTO{}, false, ErrIdempotencyKey
+	}
 	if !validPresentation(in.Presentation) {
-		return api.ScheduleItemDTO{}, ErrPresentation
+		return api.ScheduleItemDTO{}, false, ErrPresentation
 	}
 	if !in.EndAt.After(in.StartAt) || strings.TrimSpace(in.Title) == "" {
-		return api.ScheduleItemDTO{}, ErrTime
+		return api.ScheduleItemDTO{}, false, ErrTime
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
-		return api.ScheduleItemDTO{}, err
+		return api.ScheduleItemDTO{}, false, err
 	}
 	defer tx.Rollback(ctx)
 	if err = lock(ctx, tx, user); err != nil {
-		return api.ScheduleItemDTO{}, err
+		return api.ScheduleItemDTO{}, false, err
 	}
-	if !in.AllowOverlap {
-		if err = checkConflict(ctx, tx, user, uuid.Nil, in.StartAt, in.EndAt); err != nil {
-			return api.ScheduleItemDTO{}, err
+	var keyValue *string
+	var fingerprint []byte
+	if key != "" {
+		keyValue = &key
+		fingerprint = scheduleCreateFingerprint(in)
+		var id uuid.UUID
+		var previous []byte
+		err = tx.QueryRow(ctx, "SELECT id,idempotency_fingerprint FROM schedule_items WHERE user_id=$1 AND idempotency_key=$2", user, key).Scan(&id, &previous)
+		if err == nil {
+			if !bytes.Equal(previous, fingerprint) {
+				return api.ScheduleItemDTO{}, false, ErrIdempotency
+			}
+			item, err := scan(tx.QueryRow(ctx, "SELECT "+columns+" FROM schedule_items WHERE id=$1 AND user_id=$2", id, user))
+			return item, false, err
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return api.ScheduleItemDTO{}, false, err
+		}
+	}
+	if requireConflictFree || !in.AllowOverlap {
+		if err = checkConflictWithMode(ctx, tx, user, uuid.Nil, in.StartAt, in.EndAt, requireConflictFree); err != nil {
+			return api.ScheduleItemDTO{}, false, err
 		}
 	}
 	reminder := 10
 	if in.ReminderMinutes != nil {
 		reminder = *in.ReminderMinutes
 	}
-	it, err := scan(tx.QueryRow(ctx, "INSERT INTO schedule_items(user_id,title,notes,category,cognitive_load,flexibility,start_at,end_at,deadline_at,reminder_minutes,presentation) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING "+columns, user, in.Title, in.Notes, in.Category, in.CognitiveLoad, in.Flexibility, in.StartAt, in.EndAt, in.DeadlineAt, reminder, presentationValue(in.Presentation)))
+	it, err := scan(tx.QueryRow(ctx, "INSERT INTO schedule_items(user_id,title,notes,category,cognitive_load,flexibility,start_at,end_at,deadline_at,reminder_minutes,presentation,idempotency_key,idempotency_fingerprint) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING "+columns, user, in.Title, in.Notes, in.Category, in.CognitiveLoad, in.Flexibility, in.StartAt, in.EndAt, in.DeadlineAt, reminder, presentationValue(in.Presentation), keyValue, fingerprint))
 	if err != nil {
-		return it, err
+		return it, false, err
 	}
-	return it, tx.Commit(ctx)
+	err = tx.Commit(ctx)
+	return it, err == nil, err
+}
+
+func scheduleCreateFingerprint(in api.CreateScheduleItemRequest) []byte {
+	in.StartAt = in.StartAt.UTC()
+	in.EndAt = in.EndAt.UTC()
+	if in.DeadlineAt != nil {
+		value := in.DeadlineAt.UTC()
+		in.DeadlineAt = &value
+	}
+	if in.ReminderMinutes == nil {
+		value := 10
+		in.ReminderMinutes = &value
+	}
+	in.Presentation = presentationValue(in.Presentation)
+	raw, _ := json.Marshal(in)
+	hash := sha256.Sum256(raw)
+	return hash[:]
 }
 func managedChange(item api.ScheduleItemDTO, in api.UpdateScheduleItemRequest) bool {
 	return item.MeetingProposalID != nil && (in.Title != nil || in.Category != nil || in.CognitiveLoad != nil || in.Flexibility != nil || in.StartAt != nil || in.EndAt != nil || in.DeadlineAt.Set || in.ClearDeadline != nil || (in.Status != nil && *in.Status != "completed"))
 }
 func (s *Service) Update(ctx context.Context, user, id uuid.UUID, in api.UpdateScheduleItemRequest) (api.ScheduleItemDTO, error) {
+	return s.UpdateIfUnmodified(ctx, user, id, nil, in)
+}
+
+func (s *Service) UpdateIfUnmodified(ctx context.Context, user, id uuid.UUID, expected *time.Time, in api.UpdateScheduleItemRequest) (api.ScheduleItemDTO, error) {
+	return s.updateIfUnmodified(ctx, user, id, expected, in, false)
+}
+
+// UpdateConflictFreeIfUnmodified combines the exact version check and any-overlap
+// guard in the same owner-locked transaction as the update.
+func (s *Service) UpdateConflictFreeIfUnmodified(ctx context.Context, user, id uuid.UUID, expected *time.Time, in api.UpdateScheduleItemRequest) (api.ScheduleItemDTO, error) {
+	return s.updateIfUnmodified(ctx, user, id, expected, in, true)
+}
+
+func (s *Service) updateIfUnmodified(ctx context.Context, user, id uuid.UUID, expected *time.Time, in api.UpdateScheduleItemRequest, requireConflictFree bool) (api.ScheduleItemDTO, error) {
 	if !validPresentation(in.Presentation) {
 		return api.ScheduleItemDTO{}, ErrPresentation
 	}
@@ -139,6 +220,9 @@ func (s *Service) Update(ctx context.Context, user, id uuid.UUID, in api.UpdateS
 	it, err := scan(tx.QueryRow(ctx, "SELECT "+columns+" FROM schedule_items WHERE id=$1 AND user_id=$2 FOR UPDATE", id, user))
 	if err != nil {
 		return it, err
+	}
+	if expected != nil && !it.UpdatedAt.Equal(*expected) {
+		return it, ErrStale
 	}
 	if managedChange(it, in) {
 		return it, ErrManaged
@@ -181,8 +265,8 @@ func (s *Service) Update(ctx context.Context, user, id uuid.UUID, in api.UpdateS
 	if !it.EndAt.After(it.StartAt) || strings.TrimSpace(it.Title) == "" {
 		return it, ErrTime
 	}
-	if it.Status != "cancelled" && (in.AllowOverlap == nil || !*in.AllowOverlap) {
-		if err = checkConflict(ctx, tx, user, id, it.StartAt, it.EndAt); err != nil {
+	if it.Status != "cancelled" && (requireConflictFree || in.AllowOverlap == nil || !*in.AllowOverlap) {
+		if err = checkConflictWithMode(ctx, tx, user, id, it.StartAt, it.EndAt, requireConflictFree); err != nil {
 			return it, err
 		}
 	}
@@ -211,6 +295,10 @@ func validPresentation(value *api.SchedulePresentation) bool {
 	return utf8.RuneCountInString(value.GoalID) <= 128 && utf8.RuneCountInString(value.GoalTitle) <= 240 && ((strings.TrimSpace(value.GoalID) == "") == (strings.TrimSpace(value.GoalTitle) == ""))
 }
 func (s *Service) Delete(ctx context.Context, user, id uuid.UUID) error {
+	return s.DeleteIfUnmodified(ctx, user, id, nil)
+}
+
+func (s *Service) DeleteIfUnmodified(ctx context.Context, user, id uuid.UUID, expected *time.Time) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -222,6 +310,9 @@ func (s *Service) Delete(ctx context.Context, user, id uuid.UUID) error {
 	it, err := scan(tx.QueryRow(ctx, "SELECT "+columns+" FROM schedule_items WHERE id=$1 AND user_id=$2 FOR UPDATE", id, user))
 	if err != nil {
 		return err
+	}
+	if expected != nil && !it.UpdatedAt.Equal(*expected) {
+		return ErrStale
 	}
 	if it.MeetingProposalID != nil {
 		return ErrManaged

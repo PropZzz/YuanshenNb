@@ -15,6 +15,27 @@ vi.mock("./ws", () => ({ ShixuWsClient: class {
   constructor(options: ShixuWsClientOptions) { sockets.push(options); }
   connect() {} disconnect() {}
 } }));
+
+function assistantEvent(scope: "sessions" | "messages" | "providers", ownerId = user.id, sessionId?: string): WsEvent {
+  return { type:"assistant.updated", version:1, eventId:crypto.randomUUID(), occurredAt:new Date().toISOString(), payload:{userId:ownerId,scope,...(sessionId ? {sessionId} : {})} };
+}
+it.each(["sessions", "messages", "providers"] as const)("silently refreshes only current account assistant %s data", scope => {
+  mount(); const epoch=useAuthStore.getState().sessionEpoch, root=["assistant",user.id,epoch];
+  const keys = [[...root,"sessions"],[...root,"messages","current"],[...root,"messages","another"],[...root,"providers"],["capture","capabilities",user.id,epoch],["assistant","other",epoch,"sessions"],["assistant",user.id,epoch-1,"sessions"]];
+  for (const key of keys) cache.setQueryData(key,{marker:true});
+  act(()=>sockets.at(-1)!.onEvent(assistantEvent(scope,user.id,"current")));
+  const expected=scope==="sessions" ? [true,false,false,false,false,false,false] : scope==="messages" ? [true,true,false,false,false,false,false] : [false,false,false,true,true,false,false];
+  expect(keys.map(key=>cache.getQueryState(key)?.isInvalidated)).toEqual(expected);
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
+});
+it("rejects foreign assistant events and late same-user login events", () => {
+  mount();const previous=sockets.at(-1)!, invalidate=vi.spyOn(cache,"invalidateQueries");
+  act(()=>previous.onEvent(assistantEvent("messages","other","current")));
+  expect(invalidate).not.toHaveBeenCalled();
+  act(()=>useAuthStore.getState().setSession("new-login",user));
+  act(()=>previous.onEvent(assistantEvent("providers")));
+  expect(invalidate).not.toHaveBeenCalled();
+});
 const user = { id: "realtime-user", displayName: "同步测试", email: "sync@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
 let cache: QueryClient;
 function Realtime({ locked = false }) { const realtime = useRealtime(locked); return <><span data-testid="connection">{useRealtimeConnection()}</span><span data-testid="overload">{realtime.alert?.message}</span></>; }

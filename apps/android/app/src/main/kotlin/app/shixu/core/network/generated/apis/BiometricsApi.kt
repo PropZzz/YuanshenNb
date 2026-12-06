@@ -25,7 +25,7 @@ interface BiometricsApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param biometricBatchRequest 
+     * @param biometricBatchRequest
      * @return [BiometricBatchResponse]
      */
     @POST("api/v1/biometrics/samples/batch")
@@ -34,14 +34,14 @@ interface BiometricsApi {
     /**
      * POST api/v1/biometrics/replay-seed
      * 显式注入 replay_demo 测试回放样本
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param replaySeedRequest 
+     * @param replaySeedRequest
      * @return [ReplaySeedResponse]
      */
     @POST("api/v1/biometrics/replay-seed")

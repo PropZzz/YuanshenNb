@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -59,12 +61,16 @@ class ShixuWebSocketManager @Inject constructor(
 
     @Volatile
     private var activeSocket: WebSocket? = null
+    private var connectionGeneration: Long? = null
 
     @Synchronized
     fun start() {
-        if (connectionLoopJob?.isActive == true) return
+        val generation = tokenStore.snapshot().generation
+        if (connectionLoopJob?.isActive == true && connectionGeneration == generation) return
+        stop()
+        connectionGeneration = generation
         connectionLoopJob = scope.launch {
-            runReconnectLoop()
+            runReconnectLoop(generation)
         }
     }
 
@@ -72,6 +78,7 @@ class ShixuWebSocketManager @Inject constructor(
     fun stop() {
         connectionLoopJob?.cancel()
         connectionLoopJob = null
+        connectionGeneration = null
         activeSocket?.close(NORMAL_CLOSE_CODE, "client_stopped")
         activeSocket = null
         _connectionState.value = WsConnectionState.Disconnected
@@ -79,14 +86,13 @@ class ShixuWebSocketManager @Inject constructor(
 
     @Synchronized
     fun ensureConnected() {
-        if (connectionLoopJob?.isActive != true) {
-            start()
-        }
+        start()
     }
 
-    private suspend fun runReconnectLoop() {
+    private suspend fun runReconnectLoop(generation: Long) {
+        val connectionJob = currentCoroutineContext()[Job]!!
         var attempt = 0
-        while (scope.isActive) {
+        while (connectionJob.isActive && tokenStore.snapshot().generation == generation) {
             if (tokenStore.accessToken().isNullOrBlank() && tokenStore.refreshToken().isNullOrBlank()) {
                 _connectionState.value = WsConnectionState.Disconnected
                 return
@@ -99,6 +105,8 @@ class ShixuWebSocketManager @Inject constructor(
             }
 
             val ticketResult = safeApiCall { authApi.issueWsTicket() }
+            currentCoroutineContext().ensureActive()
+            if (tokenStore.snapshot().generation != generation) return
             if (ticketResult is ApiResult.Success) {
                 val closedSignal = CompletableDeferred<Boolean>()
                 val wsUrl = buildWsUrl(BuildConfig.API_BASE_URL, ticketResult.data.ticket)
@@ -108,14 +116,16 @@ class ShixuWebSocketManager @Inject constructor(
                     request,
                     object : WebSocketListener() {
                         override fun onOpen(webSocket: WebSocket, response: Response) {
+                            if (!connectionJob.isActive || tokenStore.snapshot().generation != generation) { webSocket.cancel(); return }
                             attempt = 0
                             _connectionState.value = WsConnectionState.Connected
                             _connectedSignal.tryEmit(Unit)
                         }
 
                         override fun onMessage(webSocket: WebSocket, text: String) {
+                            if (!connectionJob.isActive || tokenStore.snapshot().generation != generation) return
                             WsEventParser.parse(text)?.let { parsed ->
-                                _events.tryEmit(parsed)
+                                _events.tryEmit(if (parsed is WsEvent.AssistantUpdated) parsed.copy(socketGeneration = generation) else parsed)
                             }
                         }
 
@@ -132,9 +142,14 @@ class ShixuWebSocketManager @Inject constructor(
                         }
                     },
                 )
-                activeSocket = socket
+                synchronized(this) {
+                    if (connectionJob.isActive && tokenStore.snapshot().generation == generation) activeSocket = socket
+                    else socket.cancel()
+                }
                 val normalClose = closedSignal.await()
-                activeSocket = null
+                currentCoroutineContext().ensureActive()
+                if (tokenStore.snapshot().generation != generation) return
+                synchronized(this) { if (activeSocket === socket) activeSocket = null }
                 if (normalClose) {
                     _connectionState.value = WsConnectionState.Disconnected
                     return

@@ -27,6 +27,7 @@ func NewHumaConfig(version string) huma.Config {
 		{Name: "Planning", Description: "个人目标、未排程微任务与独立心境日记"},
 		{Name: "Focus", Description: "真实专注片段、幂等记录与当前用户云端工作台偏好"},
 		{Name: "Schedule", Description: "个人统一时间块 CRUD 与突发/疲劳可撤销救援"},
+		{Name: "Assistant", Description: "用户加密 AI 配置与只读工具对话调度提案"},
 		{Name: "Workspaces", Description: "团队工作区、隐私防火墙、黄金窗口求解与会议事务协同"},
 	}
 	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
@@ -52,12 +53,28 @@ func RegisterExtraSchemas(doc *huma.OpenAPI) {
 		return
 	}
 	registry := doc.Components.Schemas
+	registry.Schema(reflectType[AssistantUIContext](), true, "AssistantUIContext")
+	registry.Schema(reflectType[AssistantStreamEvent](), true, "AssistantStreamEvent")
+	registry.Schema(reflectType[AssistantStreamPayload](), true, "AssistantStreamPayload")
+	requestSchema := registry.Schema(reflectType[AssistantSendMessageRequest](), true, "AssistantSendMessageRequest")
+	eventSchema := registry.Schema(reflectType[AssistantStreamEvent](), true, "AssistantStreamEvent")
+	doc.AddOperation(&huma.Operation{
+		OperationID: "streamAssistantMessage", Method: "POST", Path: "/api/v1/assistant/sessions/{id}/messages/stream",
+		Summary: "实时输出只读工具进度与待确认调度提案", Tags: []string{"Assistant"},
+		Security: []map[string][]string{{"BearerAuth": {}}}, MaxBodyBytes: 6 << 20,
+		Parameters:  []*huma.Param{{Name: "id", In: "path", Required: true, Schema: &huma.Schema{Type: "string", Format: "uuid"}}},
+		RequestBody: &huma.RequestBody{Required: true, Content: map[string]*huma.MediaType{"application/json": {Schema: requestSchema}}},
+		Responses: map[string]*huma.Response{
+			"200": {Description: "SSE frames: event: type followed by data: the full AssistantStreamEvent JSON envelope", Content: map[string]*huma.MediaType{"text/event-stream": {Schema: eventSchema}}},
+		},
+	})
 	registry.Schema(reflectType[ProblemDetail](), true, "ProblemDetail")
 	registry.Schema(reflectType[WsEnvelope](), true, "WsEnvelope")
 	registry.Schema(reflectType[WsEnergyUpdatedPayload](), true, "WsEnergyUpdatedPayload")
 	registry.Schema(reflectType[WsEnergyOverloadAlertPayload](), true, "WsEnergyOverloadAlertPayload")
 	registry.Schema(reflectType[WsScheduleUpdatedPayload](), true, "WsScheduleUpdatedPayload")
 	registry.Schema(reflectType[WsPlanningUpdatedPayload](), true, "WsPlanningUpdatedPayload")
+	registry.Schema(reflectType[WsAssistantUpdatedPayload](), true, "WsAssistantUpdatedPayload")
 	registry.Schema(reflectType[WsWorkspaceMeetingConfirmedPayload](), true, "WsWorkspaceMeetingConfirmedPayload")
 	registry.Schema(reflectType[WsWorkspaceMeetingCancelledPayload](), true, "WsWorkspaceMeetingCancelledPayload")
 	registry.Schema(reflectType[WsWorkspaceMeetingRespondedPayload](), true, "WsWorkspaceMeetingRespondedPayload")

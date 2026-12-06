@@ -52,6 +52,7 @@ func TestLoad_Defaults(t *testing.T) {
 }
 
 func TestLoad_OverridesAndValidation(t *testing.T) {
+	t.Setenv("AI_CONFIG_ENCRYPTION_KEY", "abababababababababababababababababababababababababababababababab")
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("SERVER_ADDR", ":9090")
 	t.Setenv("DATABASE_URL", "postgres://u:p@db:5432/app")

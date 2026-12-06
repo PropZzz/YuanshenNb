@@ -7,6 +7,7 @@ import okhttp3.RequestBody
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+import app.shixu.core.network.generated.models.AuthSessionListResponse
 import app.shixu.core.network.generated.models.AuthTokensResponse
 import app.shixu.core.network.generated.models.LoginRequest
 import app.shixu.core.network.generated.models.LogoutRequest
@@ -21,7 +22,7 @@ interface AuthApi {
     /**
      * GET api/v1/auth/me
      * 获取当前登录用户档案
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -35,7 +36,7 @@ interface AuthApi {
     /**
      * POST api/v1/auth/ws-ticket
      * 签发 30 秒一次性 WebSocket 握手票据
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -47,16 +48,31 @@ interface AuthApi {
     suspend fun issueWsTicket(): Response<WsTicketResponse>
 
     /**
-     * POST api/v1/auth/login
-     * Argon2id 密码校验登录并签发令牌族
-     * 
+     * GET api/v1/auth/sessions
+     * 列出当前账户未吊销且未过期的登录会话族（仅审计元数据）
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param loginRequest 
+     * @return [AuthSessionListResponse]
+     */
+    @GET("api/v1/auth/sessions")
+    suspend fun listAuthSessions(): Response<AuthSessionListResponse>
+
+    /**
+     * POST api/v1/auth/login
+     * Argon2id 密码校验登录并签发令牌族
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 401: Unauthorized
+     *  - 422: Unprocessable Entity
+     *  - 500: Internal Server Error
+     *
+     * @param loginRequest
      * @return [AuthTokensResponse]
      */
     @POST("api/v1/auth/login")
@@ -65,7 +81,7 @@ interface AuthApi {
     /**
      * POST api/v1/auth/logout
      * 吊销当前设备 Refresh Token 并清除 Cookie
-     * 
+     *
      * Responses:
      *  - 204: No Content
      *  - 401: Unauthorized
@@ -81,7 +97,7 @@ interface AuthApi {
     /**
      * POST api/v1/auth/refresh
      * 轮换 Refresh Token（支持 JSON Body 或 HttpOnly Cookie，含重放盗用检测）
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -97,30 +113,47 @@ interface AuthApi {
     /**
      * POST api/v1/auth/register
      * 注册新账号并初始化默认精力节律档案
-     * 
+     *
      * Responses:
      *  - 201: Created
      *  - 409: Conflict
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param registerRequest 
+     * @param registerRequest
      * @return [AuthTokensResponse]
      */
     @POST("api/v1/auth/register")
     suspend fun registerUser(@Body registerRequest: RegisterRequest): Response<AuthTokensResponse>
 
     /**
+     * DELETE api/v1/auth/sessions/{familyId}
+     * 吊销当前账户指定登录会话族的全部 Refresh Token
+     *
+     * Responses:
+     *  - 204: No Content
+     *  - 401: Unauthorized
+     *  - 404: Not Found
+     *  - 422: Unprocessable Entity
+     *  - 500: Internal Server Error
+     *
+     * @param familyId
+     * @return [Unit]
+     */
+    @DELETE("api/v1/auth/sessions/{familyId}")
+    suspend fun revokeAuthSession(@Path("familyId") familyId: java.util.UUID): Response<Unit>
+
+    /**
      * PATCH api/v1/auth/me
      * 更新用户昵称、时区或外观主题偏好
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param updateMeRequest 
+     * @param updateMeRequest
      * @return [UserProfile]
      */
     @PATCH("api/v1/auth/me")

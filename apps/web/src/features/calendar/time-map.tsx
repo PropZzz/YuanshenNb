@@ -3,7 +3,9 @@ import { ArrowRight, ChevronDown, LockKeyhole, ShieldCheck } from "@/components/
 import type { ApiComponents } from "@/api/client";
 import { displayDay, localDate, localDateTimeToISO, localTime, minuteLabel } from "@/lib/datetime";
 import { tierLabels } from "@/features/energy/queries";
-import { layoutDayEvents } from "./calendar-layout";
+import { layoutDayEvents, projectDayInterval } from "./calendar-layout";
+import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
+import { AssistantGhostLayer } from "./assistant-ghost-layer";
 import { defaultCalendarOptions, type CalendarOptions } from "./calendar-options";
 import { AttributeLegend, ScheduleLocation, ScheduleMeta, readScheduleNotes, scheduleStyle } from "./schedule-presentation";
 
@@ -93,6 +95,11 @@ export function TimeMap({
   const events = days.map(day => ({ day, events: layoutDayEvents(items, day, timezone) }));
   const allEvents = events.flatMap(day => day.events);
   const hourHeight = options.hourHeight;
+  const ghost = useAssistantBridgeStore(state => state.ghostPreview);
+  const ghostHours = (ghost?.items ?? []).flatMap(item => days.flatMap(day => {
+    const position = projectDayInterval(item, day, timezone);
+    return position ? [Math.floor(position.startMinute / 60), Math.ceil(position.endMinute / 60)] : [];
+  }));
 
   const rescueMinutes = (rescuePreview?.diffItems ?? []).flatMap(diff => {
     const out: number[] = [];
@@ -108,6 +115,7 @@ export function TimeMap({
       options.startHour,
       ...allEvents.map(event => Math.floor(event.startMinute / 60)),
       ...rescueMinutes,
+      ...ghostHours,
       ...(days.includes(today) ? [Math.floor(nowMinutes / 60)] : []),
     ),
   );
@@ -117,9 +125,19 @@ export function TimeMap({
       options.endHour,
       ...allEvents.map(event => Math.ceil(event.endMinute / 60)),
       ...rescueMinutes,
+      ...ghostHours,
       ...(days.includes(today) ? [Math.floor(nowMinutes / 60) + 1] : []),
     ),
   );
+  useEffect(() => {
+    if (!ghost || !scroll.current) return;
+    const target = ghost.items.find(item => item.variant === "move_to" || item.variant === "create") ?? ghost.items[0];
+    const position = target && days.flatMap(day => {
+      const projection = projectDayInterval(target, day, timezone);
+      return projection ? [projection] : [];
+    })[0];
+    if (position) scroll.current.scrollTop = Math.max(0, (position.startMinute / 60 - startHour) * hourHeight - 80);
+  }, [ghost, startHour, hourHeight, timezone, days.join(",")]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -554,6 +572,7 @@ export function TimeMap({
                   }}
                   style={{ backgroundSize: `100% ${hourHeight}px` }}
                 >
+                  <AssistantGhostLayer day={day} timezone={timezone} startHour={startHour} endHour={endHour} hourHeight={hourHeight} />
                   {showEnergy && energy?.localDay === day && (
                     <>
                       <div className="map-energy-wash" aria-hidden="true">

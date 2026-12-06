@@ -172,6 +172,10 @@ func unique(groups ...[]uuid.UUID) []uuid.UUID {
 	return out
 }
 func (s *Service) raw(ctx context.Context, user, wid uuid.UUID, from, to time.Time, selected []uuid.UUID) ([]engine.MemberRawSchedulingData, error) {
+	return s.rawWithPersistence(ctx, user, wid, from, to, selected, true)
+}
+
+func (s *Service) rawWithPersistence(ctx context.Context, user, wid uuid.UUID, from, to time.Time, selected []uuid.UUID, persist bool) ([]engine.MemberRawSchedulingData, error) {
 	if !to.After(from) {
 		return nil, schedule.ErrTime
 	}
@@ -224,7 +228,7 @@ func (s *Service) raw(ctx context.Context, user, wid uuid.UUID, from, to time.Ti
 		last := to.Add(-time.Nanosecond).In(loc).Format("2006-01-02")
 		for {
 			d := day.Format("2006-01-02")
-			out, e := s.energy.Compute(ctx, m.UserID, d, true)
+			out, e := s.energy.Compute(ctx, m.UserID, d, persist)
 			if e != nil {
 				return nil, e
 			}
@@ -248,6 +252,16 @@ func (s *Service) Availability(ctx context.Context, user, wid uuid.UUID, from, t
 	return api.WorkspaceAvailabilityResponse{WorkspaceID: wid, From: from, To: to, Members: api.FromEngineAvailabilityViews(views)}, err
 }
 func (s *Service) Recommend(ctx context.Context, user, wid uuid.UUID, in api.RecommendMeetingRequest) (api.RecommendMeetingResponse, error) {
+	return s.recommend(ctx, user, wid, in, true)
+}
+
+// RecommendReadOnly uses the same privacy projection and solver without saving
+// derived energy snapshots. Conversational tools must have no business writes.
+func (s *Service) RecommendReadOnly(ctx context.Context, user, wid uuid.UUID, in api.RecommendMeetingRequest) (api.RecommendMeetingResponse, error) {
+	return s.recommend(ctx, user, wid, in, false)
+}
+
+func (s *Service) recommend(ctx context.Context, user, wid uuid.UUID, in api.RecommendMeetingRequest, persist bool) (api.RecommendMeetingResponse, error) {
 	required := unique(in.ParticipantIDs)
 	requiredSet := make(map[uuid.UUID]bool, len(required))
 	for _, id := range required {
@@ -260,7 +274,7 @@ func (s *Service) Recommend(ctx context.Context, user, wid uuid.UUID, in api.Rec
 		}
 	}
 	ids := unique(required, optional)
-	members, err := s.raw(ctx, user, wid, in.SearchFrom, in.SearchTo, ids)
+	members, err := s.rawWithPersistence(ctx, user, wid, in.SearchFrom, in.SearchTo, ids, persist)
 	if err != nil {
 		return api.RecommendMeetingResponse{}, err
 	}

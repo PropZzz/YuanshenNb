@@ -14,7 +14,7 @@ interface SystemApi {
     /**
      * GET api/v1/health
      * 数据库与服务连通性探针
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 500: Internal Server Error

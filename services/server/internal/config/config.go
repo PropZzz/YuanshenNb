@@ -2,6 +2,8 @@
 package config
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -12,28 +14,47 @@ import (
 )
 
 const (
-	defaultAppEnv              = "development"
-	defaultAddr                = ":8080"
-	defaultDatabaseURL         = "postgres://shixu:shixu_dev_password@127.0.0.1:5432/shixu_v2?sslmode=disable"
-	defaultJWTSecret           = "change-me-dev-secret-at-least-32-bytes"
-	defaultAccessTokenTTL      = 15 * time.Minute
-	defaultRefreshTokenTTL     = 14 * 24 * time.Hour
-	defaultWSTicketTTL         = 30 * time.Second
-	defaultMaxRequestBodyBytes = int64(2 << 20) // 2 MiB
+	// Development only. Production must supply an independently generated key.
+	DefaultAIConfigEncryptionKey = "c861e5e7254b0254df35b7e44e389f27200e23472a68342b0e88625e9d5d3e5a"
+	defaultAppEnv                = "development"
+	defaultAddr                  = ":8080"
+	defaultDatabaseURL           = "postgres://shixu:shixu_dev_password@127.0.0.1:5432/shixu_v2?sslmode=disable"
+	defaultJWTSecret             = "change-me-dev-secret-at-least-32-bytes"
+	defaultAccessTokenTTL        = 15 * time.Minute
+	defaultRefreshTokenTTL       = 14 * 24 * time.Hour
+	defaultWSTicketTTL           = 30 * time.Second
+	defaultMaxRequestBodyBytes   = int64(2 << 20) // 2 MiB
 )
 
 type Config struct {
-	AppEnv              string
-	Addr                string
-	DatabaseURL         string
-	JWTSecret           string
-	CookieSecure        bool
-	CORSAllowedOrigins  []string
-	AccessTokenTTL      time.Duration
-	RefreshTokenTTL     time.Duration
-	WSTicketTTL         time.Duration
-	MaxRequestBodyBytes int64
-	loadErr             error
+	AppEnv                 string
+	Addr                   string
+	DatabaseURL            string
+	JWTSecret              string
+	CookieSecure           bool
+	CORSAllowedOrigins     []string
+	AccessTokenTTL         time.Duration
+	RefreshTokenTTL        time.Duration
+	WSTicketTTL            time.Duration
+	MaxRequestBodyBytes    int64
+	AIProvider             string
+	AIConfigEncryptionKey  string
+	AIAllowPrivateURLs     bool
+	AITimeout              time.Duration
+	AICaptureMaxBodyBytes  int64
+	AIRateLimitPerMinute   int
+	AIGeminiAPIKey         string
+	AIGeminiBaseURL        string
+	AIGeminiModel          string
+	AIOpenAIAPIKey         string
+	AIOpenAIBaseURL        string
+	AIOpenAIModel          string
+	AIOpenAISupportsVision bool
+	AIOpenAISupportsAudio  bool
+	AIASRAPIKey            string
+	AIASRBaseURL           string
+	AIASRModel             string
+	loadErr                error
 }
 
 // Load 从进程环境变量加载配置，缺失项回退到开发环境安全默认值。
@@ -80,19 +101,43 @@ func Load() Config {
 	ticketTTL, ticketErr := parseDurationEnv("WS_TICKET_TTL", defaultWSTicketTTL)
 	maxBody, bodyErr := parseInt64Env("MAX_REQUEST_BODY_BYTES", defaultMaxRequestBodyBytes)
 	loadErrors = append(loadErrors, accessErr, refreshErr, ticketErr, bodyErr)
+	aiTimeout, aiTimeoutErr := parseDurationEnv("AI_TIMEOUT", 20*time.Second)
+	aiMaxBody, aiMaxBodyErr := parseInt64Env("AI_CAPTURE_MAX_BODY_BYTES", 6<<20)
+	aiRate, aiRateErr := parseInt64Env("AI_RATE_LIMIT_PER_MINUTE", 12)
+	vision, visionErr := parseBoolEnv("AI_OPENAI_SUPPORTS_VISION", true)
+	audio, audioErr := parseBoolEnv("AI_OPENAI_SUPPORTS_AUDIO", false)
+	allowPrivate, privateErr := parseBoolEnv("AI_ALLOW_PRIVATE_URLS", false)
+	loadErrors = append(loadErrors, aiTimeoutErr, aiMaxBodyErr, aiRateErr, visionErr, audioErr, privateErr)
 
 	return Config{
-		AppEnv:              appEnv,
-		Addr:                addr,
-		DatabaseURL:         dbURL,
-		JWTSecret:           jwtSecret,
-		CookieSecure:        cookieSecure,
-		CORSAllowedOrigins:  origins,
-		AccessTokenTTL:      accessTTL,
-		RefreshTokenTTL:     refreshTTL,
-		WSTicketTTL:         ticketTTL,
-		MaxRequestBodyBytes: maxBody,
-		loadErr:             errors.Join(loadErrors...),
+		AppEnv:                 appEnv,
+		Addr:                   addr,
+		DatabaseURL:            dbURL,
+		JWTSecret:              jwtSecret,
+		CookieSecure:           cookieSecure,
+		CORSAllowedOrigins:     origins,
+		AccessTokenTTL:         accessTTL,
+		RefreshTokenTTL:        refreshTTL,
+		WSTicketTTL:            ticketTTL,
+		MaxRequestBodyBytes:    maxBody,
+		AIProvider:             envDefault("AI_PROVIDER", "disabled"),
+		AIConfigEncryptionKey:  envDefault("AI_CONFIG_ENCRYPTION_KEY", DefaultAIConfigEncryptionKey),
+		AIAllowPrivateURLs:     allowPrivate,
+		AITimeout:              aiTimeout,
+		AICaptureMaxBodyBytes:  aiMaxBody,
+		AIRateLimitPerMinute:   int(aiRate),
+		AIGeminiAPIKey:         envDefault("AI_GEMINI_API_KEY", ""),
+		AIGeminiBaseURL:        envDefault("AI_GEMINI_BASE_URL", "https://generativelanguage.googleapis.com"),
+		AIGeminiModel:          envDefault("AI_GEMINI_MODEL", "gemini-2.5-flash"),
+		AIOpenAIAPIKey:         envDefault("AI_OPENAI_API_KEY", ""),
+		AIOpenAIBaseURL:        envDefault("AI_OPENAI_BASE_URL", "https://api.openai.com/v1"),
+		AIOpenAIModel:          envDefault("AI_OPENAI_MODEL", "gpt-4o-mini"),
+		AIOpenAISupportsVision: vision,
+		AIOpenAISupportsAudio:  audio,
+		AIASRAPIKey:            envDefault("AI_ASR_API_KEY", ""),
+		AIASRBaseURL:           envDefault("AI_ASR_BASE_URL", "https://api.openai.com/v1"),
+		AIASRModel:             envDefault("AI_ASR_MODEL", "whisper-1"),
+		loadErr:                errors.Join(loadErrors...),
 	}
 }
 
@@ -100,6 +145,19 @@ func Load() Config {
 func (c Config) Validate() error {
 	if c.loadErr != nil {
 		return c.loadErr
+	}
+	key, err := DecodeAIConfigEncryptionKey(c.AIConfigEncryptionKey)
+	if err != nil {
+		return err
+	}
+	if strings.EqualFold(c.AppEnv, "production") {
+		developmentKey, _ := DecodeAIConfigEncryptionKey(DefaultAIConfigEncryptionKey)
+		if string(key) == string(developmentKey) {
+			return errors.New("AI_CONFIG_ENCRYPTION_KEY must be overridden from development default in production")
+		}
+		if c.AIAllowPrivateURLs {
+			return errors.New("AI_ALLOW_PRIVATE_URLS must be false in production")
+		}
 	}
 	if len(c.CORSAllowedOrigins) == 0 {
 		return errors.New("CORS_ALLOWED_ORIGINS must contain an origin")
@@ -133,6 +191,29 @@ func (c Config) Validate() error {
 	if c.MaxRequestBodyBytes <= 0 {
 		return fmt.Errorf("MAX_REQUEST_BODY_BYTES must be positive, got %d", c.MaxRequestBodyBytes)
 	}
+	if c.AIProvider != "disabled" && c.AIProvider != "gemini" && c.AIProvider != "openai_compat" {
+		return errors.New("AI_PROVIDER must be disabled, gemini or openai_compat")
+	}
+	if c.AITimeout <= 0 || c.AITimeout > 2*time.Minute {
+		return errors.New("AI_TIMEOUT must be positive and at most 2m")
+	}
+	if c.AICaptureMaxBodyBytes <= 0 || c.AICaptureMaxBodyBytes > 32<<20 {
+		return errors.New("AI_CAPTURE_MAX_BODY_BYTES must be positive and at most 32 MiB")
+	}
+	if c.AIRateLimitPerMinute <= 0 || c.AIRateLimitPerMinute > 10000 {
+		return errors.New("AI_RATE_LIMIT_PER_MINUTE must be between 1 and 10000")
+	}
+	for key, value := range map[string]string{"AI_GEMINI_BASE_URL": c.AIGeminiBaseURL, "AI_OPENAI_BASE_URL": c.AIOpenAIBaseURL, "AI_ASR_BASE_URL": c.AIASRBaseURL} {
+		u, e := url.Parse(value)
+		if e != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+			return fmt.Errorf("%s must be an HTTP(S) base URL without credentials, query or fragment", key)
+		}
+	}
+	for key, value := range map[string]string{"AI_GEMINI_MODEL": c.AIGeminiModel, "AI_OPENAI_MODEL": c.AIOpenAIModel, "AI_ASR_MODEL": c.AIASRModel} {
+		if strings.TrimSpace(value) == "" || len(value) > 200 || strings.ContainsAny(value, "\r\n?#") {
+			return fmt.Errorf("%s must be a model identifier", key)
+		}
+	}
 	if strings.EqualFold(c.AppEnv, "production") {
 		if c.JWTSecret == defaultJWTSecret {
 			return errors.New("JWT_SECRET must be overridden from development default in production")
@@ -142,6 +223,38 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// DecodeAIConfigEncryptionKey never includes secret input in errors.
+func DecodeAIConfigEncryptionKey(value string) ([]byte, error) {
+	value = strings.TrimSpace(value)
+	if decoded, err := hex.DecodeString(value); err == nil && len(decoded) == 32 {
+		return decoded, nil
+	}
+	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		if decoded, err := encoding.DecodeString(value); err == nil && len(decoded) == 32 {
+			return decoded, nil
+		}
+	}
+	return nil, errors.New("AI_CONFIG_ENCRYPTION_KEY must encode exactly 32 bytes as hex or base64")
+}
+
+func envDefault(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
+func parseBoolEnv(key string, fallback bool) (bool, error) {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := strconv.ParseBool(value)
+	if err != nil {
+		return fallback, fmt.Errorf("%s must be a valid boolean", key)
+	}
+	return parsed, nil
 }
 
 func parseDurationEnv(key string, fallback time.Duration) (time.Duration, error) {

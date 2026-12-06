@@ -52,12 +52,16 @@ class AuthRepository @Inject constructor(
 
     private val _sessionState = MutableStateFlow<AppSessionState>(AppSessionState.Bootstrapping)
     val sessionState: StateFlow<AppSessionState> = _sessionState.asStateFlow()
+    private val _sessionEpoch = MutableStateFlow(0L)
+    val sessionEpoch: StateFlow<Long> = _sessionEpoch.asStateFlow()
 
     init {
         scope.launch {
             sessionEventBus.events.collect { event ->
-                tokenStore.clear()
-                syncPreferencesStore.clearUserScopedData()
+                if (tokenStore.snapshot().generation != event.generation) return@collect
+                _sessionEpoch.value += 1
+                syncPreferencesStore.clearUserScopedData { tokenStore.snapshot().generation == event.generation }
+                if (tokenStore.snapshot().generation != event.generation) return@collect
                 _sessionState.value = AppSessionState.Unauthenticated(alertMessage = event.detail)
             }
         }
@@ -175,13 +179,17 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun logout() {
+        _sessionEpoch.value += 1
+        val logoutEpoch = _sessionEpoch.value
+        _sessionState.value = AppSessionState.Unauthenticated()
         val refresh = tokenStore.refreshToken()
         runCatching {
             safeUnitApiCall { authApi.logoutUser(LogoutRequest(refreshToken = refresh)) }
         }
+        if (_sessionEpoch.value != logoutEpoch) return
         tokenStore.clear()
         syncPreferencesStore.clearUserScopedData()
-        _sessionState.value = AppSessionState.Unauthenticated()
+        if (_sessionEpoch.value == logoutEpoch) _sessionState.value = AppSessionState.Unauthenticated()
     }
 
     suspend fun checkHealth(): ApiResult<HealthResponse> = safeApiCall { systemApi.getHealth() }
@@ -196,6 +204,7 @@ class AuthRepository @Inject constructor(
     private suspend fun handleAuthSuccess(result: ApiResult<app.shixu.core.network.generated.models.AuthTokensResponse>): ApiResult<UserProfile> =
         when (result) {
             is ApiResult.Success -> {
+                _sessionEpoch.value += 1
                 tokenStore.saveTokens(result.data.accessToken, result.data.refreshToken)
                 syncPreferencesStore.saveCachedUserJson(ShixuJson.json.encodeToString(result.data.user))
                 _sessionState.value = AppSessionState.Authenticated(user = result.data.user, isOfflineMode = false)

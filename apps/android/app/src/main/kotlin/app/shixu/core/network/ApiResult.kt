@@ -122,7 +122,11 @@ object ErrorMessageMapper {
             ErrorCode.TOO_MANY_REQUESTS -> "请求过于频繁，请稍后重试"
             ErrorCode.INTERNAL_SERVER_ERROR -> detail ?: "服务端处理异常，请稍后重试"
             ErrorCode.SERVICE_UNAVAILABLE -> "服务端暂时不可用，当前保留本地离线缓冲"
-            null -> detail ?: "操作未能完成，请稍后重试"
+            ErrorCode.AI_CAPTURE_DISABLED -> "AI 快速录入尚未启用，可继续手动录入"
+            ErrorCode.AI_UPSTREAM_FAILED -> "AI 服务暂时失败，请保留输入后重试"
+            ErrorCode.AI_UPSTREAM_TIMEOUT -> "AI 服务响应超时，请稍后重试"
+            ErrorCode.PAYLOAD_TOO_LARGE -> "附件超过请求大小限制，请减少附件"
+            else -> detail ?: "操作未能完成，请稍后重试"
         }
     }
 }

@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.ViewAgenda
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
@@ -248,6 +249,7 @@ internal fun ScheduleDetailSheet(
     canEdit: Boolean,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
+    onAdjustWithAI: (() -> Unit)? = null,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -263,6 +265,7 @@ internal fun ScheduleDetailSheet(
             if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodyMedium)
             if (item.meetingProposalId != null) Text("团队会议由发起人管理。你可以编辑个人备注和提醒。")
             if (canEdit) Button(onClick = onEdit, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.small) { Text("编辑日程") }
+            if (onAdjustWithAI != null) OutlinedButton(onClick = onAdjustWithAI, modifier = Modifier.fillMaxWidth()) { Text("让 AI 调整此日程") }
         }
     }
 }

@@ -50,6 +50,23 @@ services:
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-336h}
       WS_TICKET_TTL: ${WS_TICKET_TTL:-30s}
       MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-2097152}
+      AI_PROVIDER: ${AI_PROVIDER:-disabled}
+      AI_CONFIG_ENCRYPTION_KEY: ${AI_CONFIG_ENCRYPTION_KEY:?AI_CONFIG_ENCRYPTION_KEY must be set to a unique 32-byte hex or base64 key}
+      AI_ALLOW_PRIVATE_URLS: "false"
+      AI_TIMEOUT: ${AI_TIMEOUT:-20s}
+      AI_CAPTURE_MAX_BODY_BYTES: ${AI_CAPTURE_MAX_BODY_BYTES:-6291456}
+      AI_RATE_LIMIT_PER_MINUTE: ${AI_RATE_LIMIT_PER_MINUTE:-12}
+      AI_GEMINI_API_KEY: ${AI_GEMINI_API_KEY:-}
+      AI_GEMINI_BASE_URL: ${AI_GEMINI_BASE_URL:-https://generativelanguage.googleapis.com}
+      AI_GEMINI_MODEL: ${AI_GEMINI_MODEL:-gemini-2.5-flash}
+      AI_OPENAI_API_KEY: ${AI_OPENAI_API_KEY:-}
+      AI_OPENAI_BASE_URL: ${AI_OPENAI_BASE_URL:-https://api.openai.com/v1}
+      AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-gpt-4o-mini}
+      AI_OPENAI_SUPPORTS_VISION: ${AI_OPENAI_SUPPORTS_VISION:-true}
+      AI_OPENAI_SUPPORTS_AUDIO: ${AI_OPENAI_SUPPORTS_AUDIO:-false}
+      AI_ASR_API_KEY: ${AI_ASR_API_KEY:-}
+      AI_ASR_BASE_URL: ${AI_ASR_BASE_URL:-https://api.openai.com/v1}
+      AI_ASR_MODEL: ${AI_ASR_MODEL:-whisper-1}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/api/v1/health | grep -q '\"ok\":true'"]
       interval: 15s

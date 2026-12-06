@@ -43,6 +43,17 @@ export function useRealtime(previewLocked = false) {
     setAlert(null);
     const socket = new ShixuWsClient({getTicket:async()=>unwrap(await apiClient.POST("/api/v1/auth/ws-ticket")).ticket,onStateChange:updateState,onReconnected:()=>{if (isCurrent()) void cache.invalidateQueries();},onEvent:event=>{
       if (!isCurrent()) return;
+      if (event.type === "assistant.updated") {
+        if (event.payload.userId !== ownerId) return;
+        const root = ["assistant", ownerId, sessionEpoch];
+        if (event.payload.scope === "sessions" || event.payload.scope === "messages") void cache.invalidateQueries({ queryKey: [...root, "sessions"] });
+        if (event.payload.scope === "messages") void cache.invalidateQueries({ queryKey: [...root, "messages", ...(event.payload.sessionId ? [event.payload.sessionId] : [])] });
+        if (event.payload.scope === "providers") {
+          void cache.invalidateQueries({ queryKey: [...root, "providers"] });
+          void cache.invalidateQueries({ queryKey: ["capture", "capabilities", ownerId, sessionEpoch] });
+        }
+        return;
+      }
       if (event.type === "planning.updated") {
         if (event.payload.userId !== ownerId) return;
         if (event.payload.scope === "goals") {

@@ -16,7 +16,7 @@ interface EnergyApi {
     /**
      * GET api/v1/energy/profile
      * 获取个人工作时间窗、昼夜节律类型、偏好心流窗口与 14 日生理基线
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -30,7 +30,7 @@ interface EnergyApi {
     /**
      * GET api/v1/energy/today
      * 获取指定日期的实时精力电量、四因子拆解、本地自然日节律曲线、保护盾与穿戴源诊断
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -46,14 +46,14 @@ interface EnergyApi {
     /**
      * PUT api/v1/energy/profile
      * 更新个人工作时间窗、昼夜节律类型、心流保护窗与最小恢复缓冲
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param updateEnergyProfileRequest 
+     * @param updateEnergyProfileRequest
      * @return [EnergyProfileDTO]
      */
     @PUT("api/v1/energy/profile")
