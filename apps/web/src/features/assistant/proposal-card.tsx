@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { CaptureDraftCard, type DraftRow } from "@/features/capture/capture-draft-card";
 import { useParseCapture } from "@/features/capture/queries";
 import { strategyLabels, useInvalidateSchedule } from "@/features/calendar/queries";
-import { localDate, localTime } from "@/lib/datetime";
+import { dayRange, localDate, localTime } from "@/lib/datetime";
 import { queryKeys } from "@/api/query-keys";
 import { freshnessLabels } from "@/features/energy/queries";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
@@ -17,6 +17,7 @@ import { buildGhostPreview } from "@/features/calendar/assistant-preview";
 import { applyWithReceipt, getReceipt, revertWithReceipt, reconcileRevertWithReceipt } from "./receipts";
 import { ProposalBatchContext, type BatchCard } from "./proposal-batch";
 import { markProposal, useAssistantIdentity, type Proposal } from "./queries";
+import { shiftDraftTime } from "./experience";
 import "@/features/capture/capture.css";
 
 const kindLabels: Record<Proposal["kind"], string> = { create_schedule: "新建日程", update_schedule: "调整日程", cancel_schedule: "取消日程", apply_rescue: "应用救援重排", confirm_meeting: "确认团队会议" };
@@ -42,7 +43,13 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
   const [previewPinned, setPreviewPinned] = useState(false);
   const [status, setStatus] = useState(proposal.status), [error, setError] = useState("");
   const [undoConfirm, setUndoConfirm] = useState(false), [notice, setNotice] = useState("");
+  const [appliedFocus, setAppliedFocus] = useState<{ startAt: string; endAt: string; itemId: string }>();
   const [row, setRow] = useState<DraftRow | undefined>(() => proposal.createDraft ? { id: proposal.id, draft: proposal.createDraft, selected: true, changed: false } : undefined);
+  const createSnapshot = proposal.status === "applied" && proposal.createDraft ? proposal.createDraft : row?.draft ?? proposal.createDraft;
+  useEffect(() => {
+    // A remote application finalizes the draft. Pending updates must preserve local edits.
+    if (proposal.status === "applied" && proposal.createDraft) setRow({ id: proposal.id, draft: proposal.createDraft, selected: true, changed: false });
+  }, [proposal.status, proposal.createDraft, proposal.id]);
   const [rescue, setRescue] = useState(proposal.rescueOptions), [strategy, setStrategy] = useState<ApiComponents["RescueStrategy"] | undefined>(proposal.rescueOptions?.options.find(option => option.feasible)?.strategy);
   const [checked, setChecked] = useState(false), [freshAt, setFreshAt] = useState(Date.parse(reviewedAt));
   const [clock, setClock] = useState(Date.now);
@@ -59,12 +66,13 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
   const saved = receipt?.state === "saved", uncertain = receipt?.state === "uncertain";
   const applied = !reverted && !saved && (status === "applied" || proposal.status === "applied" || receipt?.state === "marked" || reverting || revertedUnsynced), dismissed = status === "dismissed" || proposal.status === "dismissed";
   const stale = !Number.isFinite(freshAt) || clock - freshAt > 5 * 60_000;
-  const refresh = useMutation({ retry: false, mutationFn: async () => {
+  const refresh = useMutation({ retry: false, mutationFn: async (changedRow?: DraftRow) => {
     assertActive(); if (operation.current || group?.isRunning()) return; operation.current = true; setError("");
     try {
-    if (row) {
-      const out = await parse.mutateAsync({ text: "请核对这些已编辑字段，保留字段并重新检查冲突与精力建议", previousDrafts: [row.draft], clientNow: new Date().toISOString(), timezone });
-      assertActive(); if (!out.drafts[0]) throw new Error("未收到核对后的草稿，请重试"); setRow({ ...row, draft: out.drafts[0], changed: false }); setFreshAt(Date.now());
+    const draftRow = changedRow ?? row;
+    if (draftRow) {
+      const out = await parse.mutateAsync({ text: "请核对这些已编辑字段，保留字段并重新检查冲突与精力建议", previousDrafts: [draftRow.draft], clientNow: new Date().toISOString(), timezone });
+      assertActive(); if (!out.drafts[0]) throw new Error("未收到核对后的草稿，请重试"); setRow({ ...draftRow, draft: out.drafts[0], changed: false }); setFreshAt(Date.now());
     } else if (proposal.rescueRequest) {
       const out = unwrap(await apiClient.POST("/api/v1/schedule/rescue/options", { body: proposal.rescueRequest }));
       assertActive(); setRescue(out); setStrategy(out.options.find(option => option.feasible)?.strategy); setFreshAt(Date.now());
@@ -100,11 +108,13 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
           if (!row || row.changed) throw new Error("请先更新草稿");
           const out = unwrap(await apiClient.POST("/api/v1/schedule/items", { body: { ...createBody(row.draft), ...(batch ? { allowOverlap: false } : {}) }, params: { header: { "Idempotency-Key": proposal.id, ...(batch ? { "X-Require-Conflict-Free": true } : {}) } } }));
           if (!out.item?.id) throw new Error("未收到保存回执，请核对日历");
+          setAppliedFocus({ startAt: out.item.startAt ?? row.draft.startAt, endAt: out.item.endAt ?? row.draft.endAt, itemId: out.item.id });
           return { resourceId: out.item.id, ...(out.item.updatedAt ? { resourceVersion: out.item.updatedAt } : {}) };
         }
         case "update_schedule": {
           if (!proposal.item || !proposal.update) throw new Error("缺少调整信息");
           const out = unwrap(await apiClient.PATCH("/api/v1/schedule/items/{id}", { params: { path: { id: proposal.item.id }, header: { "X-Expected-Updated-At": proposal.item.updatedAt, ...(batch ? { "X-Require-Conflict-Free": true } : {}) } }, body: { ...proposal.update, allowOverlap: checked } }));
+          setAppliedFocus({ startAt: out.item.startAt ?? proposal.update.startAt ?? proposal.item.startAt, endAt: out.item.endAt ?? proposal.update.endAt ?? proposal.item.endAt, itemId: out.item.id });
           return out.item.id;
         }
         case "cancel_schedule": {
@@ -116,6 +126,8 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
           const option = rescue?.options.find(item => item.strategy === strategy);
           if (!rescue || !option?.feasible || !proposal.rescueRequest) throw new Error("请先选择可执行的救援策略");
           const out = unwrap(await apiClient.POST("/api/v1/schedule/rescue/apply", { body: { ...proposal.rescueRequest, baselineVersion: rescue.baselineVersion, expectedOptionHash: option.optionHash, strategy: option.strategy }, params: { header: { "Idempotency-Key": proposal.id } } }));
+          const appliedItem = out.appliedItems?.find(item => item.userId === identity.ownerId && item.status !== "cancelled");
+          if (appliedItem) setAppliedFocus({ startAt: appliedItem.startAt, endAt: appliedItem.endAt, itemId: appliedItem.id });
           return out.snapshotId;
         }
         case "confirm_meeting": {
@@ -145,7 +157,7 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
       let expected = receipt?.resourceVersion, alreadyCancelled = false;
       // Only a retained creation version authorizes undo; the range read can confirm cancellation.
       if (!revertedUnsynced && proposal.kind === "create_schedule") {
-        const draft = proposal.createDraft;
+        const draft = appliedFocus ?? createSnapshot;
         if (!draft) throw new Error("缺少原日程时间，请先到日历核对撤销对象");
         const list = unwrap(await apiClient.GET("/api/v1/schedule/items", { params: { query: { from: draft.startAt, to: draft.endAt, includeCancelled: true } } }));
         assertActive(); const current = list.items.find(item => item.id === resourceId && item.userId === identity.ownerId);
@@ -177,10 +189,11 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
     try {
       await reconcileRevertWithReceipt(identity.ownerId, proposal.id, async () => {
         assertActive();
-        if (proposal.kind === "create_schedule" && proposal.createDraft) {
-          const list = unwrap(await apiClient.GET("/api/v1/schedule/items", { params: { query: { from: proposal.createDraft.startAt, to: proposal.createDraft.endAt, includeCancelled: true } } }));
+        const draft = appliedFocus ?? createSnapshot;
+        if (proposal.kind === "create_schedule" && draft) {
+          const list = unwrap(await apiClient.GET("/api/v1/schedule/items", { params: { query: { from: draft.startAt, to: draft.endAt, includeCancelled: true } } }));
           assertActive();
-          return list.items.some(item => item.id === resourceId && item.status === "cancelled");
+          return list.items.some(item => item.id === resourceId && item.userId === identity.ownerId && item.status === "cancelled");
         }
         if (proposal.kind === "apply_rescue") {
           const history = unwrap(await apiClient.GET("/api/v1/schedule/rescue/history", { params: { query: { limit: 50 } } }));
@@ -232,10 +245,37 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
       navigate(`/calendar?day=${localDate(target.startAt, timezone)}&view=day`);
     }
   }
+  function quickShift(offset: number | "tomorrow") {
+    if (!row || busy || applied || saved || uncertain || dismissed || reverted || operation.current) return;
+    try {
+      const changedRow = { ...row, changed: true, draft: { ...row.draft, ...shiftDraftTime(row.draft, offset, timezone), allowOverlap: false } };
+      setRow(changedRow); setChecked(false); refresh.mutate(changedRow);
+    } catch (cause) { setError(errorMessage(cause)); }
+  }
+  async function viewApplied() {
+    let startAt = createSnapshot?.startAt ?? proposal.update?.startAt ?? proposal.item?.startAt ?? proposal.meeting?.startAt;
+    if (proposal.kind === "apply_rescue") startAt = undefined;
+    if (appliedFocus) startAt = appliedFocus.startAt;
+    const day = startAt ? localDate(startAt, timezone) : proposal.rescueRequest?.day;
+    if (!day) return;
+    let highlightItemId = appliedFocus?.itemId ?? (proposal.kind === "create_schedule" || proposal.kind === "update_schedule" ? receipt?.resourceId ?? proposal.appliedResourceId ?? proposal.item?.id : undefined);
+    if (proposal.kind === "confirm_meeting") {
+      try {
+        assertActive();
+        const out = unwrap(await apiClient.GET("/api/v1/schedule/items", { params: { query: dayRange(day, timezone) } }));
+        assertActive();
+        const resourceId = receipt?.resourceId ?? proposal.appliedResourceId;
+        highlightItemId = out.items.find(item => item.userId === identity.ownerId && item.meetingProposalId === resourceId && item.status !== "cancelled")?.id;
+      } catch { try { assertActive(); setNotice("日程暂时未同步，已定位到会议日期，可稍后刷新查看。"); } catch { return; } }
+    }
+    useAssistantBridgeStore.getState().requestCalendarFocus({ day, ...(highlightItemId ? { highlightItemId } : {}) });
+    navigate("/calendar");
+  }
   return <article className="assistant-proposal" data-kind={proposal.kind} aria-label={kindLabels[proposal.kind]}
     onMouseEnter={() => showPreview()} onMouseLeave={() => { if (!previewPinned) useAssistantBridgeStore.getState().clearGhostPreview(proposal.id); }}>
     <header><strong><Icon size={16} aria-hidden="true" />{kindLabels[proposal.kind]}</strong><span>{reverted ? "已撤销" : revertedUnsynced ? "已撤销 · 待同步状态" : reverting ? "撤销结果待核对" : applied ? "已执行" : dismissed ? "已忽略" : saved ? "已保存 · 待同步状态" : "待你确认"}</span></header>
     <p className="assistant-proposal-summary">{proposal.summary}</p>
+    {row && !applied && !reverted && !dismissed && !saved && !uncertain && <div className="assistant-quick-shifts" aria-label="快捷调整时间"><Button variant="outline" size="sm" disabled={busy} onClick={() => quickShift(30)}>推后 30 分钟</Button><Button variant="outline" size="sm" disabled={busy} onClick={() => quickShift(60)}>推后 1 小时</Button><Button variant="outline" size="sm" disabled={busy} onClick={() => quickShift("tomorrow")}>挪到明天此时</Button></div>}
     {row && <div className="assistant-create-summary"><strong>{row.draft.title}</strong><p>{when(row.draft.startAt, row.draft.endAt)}</p>{row.draft.energyAdvice && <div className="assistant-energy-advice"><span className="assistant-energy-badge" data-tier={row.draft.energyAdvice.tier}>精力 {row.draft.energyAdvice.predictedScore} · {energyLabels[row.draft.energyAdvice.tier]}</span><p className="assistant-muted">{freshnessLabels[row.draft.energyAdvice.dataFreshness]} · {row.draft.energyAdvice.summary}</p></div>}{row.draft.conflicts.length > 0 && <p className="assistant-error">时间重叠：{row.draft.conflicts.map(conflict => `${conflict.title}${conflict.isHardConflict ? "（硬冲突）" : ""}`).join("、")}，请展开核对。</p>}<details><summary>微调日程</summary><CaptureDraftCard row={{ ...row, status: applied || reverted || saved ? "saved" : uncertain ? "uncertain" : undefined }} index={0} timezone={timezone} busy={busy || dismissed || reverted} onChange={setRow} onRescue={() => onAskRefresh(`请为这个任务计算救援方案：${JSON.stringify(row.draft.rescuePrefill ?? createBody(row.draft))}`)} onError={cause => setError(errorMessage(cause))} /></details></div>}
     {proposal.item && <div className="assistant-proposal-summary"><strong>{proposal.update?.title ?? proposal.item.title}</strong>{proposal.update ? <TimeMigration before={when(proposal.item.startAt, proposal.item.endAt)} after={when(proposal.update.startAt ?? proposal.item.startAt, proposal.update.endAt ?? proposal.item.endAt)} /> : <p>{when(proposal.item.startAt, proposal.item.endAt)}</p>}</div>}
     {needsOverlap && <div className="assistant-error">{proposal.conflicts.map(conflict => <p key={conflict.itemId}>{conflict.title} · {conflict.isHardConflict ? "硬冲突" : "时间重叠"}</p>)}{!hard && <label><input type="checkbox" checked={checked} disabled={busy || applied || saved || dismissed} onChange={event => setChecked(event.target.checked)} />我已核对，允许此次时间重叠</label>}</div>}
@@ -245,6 +285,7 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
     {uncertain && <p role="alert" className="assistant-error">保存结果尚未确认，请查看日历核对，避免重复操作。</p>}
     {error && <p role="alert" className="assistant-error">{error}</p>}
     {notice && <p role="status" className="assistant-muted">{notice}</p>}
+    {applied && !reverting && !revertedUnsynced && proposal.kind !== "cancel_schedule" && <Button variant="outline" size="sm" onClick={() => void viewApplied()}>在日历中查看</Button>}
     {reverting && <div><p role="alert" className="assistant-error">撤销结果尚未确认，请先核对日历与救援历史，不会自动重复撤销。</p><div className="assistant-actions"><Button variant="outline" size="sm" pending={reconcile.isPending} disabled={busy} onClick={() => reconcile.mutate()}>核对撤销结果</Button><Button variant="ghost" size="sm" onClick={() => navigate("/calendar")}>到日历核对</Button></div></div>}
     {applied && !reverting && (receipt?.resourceId || proposal.appliedResourceId) && ["create_schedule", "apply_rescue"].includes(proposal.kind) && <div className="assistant-undo">
       {revertedUnsynced ? <><p className="assistant-muted">业务已撤销，重试只同步撤销状态。</p><Button variant="outline" size="sm" pending={undo.isPending} disabled={busy} onClick={() => undo.mutate()}>仅重试撤销状态同步</Button></> : undoConfirm ? <><p>{proposal.kind === "create_schedule" ? "撤销会删除本次新建的日程。" : "撤销会按事务快照恢复本次救援前的日程。"}</p><div className="assistant-actions"><Button variant="outline" size="sm" pending={undo.isPending} disabled={busy} onClick={() => undo.mutate()}>确认撤销</Button><Button variant="ghost" size="sm" disabled={busy} onClick={() => setUndoConfirm(false)}>保留执行</Button></div></> : <Button variant="ghost" size="sm" disabled={busy} onClick={() => setUndoConfirm(true)}>撤销本次执行</Button>}

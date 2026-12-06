@@ -1705,3 +1705,19 @@
     -webkit-backdrop-filter: none;
   }
 }
+
+.map-event.assistant-item-highlight {
+  outline: 2px solid var(--rc-primary);
+  outline-offset: 3px;
+  animation: assistant-saved-item 2.5s ease-out 1;
+}
+
+@keyframes assistant-saved-item {
+  0%, 45% { outline-offset: 3px; outline-color: var(--rc-primary); }
+  25%, 70% { outline-offset: 6px; outline-color: color-mix(in srgb, var(--rc-primary) 40%, transparent); }
+  100% { outline-offset: 3px; outline-color: var(--rc-primary); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-event.assistant-item-highlight { animation: none; }
+}

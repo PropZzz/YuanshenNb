@@ -15,7 +15,7 @@ func TestAssistantUpdatedContract(t *testing.T) {
 	api.RegisterContractRoutes(h, api.RouteHandlers{}, api.RouteOptions{AllowUnimplementedStubs: true})
 	api.RegisterExtraSchemas(h.OpenAPI())
 	schema := h.OpenAPI().Components.Schemas.Map()["WsAssistantUpdatedPayload"]
-	if schema == nil || len(schema.Properties) != 3 || len(schema.Required) != 2 || len(schema.Properties["scope"].Enum) != 3 {
+	if schema == nil || len(schema.Properties) != 3 || len(schema.Required) != 2 || len(schema.Properties["scope"].Enum) != 4 {
 		t.Fatalf("missing or unsafe invalidation schema: %+v", schema)
 	}
 	session := uuid.New()

@@ -53,6 +53,79 @@ it("writes only after explicit confirmation then persists proposal state", async
   expect(calls.map(c => c.path)).toEqual(["/api/v1/schedule/items", "/api/v1/assistant/sessions/session/messages/message/proposals/p"]);
   expect(calls[0].strict).toBeNull();
 });
+it("rechecks a quick time shift before allowing explicit execution", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let shifted: typeof createDraft | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    if (request.url.endsWith("/parse")) {
+      shifted = (await request.json()).previousDrafts[0];
+      return Response.json({ transcript: "", drafts: [shifted], warnings: [] });
+    }
+    return original(request);
+  }));
+  mount({ id: "p", kind: "create_schedule", status: "pending", summary: "安排报告", conflicts: [], createDraft });
+  await userEvent.click(screen.getByRole("button", { name: "推后 30 分钟" }));
+  await waitFor(() => expect(shifted?.startAt).toBe("2026-12-07T01:30:00.000Z"));
+  expect(shifted?.endAt).toBe("2026-12-07T02:30:00.000Z");
+  expect(calls.some(call => call.path.endsWith("/schedule/items"))).toBe(false);
+  await waitFor(() => expect((screen.getByRole("button", { name: "确认执行" }) as HTMLButtonElement).disabled).toBe(false));
+});
+it("locates an applied schedule using the bridge", async () => {
+  mount({ id: "p", kind: "create_schedule", status: "applied", appliedResourceId: "saved", summary: "安排报告", conflicts: [], createDraft });
+  await userEvent.click(screen.getByRole("button", { name: "在日历中查看" }));
+  expect(useAssistantBridgeStore.getState().calendarFocus).toMatchObject({ day: "2026-12-07", highlightItemId: "saved" });
+  expect(calls).toHaveLength(0);
+});
+it("uses the authoritative applied draft after a remote device executes an already mounted card", async () => {
+  const proposal: Proposal = { id: "p", kind: "create_schedule", status: "pending", summary: "安排报告", conflicts: [], createDraft };
+  const actualDraft = { ...createDraft, startAt: "2026-12-08T01:00:00Z", endAt: "2026-12-08T02:00:00Z" };
+  cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const element = (value: Proposal) => <MemoryRouter><QueryClientProvider client={cache}><ProposalCard proposal={value} sessionId="session" messageId="message" timezone="Asia/Shanghai" reviewedAt={new Date().toISOString()} onAskRefresh={() => {}} /></QueryClientProvider></MemoryRouter>;
+  const view = render(element(proposal));
+  await userEvent.type(screen.getByLabelText("标题"), "本机草稿");
+  view.rerender(element({ ...proposal, createDraft: { ...createDraft, title: "另一端待确认草稿" } }));
+  expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("准备报告本机草稿");
+  view.rerender(element({ ...proposal, status: "applied", appliedResourceId: "remote-saved", createDraft: actualDraft }));
+  expect(screen.getByText("2026-12-08 09:00–10:00")).toBeDefined();
+  expect((screen.getByLabelText("标题") as HTMLInputElement).value).toBe("准备报告");
+  await userEvent.click(screen.getByRole("button", { name: "在日历中查看" }));
+  expect(useAssistantBridgeStore.getState().calendarFocus).toMatchObject({ day: "2026-12-08", highlightItemId: "remote-saved" });
+});
+it("reconciles a lost undo response using the actual cross-day draft range", async () => {
+  const original = vi.mocked(fetch).getMockImplementation()!;
+  let shifted = { ...createDraft }, deleted = false;
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    if (path.endsWith("/parse")) { shifted = (await request.json()).previousDrafts[0]; return Response.json({ transcript: "", drafts: [shifted], warnings: [] }); }
+    if (path.endsWith("/schedule/items") && request.method === "POST") return Response.json({ item: { ...item, ...shifted, id: "saved" } });
+    if (path.endsWith("/schedule/items") && request.method === "GET") {
+      const from = new URL(request.url).searchParams.get("from")!; reads.push(from);
+      return Response.json({ items: from === shifted.startAt ? [{ ...item, ...shifted, id: "saved", status: deleted ? "cancelled" : "planned" }] : [] });
+    }
+    if (request.method === "DELETE") { deleted = true; throw new TypeError("response lost after deleting"); }
+    return original(request);
+  }));
+  mount({ id: "p", kind: "create_schedule", status: "pending", summary: "安排报告", conflicts: [], createDraft });
+  await userEvent.click(screen.getByRole("button", { name: "挪到明天此时" }));
+  await waitFor(() => expect((screen.getByRole("button", { name: "确认执行" }) as HTMLButtonElement).disabled).toBe(false));
+  await userEvent.click(screen.getByRole("button", { name: "确认执行" }));
+  await screen.findByText("已执行");
+  await userEvent.click(screen.getByRole("button", { name: "撤销本次执行" }));
+  await userEvent.click(screen.getByRole("button", { name: "确认撤销" }));
+  await screen.findByRole("button", { name: "核对撤销结果" });
+  await userEvent.click(screen.getByRole("button", { name: "核对撤销结果" }));
+  await screen.findByText("已撤销");
+  expect(reads).toEqual([shifted.startAt, shifted.startAt]);
+  expect(shifted.startAt).toBe("2026-12-08T01:00:00.000Z");
+  expect(JSON.parse(sessionStorage.getItem("shixu.assistant.receipt:owner:p")!).state).toBe("reverted");
+});
+it("locates historical rescue by its day without guessing a schedule from an unrecorded strategy", async () => {
+  mount({ id: "p", kind: "apply_rescue", status: "applied", appliedResourceId: "snapshot", summary: "救援已执行", conflicts: [], rescueRequest: { day: "2026-12-07", triggerReason: "wearable_fatigue" }, rescueOptions: { day: "2026-12-07", baselineVersion: "saved", options: [{ strategy: "protect_recovery", feasible: true, movedCount: 1, deferredCount: 0, recoveryMinutes: 30, overdueRiskCount: 0, summary: "候选策略", optionHash: "hash", diffItems: [{ itemId: "unverified-choice", title: "候选日程", category: "routine", cognitiveLoad: "medium", flexibility: "flexible", op: "move", reasonCode: "recovery", reasonLabel: "恢复", afterStartAt: "2026-12-08T01:00:00Z", afterEndAt: "2026-12-08T02:00:00Z" }] }] } });
+  await userEvent.click(screen.getByRole("button", { name: "在日历中查看" }));
+  expect(useAssistantBridgeStore.getState().calendarFocus).toMatchObject({ day: "2026-12-07" });
+  expect(useAssistantBridgeStore.getState().calendarFocus?.highlightItemId).toBeUndefined();
+});
 it("previews on hover or explicit navigation without saving and clears after execution", async () => {
   mount({ id: "p", kind: "create_schedule", status: "pending", summary: "安排报告", conflicts: [], createDraft });
   const card=screen.getByRole("article",{name:"新建日程"});

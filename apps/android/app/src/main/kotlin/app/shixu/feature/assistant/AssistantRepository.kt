@@ -27,6 +27,10 @@ interface AssistantDataSource {
     suspend fun sessions(): ApiResult<AssistantSessionListResponse>
     suspend fun createSession(): ApiResult<AssistantSessionDTO>
     suspend fun deleteSession(id: UUID): ApiResult<Unit>
+    suspend fun renameSession(id: UUID, request: AssistantRenameSessionRequest): ApiResult<AssistantSessionDTO> = ApiResult.HttpError(503, null, "重命名暂不可用")
+    suspend fun preferences(): ApiResult<AssistantPreferencesDTO> = ApiResult.Success(AssistantPreferencesDTO(emptyList(), java.time.OffsetDateTime.ofInstant(java.time.Instant.EPOCH, java.time.ZoneOffset.UTC), false))
+    suspend fun savePreferences(request: AssistantPreferencesRequest): ApiResult<AssistantPreferencesDTO> = ApiResult.HttpError(503, null, "偏好保存暂不可用")
+    suspend fun reviewDraft(request: AICaptureParseRequest): ApiResult<AICaptureParseResponse> = ApiResult.HttpError(503, null, "日程复核暂不可用")
     suspend fun messages(id: UUID): ApiResult<AssistantMessageListResponse>
     suspend fun send(id: UUID, request: AssistantSendMessageRequest): ApiResult<AssistantSendMessageResponse>
     fun streamMessage(id: UUID, request: AssistantSendMessageRequest): Flow<AssistantStreamEvent> = flow {
@@ -60,6 +64,7 @@ class AssistantRepository internal constructor(
     private val executeBatchCommand: (suspend (AssistantCommand, String, Boolean) -> ApiResult<UUID>)? = null,
     private val versionForResource: (UUID) -> String? = { null },
     override val assistantInvalidations: Flow<AssistantInvalidation> = kotlinx.coroutines.flow.emptyFlow(),
+    private val reviewCapture: suspend (AICaptureParseRequest) -> ApiResult<AICaptureParseResponse> = { ApiResult.HttpError(503, null, "日程复核暂不可用") },
     private val executeCommand: suspend (AssistantCommand, String) -> ApiResult<UUID>,
 ) : AssistantDataSource {
     @Inject constructor(api: AssistantApi, capture: QuickCaptureRepository, schedules: ScheduleRepository, workspaces: WorkspaceRepository, stream: AssistantStreamClient, realtime: RealtimeSyncCoordinator) : this(
@@ -69,13 +74,17 @@ class AssistantRepository internal constructor(
             AssistantActionProposal.Kind.create_schedule -> schedules.undoAssistantCreate(resource, proposal.createDraft?.startAt, proposal.createDraft?.endAt, version)
             AssistantActionProposal.Kind.apply_rescue -> schedules.undoRescueSnapshot(resource).mapSuccess { Unit }
             else -> ApiResult.HttpError(409, null, "此提案不支持撤销")
-        } }, { command, key, strict -> executeBusinessCommand(schedules, workspaces, command, key, refreshAfterSave = false, requireConflictFree = strict) }, schedules::createdItemVersion, realtime.assistantInvalidations,
+        } }, { command, key, strict -> executeBusinessCommand(schedules, workspaces, command, key, refreshAfterSave = false, requireConflictFree = strict) }, schedules::createdItemVersion, realtime.assistantInvalidations, capture::parse,
         { command, key -> executeBusinessCommand(schedules, workspaces, command, key) },
     )
     override suspend fun capabilities() = loadCapabilities()
     override suspend fun sessions() = safeApiCall { api.listAssistantSessions() }
     override suspend fun createSession() = safeApiCall { api.createAssistantSession() }
     override suspend fun deleteSession(id: UUID) = safeUnitApiCall { api.deleteAssistantSession(id.toString()) }
+    override suspend fun renameSession(id: UUID, request: AssistantRenameSessionRequest) = safeApiCall { api.renameAssistantSession(id.toString(), request) }
+    override suspend fun preferences() = safeApiCall { api.getAssistantPreferences() }
+    override suspend fun savePreferences(request: AssistantPreferencesRequest) = safeApiCall { api.updateAssistantPreferences(request) }
+    override suspend fun reviewDraft(request: AICaptureParseRequest) = reviewCapture(request)
     override suspend fun messages(id: UUID) = safeApiCall { api.listAssistantMessages(id.toString()) }
     override suspend fun send(id: UUID, request: AssistantSendMessageRequest) = safeApiCall { api.sendAssistantMessage(id.toString(), request) }
     override fun streamMessage(id: UUID, request: AssistantSendMessageRequest) = messageStream?.invoke(id, request) ?: super.streamMessage(id, request)

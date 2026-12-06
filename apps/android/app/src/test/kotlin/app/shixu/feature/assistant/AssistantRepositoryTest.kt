@@ -15,6 +15,26 @@ import java.lang.reflect.Proxy
 import java.util.UUID
 
 class AssistantRepositoryTest {
+    @Test fun `preferences and rename use generated Huma routes and requests`() = runTest {
+        val source = FakeAssistantSource()
+        var saved: AssistantPreferencesRequest? = null
+        var renamed: AssistantRenameSessionRequest? = null
+        val api = Proxy.newProxyInstance(AssistantApi::class.java.classLoader, arrayOf(AssistantApi::class.java)) { _, method, args -> when (method.name) {
+            "getAssistantPreferences" -> Response.success(source.preferenceData)
+            "updateAssistantPreferences" -> { saved = args[0] as AssistantPreferencesRequest; Response.success(source.preferenceData.copy(schedulingHabits = saved!!.schedulingHabits, voiceAutoSend = saved!!.voiceAutoSend)) }
+            "renameAssistantSession" -> { assertEquals(source.conversation.id.toString(), args[0]); renamed = args[1] as AssistantRenameSessionRequest; Response.success(source.conversation.copy(title = renamed!!.title)) }
+            else -> error("Unexpected operation ${method.name}")
+        } } as AssistantApi
+        val repository = AssistantRepository(api, flowOf(source.accounts.value), { source.capabilities() }) { _, _ -> error("no business write") }
+        assertEquals(false, (repository.preferences() as ApiResult.Success).data.voiceAutoSend)
+        val updated = repository.savePreferences(AssistantPreferencesRequest(listOf("午休不排会"), true)) as ApiResult.Success
+        assertTrue(updated.data.voiceAutoSend)
+        assertEquals(listOf("午休不排会"), saved!!.schedulingHabits)
+        assertEquals("重命名", (repository.renameSession(source.conversation.id, AssistantRenameSessionRequest("重命名")) as ApiResult.Success).data.title)
+        val route = AssistantApi::class.java.methods.single { it.name == "renameAssistantSession" }
+        assertEquals("api/v1/assistant/sessions/{id}", route.getAnnotation(PATCH::class.java)!!.value)
+    }
+
     @Test fun `generated schedule create and update expose typed strict safety header`() {
         for (name in listOf("createScheduleItem", "updateScheduleItem")) {
             val method = app.shixu.core.network.generated.apis.ScheduleApi::class.java.methods.single { it.name == name }

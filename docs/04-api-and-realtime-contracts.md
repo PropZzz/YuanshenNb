@@ -1,5 +1,23 @@
 # 04 · REST API、SSE / WebSocket 实时推送与 OpenAPI 契约规范
 
+## 助手偏好与会话重命名（2026-12-06）
+
+新增接口均为 `Assistant` Tag，沿用认证与 RFC 9457 错误响应，唯一契约来自 Huma v2：
+
+| 方法与路径 | 生成 operationId | 请求 / 响应 |
+| --- | --- | --- |
+| `GET /api/v1/assistant/preferences` | `getAssistantPreferences` | `AssistantPreferencesDTO`：`schedulingHabits: string[]`、`voiceAutoSend: boolean`、`updatedAt: date-time` |
+| `PUT /api/v1/assistant/preferences` | `updateAssistantPreferences` | `AssistantPreferencesRequest` 含完整 `schedulingHabits` 与 `voiceAutoSend`，返回保存后的 DTO |
+| `PATCH /api/v1/assistant/sessions/{id}` | `renameAssistantSession` | `AssistantRenameSessionRequest {title}`，返回 `AssistantSessionDTO` |
+
+习惯最多8条、每条去首尾空白后1–80个 Unicode runes；会话标题1–100个 runes。无偏好记录时不隐式建表行，返回 `schedulingHabits: []`、`voiceAutoSend: false`；`updatedAt` 为未保存的零值时间，客户端不将其当作实际保存时间。非法字段返回422，未认证401，不属于当前用户的会话404。偏好写入只使用认证身份，不接收客户端提供的 userId。
+
+保存偏好后广播 `assistant.updated`，`WsAssistantUpdatedPayload.scope` 扩展为 `sessions | messages | providers | preferences`；新 scope 仅刷新当前账号的助手偏好。重命名成功广播 sessions，失败不广播。生成顺序：`go run ./cmd/export-openapi -out ../../contracts/openapi.json` → Web `npm run gen:api` → Android `scripts/gen-api.ps1`。双端使用生成 DTO，不引入替代模型。
+
+JSON Send 和 SSE StreamMessage 每轮都查询当前用户习惯并注入本轮只读上下文，明确标注为非权威用户偏好。习惯不写入历史正文、不获取额外权限、不覆盖系统规则和真实工具核验；语音自动发送是用户显式保存的客户端交互偏好，提案仍需用户确认才执行。
+
+`create_schedule` 首次标记 applied 时，在消息事务中按 `appliedResourceId` 与当前 `user_id` 读取真实日程并保存执行后的草稿快照，防止快捷跨日调整后历史仍跳到原日期。不存在或其他账号的资源不允许标记；原冲突/精力建议不作为执行后事实保留。幂等重试返回已保存快照，后续日程编辑不会重写本次执行审计。
+
 ## 助手封版：上下文预算与跨端同步（2026-12-06）
 
 JSON 与 SSE 对话共用模型上下文构造：最多保留最近16条历史消息，历史文本总计不超过24000个 Unicode runes，包含转写、精简提案状态与省略提示。按时间从最早消息开始移除；单条最新消息仍超限时保留其末尾，保证中文/emoji 不被字节截断。发生裁剪时，在历史开头添加只读提示“更早的历史消息已省略，如需核对日程/精力/目标请调用工具查询真实数据”。提示不计入16条业务消息，但计入24000 runes。数据库完整历史、媒体仅保存元数据的规则均保持不变。
@@ -16,9 +34,10 @@ OpenAI 兼容工具轮次接受省略/空/null content，按 index 合并工具�
 
 | scope | 提交后触发时机 | 客户端刷新范围 |
 | --- | --- | --- |
-| sessions | 创建/删除会话成功 | 当前账号的会话列表 |
+| sessions | 创建/重命名/删除会话成功 | 当前账号的会话列表 |
 | messages | JSON/SSE 完整轮次事务提交；提案 applied/dismissed/reverted 实际状态提交 | 对应 sessionId 的消息与会话列表 |
 | providers | 配置创建/编辑/删除、启用、切回系统默认事务提交 | 当前账号的个人配置和 capture capabilities |
+| preferences | 个人排程习惯 / voiceAutoSend 保存成功 | 当前账号的助手偏好 |
 
 `sessionId` 是可选 UUID，仅 messages 通常携带；缺省时客户端按消息范围失效处理。仅投递操作用户的所有在线连接，团队成员也无权接收；payload 只含这三个字段，不含消息正文、提案、名称、转写或密钥。失败/回滚不发事件；无状态变化的提案幂等重试不重复广播。SSE 广播在完整事务提交后、done 前，因此客户端不能把收到 WS 当作本地流已完成或取消依据。广播是缓存失效提示，HTTP/历史仍是事实来源。
 

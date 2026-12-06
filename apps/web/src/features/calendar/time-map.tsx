@@ -5,6 +5,7 @@ import { displayDay, localDate, localDateTimeToISO, localTime, minuteLabel } fro
 import { tierLabels } from "@/features/energy/queries";
 import { layoutDayEvents, projectDayInterval } from "./calendar-layout";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
+import { useAuthStore } from "@/stores/auth-store";
 import { AssistantGhostLayer } from "./assistant-ghost-layer";
 import { defaultCalendarOptions, type CalendarOptions } from "./calendar-options";
 import { AttributeLegend, ScheduleLocation, ScheduleMeta, readScheduleNotes, scheduleStyle } from "./schedule-presentation";
@@ -65,6 +66,8 @@ export function TimeMap({
   onCreate,
   onMoveOrResize,
   rescuePreview,
+  highlightItemId,
+  highlightRequestId,
   options = defaultCalendarOptions,
 }: {
   selectedDay?: string;
@@ -79,6 +82,8 @@ export function TimeMap({
   onCreate: (day: string, time?: string, endTime?: string) => void;
   onMoveOrResize?: (item: Item, startAt: string, endAt: string) => void;
   rescuePreview?: RescuePlan;
+  highlightItemId?: string;
+  highlightRequestId?: string;
   options?: CalendarOptions;
 }) {
   const scroll = useRef<HTMLDivElement>(null);
@@ -89,6 +94,9 @@ export function TimeMap({
   const [offscreen, setOffscreen] = useState({ aboveCount: 0, aboveTop: 0, belowCount: 0, belowTop: 0 });
 
   const [now, setNow] = useState(() => new Date());
+  const ownerId = useAuthStore(state => state.user?.id), epoch = useAuthStore(state => state.sessionEpoch);
+  const consumedHighlight = useRef<string | undefined>(undefined);
+  const [highlight, setHighlight] = useState<{ itemId: string; ownerId?: string; epoch: number }>();
   const today = localDate(now, timezone);
   const nowMinutes = Number(localTime(now, timezone).slice(0, 2)) * 60 + Number(localTime(now, timezone).slice(3));
 
@@ -207,6 +215,26 @@ export function TimeMap({
     }
     updateOffscreen();
   }, [days.join(","), options.autoScroll, hourHeight, startHour]);
+
+  const focusItem = items.find(item => item.id === highlightItemId);
+  const focusDay = focusItem && days.find(day => projectDayInterval(focusItem, day, timezone));
+  useEffect(() => {
+    if (!highlightRequestId || !focusItem || !focusDay || consumedHighlight.current === highlightRequestId) return;
+    consumedHighlight.current = highlightRequestId;
+    const position = projectDayInterval(focusItem, focusDay, timezone);
+    if (!position) return;
+    setHighlight({ itemId: focusItem.id, ownerId, epoch });
+    const top = Math.max(0, (position.startMinute / 60 - startHour) * hourHeight - 80);
+    const reduced = typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (typeof scroll.current?.scrollTo === "function") scroll.current.scrollTo({ top, behavior: reduced ? "auto" : "smooth" });
+    else if (scroll.current) scroll.current.scrollTop = top;
+  }, [highlightRequestId, focusItem?.id, focusItem?.startAt, focusDay, timezone, startHour, hourHeight]);
+  useEffect(() => {
+    if (!highlight) return;
+    const timer = window.setTimeout(() => setHighlight(undefined), 2_500);
+    return () => window.clearTimeout(timer);
+  }, [highlight]);
+  const highlightedItemId = highlight?.ownerId === ownerId && highlight?.epoch === epoch ? highlight?.itemId : undefined;
 
   useEffect(() => {
     updateOffscreen();
@@ -735,11 +763,12 @@ export function TimeMap({
                       >
                         <button
                           type="button"
+                          data-item-id={event.item.id}
                           data-attribute={event.item.presentation?.attributeTag}
                           title={`${event.item.title} (${localTime(event.item.startAt, timezone)}–${localTime(event.item.endAt, timezone)})${event.item.notes ? `\n${event.item.notes}` : ""}${event.item.meetingProposalId ? "\n团队会议请在团队页调整" : ""}`}
                           className={`map-event event-${event.item.category} ${
                             options.completionStatus && event.item.status === "completed" ? "is-complete" : ""
-                          } ${!event.item.meetingProposalId && onMoveOrResize && !rescuePreview ? "is-draggable" : ""}`}
+                          } ${!event.item.meetingProposalId && onMoveOrResize && !rescuePreview ? "is-draggable" : ""} ${highlightedItemId === event.item.id ? "assistant-item-highlight" : ""}`}
                           style={scheduleStyle(event.item)}
                           onPointerDown={e =>
                             handleEventPointerDown(

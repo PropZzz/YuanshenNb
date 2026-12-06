@@ -74,13 +74,17 @@ func TestPostgresAssistantPublishesCommittedInvalidationsOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	events.check(t, user, "messages", &session.ID)
-	// Persist a pending proposal to exercise each terminal update without any business writes.
+	// Persist a pending proposal and a real owned business result to exercise acknowledgements.
 	proposal := api.AssistantActionProposal{ID: uuid.New(), Kind: "create_schedule", Status: "pending", Summary: "private"}
 	raw, _ := json.Marshal([]api.AssistantActionProposal{proposal})
 	if _, err = pool.Exec(ctx, "UPDATE ai_assistant_messages SET action_proposals=$1 WHERE id=$2", raw, out.AssistantMessage.ID); err != nil {
 		t.Fatal(err)
 	}
-	resource := uuid.New()
+	created, err := s.calendar.Create(ctx, user, api.CreateScheduleItemRequest{Title: "private", Category: api.CategoryRoutine, CognitiveLoad: api.LoadLow, Flexibility: api.FlexibilityFlexible, StartAt: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC), EndAt: time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource := created.ID
 	for _, status := range []string{"applied", "reverted"} {
 		in := api.AssistantUpdateProposalRequest{Status: status, AppliedResourceID: &resource}
 		if _, err = s.UpdateProposal(ctx, user, session.ID, out.AssistantMessage.ID, proposal.ID, in); err != nil {

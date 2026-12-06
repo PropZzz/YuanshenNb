@@ -48,6 +48,7 @@ export function useRealtime(previewLocked = false) {
         const root = ["assistant", ownerId, sessionEpoch];
         if (event.payload.scope === "sessions" || event.payload.scope === "messages") void cache.invalidateQueries({ queryKey: [...root, "sessions"] });
         if (event.payload.scope === "messages") void cache.invalidateQueries({ queryKey: [...root, "messages", ...(event.payload.sessionId ? [event.payload.sessionId] : [])] });
+        if (event.payload.scope === "preferences") void cache.invalidateQueries({ queryKey: [...root, "preferences"] });
         if (event.payload.scope === "providers") {
           void cache.invalidateQueries({ queryKey: [...root, "providers"] });
           void cache.invalidateQueries({ queryKey: ["capture", "capabilities", ownerId, sessionEpoch] });

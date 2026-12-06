@@ -39,6 +39,7 @@ internal fun AssistantProposalCard(
     zone: ZoneId, workspaceNames: Map<UUID, String>, motion: Boolean,
     onEdit: ((CaptureCard) -> CaptureCard) -> Unit, onRevise: () -> Unit, onRefresh: () -> Unit,
     onConfirm: (Boolean, RescueStrategy?) -> Unit, onDismiss: () -> Unit, onRevert: () -> Unit = {}, error: String? = null,
+    onShift: (Long, Boolean) -> Unit = { _, _ -> }, onViewCalendar: () -> Unit = {},
 ) {
     var overlap by remember(proposal.id) { mutableStateOf(false) }
     var strategy by remember(proposal.id) { mutableStateOf<RescueStrategy?>(null) }
@@ -69,8 +70,9 @@ internal fun AssistantProposalCard(
         AssistantActionProposal.Kind.confirm_meeting -> "团队会议提案"
     }
     val editable = !busy && proposal.status == AssistantActionProposal.Status.pending && (receipt == null || receipt.canExecute)
-    val card = edit ?: proposal.createDraft?.let(::CaptureCard)
-    val conflicts = (proposal.conflicts + proposal.createDraft?.conflicts.orEmpty()).distinctBy { it.itemId }
+    val card = edit?.takeIf { proposal.status == AssistantActionProposal.Status.pending } ?: proposal.createDraft?.let(::CaptureCard)
+    val conflicts = (if (card != null && !card.requiresReparse) card.draft.conflicts else proposal.conflicts + proposal.createDraft?.conflicts.orEmpty()).distinctBy { it.itemId }
+    LaunchedEffect(card?.draft) { overlap = false }
     val needsOverlap = conflicts.any { !it.isHardConflict } || card?.draft?.suggestedAction == CaptureDraft.SuggestedAction.confirm_overlap
     val dirty = card?.requiresReparse == true
     val highImpact = proposal.kind in setOf(AssistantActionProposal.Kind.cancel_schedule, AssistantActionProposal.Kind.apply_rescue, AssistantActionProposal.Kind.confirm_meeting)
@@ -100,6 +102,11 @@ internal fun AssistantProposalCard(
                     AssistantBadge(ShixuFormatters.flexibilityLabel(card.flexibility))
                 }
                 card.draft.energyAdvice?.let { AssistantEnergyAdvice(it) }
+                if (proposal.status == AssistantActionProposal.Status.pending && proposal.kind == AssistantActionProposal.Kind.create_schedule) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SuggestionChip(onClick = { onShift(30, false) }, label = { Text("+30分钟") }, enabled = editable)
+                    SuggestionChip(onClick = { onShift(60, false) }, label = { Text("+1小时") }, enabled = editable)
+                    SuggestionChip(onClick = { onShift(0, true) }, label = { Text("挪到明天") }, enabled = editable)
+                }
                 TextButton(onClick = { expanded = !expanded }, enabled = editable) {
                     Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp)); Text(if (expanded) "收起微调" else "微调日程")
@@ -168,6 +175,9 @@ internal fun AssistantProposalCard(
                 ReceiptPhase.REVERTED -> "已撤销并同步回执"
                 ReceiptPhase.FAILED -> "上次操作被服务端拒绝，请检查后重试。"
             }, style = MaterialTheme.typography.bodySmall) }
+            if (proposal.status == AssistantActionProposal.Status.applied && proposal.appliedResourceId != null && proposal.kind in setOf(AssistantActionProposal.Kind.create_schedule, AssistantActionProposal.Kind.update_schedule, AssistantActionProposal.Kind.apply_rescue, AssistantActionProposal.Kind.confirm_meeting) && (receipt == null || receipt.phase == ReceiptPhase.APPLIED)) {
+                OutlinedButton(onClick = onViewCalendar, enabled = !busy) { Icon(Icons.Outlined.CalendarMonth, null, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("查看日程") }
+            }
             if (proposal.status in setOf(AssistantActionProposal.Status.applied, AssistantActionProposal.Status.reverted) && receipt?.canMarkReverted == true) {
                 Button(onClick = onRevert, enabled = !busy) { Text("仅重试撤销状态同步") }
             } else if (proposal.status == AssistantActionProposal.Status.applied && proposal.appliedResourceId != null &&

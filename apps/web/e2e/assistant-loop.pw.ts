@@ -63,6 +63,8 @@ for (const theme of ["light", "dark"] as const) test(`assistant business loop ${
     else if (name.endsWith("/health")) body = { ok: true, dbStatus: "up" };
     else if (name.endsWith("/capture/capabilities")) body = { enabled: true, provider: "gemini", supportsText: true, supportsImage: false, supportsAudio: false, supportedAudioMimeTypes: [], configSource: "system_default" };
     else if (name.endsWith("/assistant/sessions")) body = { items: [session] };
+    else if (name.endsWith("/assistant/preferences")) body = { schedulingHabits: [], voiceAutoSend: false, updatedAt: now } satisfies S["AssistantPreferencesDTO"];
+    else if (name.endsWith("/assistant/providers")) body = { items: [], configSource: "system_default", systemDefaultAvailable: true } satisfies S["AIProviderListResponse"];
     else if (name.endsWith("/messages")) { if (proposals[0].status === "reverted") revertedHistoryReads++; body = { items: messages }; }
     else if (name.endsWith("/schedule/items")) body = { items: savedItems };
     else if (name.endsWith("/rescue/history")) body = { snapshots: [] };

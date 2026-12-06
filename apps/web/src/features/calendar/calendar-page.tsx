@@ -139,6 +139,19 @@ export function CalendarPage() {
   const schedule = useSchedules(range.from, range.to);
   const energy = useEnergy(day);
   const ownerId = useAuthStore(state => state.user?.id), sessionEpoch = useAuthStore(state => state.sessionEpoch);
+  const calendarFocus = useAssistantBridgeStore(state => state.calendarFocus);
+  const [savedFocus, setSavedFocus] = useState<{ id: string; itemId?: string; ownerId?: string; epoch: number }>();
+  useEffect(() => {
+    if (!calendarFocus) return;
+    useAssistantBridgeStore.getState().consumeCalendarFocus(calendarFocus.id);
+    if (!supportsCalendarDate(calendarFocus.day, timezone)) return;
+    const next = new URLSearchParams(params);
+    secondaryKeys.forEach(key => next.delete(key));
+    next.set("day", calendarFocus.day);
+    next.set("view", "day");
+    setSavedFocus({ id: calendarFocus.id, itemId: calendarFocus.highlightItemId, ownerId, epoch: sessionEpoch });
+    setParams(next);
+  }, [calendarFocus, ownerId, sessionEpoch, timezone, params, setParams]);
   useEffect(() => {
     const bridge = useAssistantBridgeStore.getState();
     bridge.syncContext({ activeRoute: "/calendar", focusedDay: day, ...(bridge.uiContext.focusedDay && bridge.uiContext.focusedDay !== day ? { selectedItemId: undefined, selectedItemTitle: undefined } : {}) });
@@ -359,6 +372,8 @@ export function CalendarPage() {
                 />
               ) : (
                 <TimeMap
+                  highlightItemId={savedFocus?.ownerId === ownerId && savedFocus?.epoch === sessionEpoch ? savedFocus?.itemId : undefined}
+                  highlightRequestId={savedFocus?.id}
                   selectedDay={day}
                   onSelectDay={setDay}
                   days={days}

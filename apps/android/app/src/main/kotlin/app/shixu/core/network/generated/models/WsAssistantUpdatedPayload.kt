@@ -53,13 +53,14 @@ data class WsAssistantUpdatedPayload (
 ) {
 
     /**
-     * Values: sessions,messages,providers
+     * Values: sessions,messages,providers,preferences
      */
     @Serializable
     enum class Scope(val value: kotlin.String) {
         @SerialName(value = "sessions") sessions("sessions"),
         @SerialName(value = "messages") messages("messages"),
-        @SerialName(value = "providers") providers("providers");
+        @SerialName(value = "providers") providers("providers"),
+        @SerialName(value = "preferences") preferences("preferences");
     }
 
 }

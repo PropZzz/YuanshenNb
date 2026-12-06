@@ -49,6 +49,39 @@ func assistantUser(ctx context.Context) (uuid.UUID, error) {
 	}
 	return user, nil
 }
+func (a *Assistant) GetAssistantPreferences(ctx context.Context, _ *struct{}) (*api.AssistantPreferencesOutput, error) {
+	user, e := assistantUser(ctx)
+	if e != nil {
+		return nil, e
+	}
+	out, e := a.service.Preferences(ctx, user)
+	if e != nil {
+		return nil, assistantProblem(e)
+	}
+	return &api.AssistantPreferencesOutput{Body: out}, nil
+}
+func (a *Assistant) UpdateAssistantPreferences(ctx context.Context, in *api.AssistantPreferencesInput) (*api.AssistantPreferencesOutput, error) {
+	user, e := assistantUser(ctx)
+	if e != nil {
+		return nil, e
+	}
+	out, e := a.service.UpdatePreferences(ctx, user, in.Body)
+	if e != nil {
+		return nil, assistantProblem(e)
+	}
+	return &api.AssistantPreferencesOutput{Body: out}, nil
+}
+func (a *Assistant) RenameAssistantSession(ctx context.Context, in *api.AssistantRenameSessionInput) (*api.AssistantSessionOutput, error) {
+	user, e := assistantUser(ctx)
+	if e != nil {
+		return nil, e
+	}
+	out, e := a.service.RenameSession(ctx, user, in.ID, in.Body.Title)
+	if e != nil {
+		return nil, assistantProblem(e)
+	}
+	return &api.AssistantSessionOutput{Body: out}, nil
+}
 func (a *Assistant) ListAIProviders(ctx context.Context, _ *struct{}) (*api.AIProviderListOutput, error) {
 	user, e := assistantUser(ctx)
 	if e != nil {

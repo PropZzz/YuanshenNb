@@ -248,3 +248,30 @@ func TestStreamTerminalFrameCompletesWithoutWaitingForHTTPEOF(t *testing.T) {
 		})
 	}
 }
+
+func TestThinkTagFilterStripsSplitThinkingBlocksAndPreservesAngles(t *testing.T) {
+	chunks := []string{
+		"<th",
+		"ink>先分析一下日程和精力...",
+		"</thi",
+		"nk>\n\n**明天 14:00 最合适**，耗时 < 30 分钟。",
+		"<THINKING>hidden second block</THINKING>",
+		"方案已放在下面。",
+	}
+	var filter thinkTagFilter
+	var streamed strings.Builder
+	for _, c := range chunks {
+		streamed.WriteString(filter.Push(c))
+	}
+	streamed.WriteString(filter.Flush())
+	want := "**明天 14:00 最合适**，耗时 < 30 分钟。方案已放在下面。"
+	if streamed.String() != want {
+		t.Fatalf("streamed=%q want %q", streamed.String(), want)
+	}
+	if got := stripThinkTags("<think>secret</think>\n  **直接给结论**  "); got != "**直接给结论**" {
+		t.Fatalf("stripThinkTags=%q", got)
+	}
+	if got := stripThinkTags("<think>unclosed reasoning"); got != "" {
+		t.Fatalf("unclosed think leaked: %q", got)
+	}
+}

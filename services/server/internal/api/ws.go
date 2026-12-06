@@ -25,7 +25,7 @@ type WsPayload interface {
 // WsAssistantUpdatedPayload contains invalidation metadata only, never private content.
 type WsAssistantUpdatedPayload struct {
 	UserID    uuid.UUID  `json:"userId" format:"uuid"`
-	Scope     string     `json:"scope" enum:"sessions,messages,providers"`
+	Scope     string     `json:"scope" enum:"sessions,messages,providers,preferences"`
 	SessionID *uuid.UUID `json:"sessionId,omitempty" format:"uuid"`
 }
 

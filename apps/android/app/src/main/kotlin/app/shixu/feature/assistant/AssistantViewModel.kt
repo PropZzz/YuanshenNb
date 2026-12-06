@@ -27,6 +27,8 @@ import javax.inject.Inject
 data class PendingAssistantTurn(val id: String, val text: String, val media: List<CaptureMedia>)
 data class AssistantLiveTool(val name: String, val label: String, val trace: AssistantToolTrace? = null)
 
+enum class AssistantRecovery { RETRY, CHECK_API }
+
 data class AssistantBatchProgress(val messageId: UUID, val total: Int, val completed: Int = 0, val succeeded: Int = 0, val failed: Int = 0, val skipped: Int = 0, val running: Boolean = true)
 
 data class AssistantState(
@@ -45,6 +47,10 @@ data class AssistantState(
     val receipts: Map<UUID, ActionReceipt> = emptyMap(),
     val error: String? = null,
     val feedback: String? = null,
+    val recovery: AssistantRecovery? = null,
+    val preferences: AssistantPreferencesDTO? = null,
+    val preferencesBusy: Boolean = false,
+    val reviewedAt: Map<UUID, java.time.Instant> = emptyMap(),
     val providers: AIProviderListResponse? = null,
     val form: ProviderEditorState = ProviderEditorState(),
     val providerBusy: Boolean = false,
@@ -60,16 +66,20 @@ data class AssistantState(
     val uiContext: AssistantUIContext? = null,
 )
 @HiltViewModel
-class AssistantViewModel @Inject constructor(private val repository: AssistantDataSource, private val receipts: ActionReceiptStore) : ViewModel() {
+class AssistantViewModel @Inject constructor(private val repository: AssistantDataSource, private val receipts: ActionReceiptStore, private val calendarBridge: AssistantCalendarBridge = AssistantCalendarBridge()) : ViewModel() {
     private val mutableState = MutableStateFlow(AssistantState())
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
     private var providerOperation: Job? = null
+    private var preferencesOperation: Job? = null
+    private var renameOperation: Job? = null
     private var actionOperation: Job? = null
     private var workspaceObservation: Job? = null
     private var remoteRefresh: Job? = null
     private var pendingSessions = false
     private var pendingProviders = false
+    private var pendingPreferences = false
+    private var remotePreferencesInFlight = false
     private val pendingMessages = mutableSetOf<UUID>()
     fun setProviderFormEditing(editing: Boolean) { mutableState.update { it.copy(providerFormEditing = editing) } }
     private val busy get() = state.value.sending || state.value.executing != null || state.value.batch?.running == true || state.value.recording
@@ -102,8 +112,8 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     init {
         viewModelScope.launch { repository.accounts.distinctUntilChanged().collect { account ->
             if (state.value.account?.key != account?.key || state.value.loading) {
-                operation?.cancel(); providerOperation?.cancel(); actionOperation?.cancel(); workspaceObservation?.cancel(); remoteRefresh?.cancel()
-                pendingSessions = false; pendingProviders = false; pendingMessages.clear()
+                operation?.cancel(); providerOperation?.cancel(); actionOperation?.cancel(); workspaceObservation?.cancel(); remoteRefresh?.cancel(); preferencesOperation?.cancel(); renameOperation?.cancel()
+                pendingSessions = false; pendingProviders = false; pendingPreferences = false; remotePreferencesInFlight = false; pendingMessages.clear()
                 mutableState.value = AssistantState(account = account, loading = account != null)
                 if (account != null) {
                     workspaceObservation = viewModelScope.launch { repository.workspaceNames.collect { names -> if (state.value.account?.key == account.key) mutableState.update { it.copy(workspaceNames = names) } } }
@@ -120,19 +130,28 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                     state.value.conversationId?.takeIf { event.payload.sessionId == null || event.payload.sessionId == it }?.let(pendingMessages::add)
                 }
                 WsAssistantUpdatedPayload.Scope.providers -> pendingProviders = true
+                WsAssistantUpdatedPayload.Scope.preferences -> pendingPreferences = true
             }
             flushRemoteRefresh()
         } }
         viewModelScope.launch { state.collect { flushRemoteRefresh() } }
     }
-    private fun remoteRefreshBlocked() = busy || state.value.loading || state.value.providerBusy || state.value.providerFormEditing
+    private fun remotePreferenceRefreshBlocked() = state.value.sending || state.value.executing != null || state.value.batch?.running == true || state.value.loading || state.value.providerBusy || state.value.preferencesBusy
+    private fun remoteRefreshBlocked() = remotePreferenceRefreshBlocked() || state.value.recording
     private fun flushRemoteRefresh() {
         val key = state.value.account?.key ?: return
-        if (remoteRefreshBlocked() || remoteRefresh?.isActive == true || (!pendingSessions && !pendingProviders && pendingMessages.isEmpty())) return
-        val sessions = pendingSessions; val providers = pendingProviders
+        if (remoteRefresh?.isActive == true || remotePreferenceRefreshBlocked()) return
+        val regularAllowed = !remoteRefreshBlocked()
+        val sessions = pendingSessions && regularAllowed
+        val providers = pendingProviders && regularAllowed && !state.value.providerFormEditing
+        val preferences = pendingPreferences
         val conversation = state.value.conversationId
-        val messages = conversation != null && conversation in pendingMessages
-        pendingSessions = false; pendingProviders = false; pendingMessages.clear()
+        val messages = regularAllowed && conversation != null && conversation in pendingMessages
+        if (!sessions && !providers && !preferences && !messages) return
+        if (sessions) pendingSessions = false
+        if (providers) pendingProviders = false
+        if (preferences) { pendingPreferences = false; remotePreferencesInFlight = true }
+        if (regularAllowed) pendingMessages.clear()
         remoteRefresh = viewModelScope.launch {
             try {
                 if (sessions) {
@@ -154,6 +173,13 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                         else if (result is ApiResult.Success) mutableState.update { it.copy(messages = result.data.items, receipts = receiptMap(key, result.data.items)) }
                     }
                 }
+                if (preferences) {
+                    val result = repository.preferences()
+                    coroutineContext.ensureActive()
+                    if (state.value.account?.key != key) return@launch
+                    if (remotePreferenceRefreshBlocked()) pendingPreferences = true
+                    else if (result is ApiResult.Success) mutableState.update { it.copy(preferences = result.data) }
+                }
                 if (providers) {
                     val profiles = repository.providers()
                     coroutineContext.ensureActive()
@@ -161,13 +187,13 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                     val capabilities = repository.capabilities()
                     coroutineContext.ensureActive()
                     if (state.value.account?.key != key) return@launch
-                    if (remoteRefreshBlocked()) pendingProviders = true
+                    if (remoteRefreshBlocked() || state.value.providerFormEditing) pendingProviders = true
                     else mutableState.update { it.copy(providers = (profiles as? ApiResult.Success)?.data ?: it.providers, capabilities = (capabilities as? ApiResult.Success)?.data ?: it.capabilities) }
                 }
             } catch (cancel: CancellationException) { throw cancel }
             catch (_: Exception) { /* Remote invalidation is silent; explicit refresh retains its error UI. */ }
             finally {
-                if (state.value.account?.key == key) { remoteRefresh = null; flushRemoteRefresh() }
+                if (state.value.account?.key == key) { remotePreferencesInFlight = false; remoteRefresh = null; flushRemoteRefresh() }
             }
         }
     }
@@ -186,11 +212,14 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             if (state.value.account?.key != key) return@launch
             val providers = repository.providers()
             if (state.value.account?.key != key) return@launch
+            val preferences = repository.preferences()
+            if (state.value.account?.key != key) return@launch
             mutableState.update { it.copy(loading = false,
+                preferences = (preferences as? ApiResult.Success)?.data ?: it.preferences,
                 capabilities = (capabilities as? ApiResult.Success)?.data,
                 conversations = (sessions as? ApiResult.Success)?.data?.items ?: it.conversations,
                 providers = (providers as? ApiResult.Success)?.data ?: it.providers,
-                error = sessions.failureMessage() ?: providers.failureMessage() ?: capabilities.failureMessage()) }
+                error = sessions.failureMessage() ?: providers.failureMessage() ?: capabilities.failureMessage() ?: preferences.failureMessage()) }
         }
     }
     fun newConversation() {
@@ -201,7 +230,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             mutableState.update { it.copy(loading = true, error = null) }
             val result = repository.createSession()
             if (state.value.account?.key != key) return@launch
-            if (result is ApiResult.Success) mutableState.update { it.copy(loading = false, conversations = listOf(result.data) + it.conversations.filterNot { row -> row.id == result.data.id }, conversationId = result.data.id, messages = emptyList(), edits = emptyMap(), receipts = emptyMap(), text = "", media = emptyList()) }
+            if (result is ApiResult.Success) mutableState.update { it.copy(loading = false, conversations = listOf(result.data) + it.conversations.filterNot { row -> row.id == result.data.id }, conversationId = result.data.id, messages = emptyList(), edits = emptyMap(), reviewedAt = emptyMap(), receipts = emptyMap(), text = "", media = emptyList()) }
             else mutableState.update { it.copy(loading = false, error = result.failureMessage()) }
         }
     }
@@ -209,7 +238,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         val key = state.value.account?.key ?: return
         if (busy) return
         operation?.cancel()
-        mutableState.update { it.copy(conversationId = id, messages = emptyList(), edits = emptyMap(), receipts = emptyMap(), loading = true, error = null, text = "", media = emptyList()) }
+        mutableState.update { it.copy(conversationId = id, messages = emptyList(), edits = emptyMap(), reviewedAt = emptyMap(), receipts = emptyMap(), loading = true, error = null, text = "", media = emptyList()) }
         operation = viewModelScope.launch {
             val result = repository.messages(id)
             if (!current(key, id)) return@launch
@@ -217,18 +246,72 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             else mutableState.update { it.copy(loading = false, error = result.failureMessage()) }
         }
     }
-    fun deleteConversation() {
+    fun deleteConversation() { state.value.conversationId?.let(::deleteConversation) }
+    fun deleteConversation(id: UUID) {
         val snapshot = state.value
         val key = snapshot.account?.key ?: return
-        val id = snapshot.conversationId ?: return
-        if (busy) return
+        if (busy || snapshot.loading) return
         operation = viewModelScope.launch {
             val result = repository.deleteSession(id)
-            if (!current(key, id)) return@launch
-            if (result is ApiResult.Success) mutableState.update { it.copy(conversationId = null, messages = emptyList(), edits = emptyMap(), receipts = emptyMap(), conversations = it.conversations.filterNot { row -> row.id == id }, text = "", media = emptyList(), feedback = "对话已删除") }
+            if (state.value.account?.key != key) return@launch
+            if (result is ApiResult.Success) mutableState.update {
+                val current = if (it.conversationId == id) it.copy(conversationId = null, messages = emptyList(), edits = emptyMap(), reviewedAt = emptyMap(), receipts = emptyMap(), text = "", media = emptyList()) else it
+                current.copy(conversations = current.conversations.filterNot { row -> row.id == id }, feedback = "对话已删除")
+            } else reportError(result.failureMessage().orEmpty())
+        }
+    }
+    fun renameConversation(id: UUID, title: String) {
+        val key = state.value.account?.key ?: return
+        val clean = title.trim()
+        if (busy || state.value.loading) return
+        if (clean.isBlank() || clean.codePointCount(0, clean.length) > 100) { reportError("对话标题请填写 1–100 字"); return }
+        renameOperation?.cancel()
+        renameOperation = viewModelScope.launch {
+            val result = repository.renameSession(id, AssistantRenameSessionRequest(clean))
+            if (state.value.account?.key != key) return@launch
+            if (result is ApiResult.Success) mutableState.update { it.copy(conversations = it.conversations.map { row -> if (row.id == id) result.data else row }, feedback = "对话名称已更新") }
             else reportError(result.failureMessage().orEmpty())
         }
     }
+    fun savePreferences(habits: List<String>, voiceAutoSend: Boolean) {
+        val key = state.value.account?.key ?: return
+        if (state.value.preferencesBusy || state.value.loading) return
+        val clean = habits.map(String::trim)
+        if (clean.size > 8 || clean.any { it.isBlank() || it.codePointCount(0, it.length) > 80 }) { reportError("最多保存 8 条习惯，每条请填写 1–80 字"); return }
+        preferencesOperation = viewModelScope.launch {
+            mutableState.update { it.copy(preferencesBusy = true, error = null) }
+            try {
+                val result = repository.savePreferences(AssistantPreferencesRequest(clean, voiceAutoSend))
+                if (state.value.account?.key != key) return@launch
+                if (result is ApiResult.Success) mutableState.update { it.copy(preferences = result.data, feedback = "排程与语音偏好已保存") }
+                else reportError(result.failureMessage().orEmpty())
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { if (state.value.account?.key == key) reportError("偏好暂时没保存成功，请重试") }
+            finally { if (state.value.account?.key == key) mutableState.update { it.copy(preferencesBusy = false) } }
+        }
+    }
+    /** All recording entry points share identity, conversation and explicit cloud preference checks. */
+    fun acceptRecordedMedia(media: CaptureMedia, owner: String, conversation: UUID?) {
+        if (!current(owner, conversation) || media.kind != "audio" || busy || state.value.loading) return
+        val count = state.value.media.size
+        addMedia(media)
+        if (state.value.media.size == count + 1 && state.value.preferences?.voiceAutoSend == true && !pendingPreferences && !remotePreferencesInFlight && !state.value.preferencesBusy) send()
+    }
+    fun calendarToken(proposal: AssistantActionProposal): String? {
+        val snapshot = state.value
+        val owner = snapshot.account ?: return null
+        if (proposal.status != AssistantActionProposal.Status.applied || proposal.appliedResourceId == null || snapshot.receipts[proposal.id]?.phase in setOf(ReceiptPhase.REVERTED, ReceiptPhase.REVERTED_UNSYNCED, ReceiptPhase.REVERTING, ReceiptPhase.REVERT_UNCERTAIN)) return null
+        val checked = snapshot.reviewedProposal(proposal)
+        val date = when (checked.kind) {
+            AssistantActionProposal.Kind.create_schedule -> checked.createDraft?.startAt?.atZoneSameInstant(owner.zone)?.toLocalDate()
+            AssistantActionProposal.Kind.update_schedule -> (checked.update?.startAt ?: checked.item?.startAt)?.atZoneSameInstant(owner.zone)?.toLocalDate()
+            AssistantActionProposal.Kind.apply_rescue -> checked.rescueOptions?.day
+            AssistantActionProposal.Kind.confirm_meeting -> checked.meeting?.startAt?.atZoneSameInstant(owner.zone)?.toLocalDate()
+            else -> null
+        } ?: return null
+        return calendarBridge.request(owner.key, date)
+    }
+    fun retryLastTurn() { if (!busy && !state.value.loading && state.value.recovery == AssistantRecovery.RETRY) send() }
     fun addMedia(media: CaptureMedia) {
         val s = state.value
         if (busy || s.account == null) return
@@ -245,7 +328,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         if (snapshot.text.isBlank() && snapshot.media.isEmpty()) return
         if (snapshot.media.any { it.kind == "image" && !caps.supportsImage || it.kind == "audio" && (!caps.supportsAudio || it.mimeType !in caps.supportedAudioMimeTypes) }) { reportError("当前模型不支持部分附件，请移除或更换配置"); return }
         val pending = PendingAssistantTurn(UUID.randomUUID().toString(), snapshot.text, snapshot.media)
-        mutableState.update { it.copy(sending = true, pendingTurn = pending, text = "", media = emptyList(), error = null, feedback = null, streamingTranscript = "", liveTools = emptyList(), streamingContent = "") }
+        mutableState.update { it.copy(sending = true, pendingTurn = pending, text = "", media = emptyList(), error = null, feedback = null, recovery = null, streamingTranscript = "", liveTools = emptyList(), streamingContent = "") }
         operation = viewModelScope.launch {
             var id = snapshot.conversationId
             try {
@@ -254,7 +337,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                     coroutineContext.ensureActive()
                     if (state.value.account?.key != account.key) return@launch
                     if (state.value.pendingTurn?.id != pending.id) return@launch
-                    if (created !is ApiResult.Success) { restoreTurn(pending, created.failureMessage()); return@launch }
+                    if (created !is ApiResult.Success) { recoverSendFailure(pending, created); return@launch }
                     id = created.data.id
                     mutableState.update { it.copy(conversationId = id, conversations = listOf(created.data) + it.conversations) }
                 }
@@ -266,7 +349,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                     val payload = event.payload
                     when (event.type) {
                         AssistantStreamEvent.Type.transcript -> mutableState.update { it.copy(streamingTranscript = payload.text.orEmpty()) }
-                        AssistantStreamEvent.Type.tool_start -> mutableState.update { it.copy(liveTools = it.liveTools + AssistantLiveTool(payload.name.orEmpty(), payload.label.orEmpty())) }
+                        AssistantStreamEvent.Type.tool_start -> mutableState.update { it.copy(streamingContent = "", liveTools = it.liveTools + AssistantLiveTool(payload.name.orEmpty(), payload.label.orEmpty())) }
                         AssistantStreamEvent.Type.tool_done -> payload.trace?.let { trace -> mutableState.update { state ->
                             val index = state.liveTools.indexOfLast { it.name == trace.name && it.trace == null }
                             state.copy(liveTools = if (index < 0) state.liveTools + AssistantLiveTool(trace.name, trace.name, trace) else state.liveTools.mapIndexed { i, tool -> if (i == index) tool.copy(trace = trace) else tool })
@@ -294,11 +377,15 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             } catch (cancel: CancellationException) { throw cancel }
             catch (error: Exception) {
                 if (state.value.account?.key == account.key && state.value.pendingTurn?.id == pending.id) {
-                    val message = (error as? AssistantStreamException)?.failure?.failureMessage() ?: error.message ?: "流式连接失败"
-                    restoreTurn(pending, "$message。请刷新或打开对话历史核对结果后再发送。")
+                    recoverSendFailure(pending, (error as? AssistantStreamException)?.failure, error.message)
                 }
             }
         }
+    }
+    private fun recoverSendFailure(pending: PendingAssistantTurn, failure: ApiResult<*>?, message: String? = null) {
+        val apiIssue = (failure as? ApiResult.HttpError)?.httpCode in setOf(401, 403, 502, 503) || message.orEmpty().let { it.contains("模型") || it.contains("密钥") || it.contains("API") }
+        restoreTurn(pending, if (apiIssue) "当前模型好像连不上或密钥失效了" else "刚才响应有点慢，没连上。可先同步对话记录核对是否已送达。")
+        mutableState.update { it.copy(recovery = if (apiIssue) AssistantRecovery.CHECK_API else AssistantRecovery.RETRY) }
     }
     private fun restoreTurn(pending: PendingAssistantTurn, error: String?, feedback: String? = null) {
         mutableState.update { it.copy(sending = false, pendingTurn = null, text = pending.text, media = pending.media, error = error, feedback = feedback, streamingTranscript = "", liveTools = emptyList(), streamingContent = "") }
@@ -367,13 +454,13 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         if (snapshot.edits[proposal.id]?.requiresReparse == true) return actionError(proposal.id, "请提交修改并重新核对后执行新提案")
         var receipt = receipts.get(key.substringBefore(':'), proposal.id.toString())
         if (proposal.status != AssistantActionProposal.Status.pending && !(proposal.status == AssistantActionProposal.Status.applied && receipt?.canMarkApplied == true)) return false
-        val createdAt = snapshot.messages.firstOrNull { it.id == message }?.createdAt
-        if (receipt?.canMarkApplied != true && (createdAt == null || createdAt.toInstant().isBefore(java.time.Instant.now().minusSeconds(300)))) return actionError(proposal.id, "该提案超过 5 分钟，请让助手重新核对后再确认")
+        val reviewed = snapshot.reviewedAt[proposal.id] ?: snapshot.messages.firstOrNull { it.id == message }?.createdAt?.toInstant()
+        if (receipt?.canMarkApplied != true && (reviewed == null || reviewed.isBefore(java.time.Instant.now().minusSeconds(300)))) return actionError(proposal.id, "该提案超过 5 分钟，请让助手重新核对后再确认")
         if (receipt != null && !receipt.canExecute && !receipt.canMarkApplied) return actionError(proposal.id, "该提案已执行或结果待核对，已阻止重复操作")
         if (proposal.item != null && proposal.item.userId.toString() != key.substringBefore(':')) return actionError(proposal.id, "日程不属于当前账户")
         try {
             if (receipt?.canMarkApplied != true) {
-                val command = proposal.confirmedCommand(overlap, strategy)
+                val command = snapshot.reviewedProposal(proposal).confirmedCommand(overlap, strategy)
                 if (!storeReceipt(key, proposal.id, ActionReceipt(ReceiptPhase.EXECUTING))) return false
                 val result = if (deferRefresh) repository.executeBatch(command, proposal.id.toString()) else repository.execute(command, proposal.id.toString())
                 receipt = when (result) {
@@ -421,7 +508,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                 var receipt = previous ?: ActionReceipt(ReceiptPhase.APPLIED, resource.toString())
                 if (!receipt.canMarkReverted) {
                     if (!storeReceipt(key, latest.id, receipt.copy(phase = ReceiptPhase.REVERTING))) return@launch
-                    val result = repository.revert(latest, resource, receipt.expectedUpdatedAt)
+                    val result = repository.revert(state.value.reviewedProposal(latest), resource, receipt.expectedUpdatedAt)
                     receipt = receipt.copy(phase = when (result) {
                         is ApiResult.Success -> ReceiptPhase.REVERTED_UNSYNCED
                         is ApiResult.NetworkError -> ReceiptPhase.REVERT_UNCERTAIN
@@ -461,15 +548,45 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             mutableState.update { it.copy(executing = null) }
         }
     }
-    private fun replaceProposal(message: UUID, proposal: AssistantActionProposal) { mutableState.update { it.copy(messages = it.messages.map { row -> if (row.id != message) row else row.copy(actionProposals = row.actionProposals.map { p -> if (p.id == proposal.id) proposal else p }) }) } }
+    private fun replaceProposal(message: UUID, proposal: AssistantActionProposal) { mutableState.update { it.copy(messages = it.messages.map { row -> if (row.id != message) row else row.copy(actionProposals = row.actionProposals.map { p -> if (p.id == proposal.id) it.reviewedProposal(proposal) else p }) }) } }
     fun editProposal(proposal: AssistantActionProposal, update: (CaptureCard) -> CaptureCard) {
         val card = state.value.edits[proposal.id] ?: proposal.createDraft?.let(::CaptureCard) ?: return
         mutableState.update { it.copy(edits = it.edits + (proposal.id to update(card))) }
     }
+    fun shiftProposal(proposal: AssistantActionProposal, minutes: Long = 0, tomorrow: Boolean = false) {
+        if (busy || state.value.loading || proposal.status != AssistantActionProposal.Status.pending || proposal.kind != AssistantActionProposal.Kind.create_schedule || state.value.receipts[proposal.id]?.canExecute == false) return
+        val zone = state.value.account?.zone ?: return
+        try {
+            editProposal(proposal) { card ->
+                val start = OffsetDateTime.parse(card.start)
+                val end = OffsetDateTime.parse(card.end)
+                if (tomorrow) card.copy(start = start.atZoneSameInstant(zone).plusDays(1).toOffsetDateTime().toString(), end = end.atZoneSameInstant(zone).plusDays(1).toOffsetDateTime().toString(), overlapApproved = false)
+                else card.copy(start = start.plusMinutes(minutes).toString(), end = end.plusMinutes(minutes).toString(), overlapApproved = false)
+            }
+            requestRevision(proposal)
+        } catch (_: Exception) { reportError("时间没有调整成功，请检查开始和结束时间") }
+    }
     fun requestRevision(proposal: AssistantActionProposal) {
-        val card = state.value.edits[proposal.id] ?: return
-        try { setText("请重新核对以下日程修改并生成新的待确认提案（旧提案请勿执行）：${ShixuJson.json.encodeToString(card.previousDraft())}"); send() }
-        catch (_: Exception) { reportError("请填写标题及包含时区的有效起止时间") }
+        val snapshot = state.value
+        val key = snapshot.account?.key ?: return
+        val session = snapshot.conversationId ?: return
+        if (busy || snapshot.loading || proposal.status != AssistantActionProposal.Status.pending) return
+        val card = snapshot.edits[proposal.id] ?: proposal.createDraft?.let(::CaptureCard) ?: return
+        val draft = try { card.previousDraft() } catch (_: Exception) { reportError("请填写标题及包含时区的有效起止时间"); return }
+        mutableState.update { it.copy(executing = proposal.id, error = null) }
+        actionOperation = viewModelScope.launch {
+            try {
+                val result = repository.reviewDraft(AICaptureParseRequest(clientNow = OffsetDateTime.now(snapshot.account.zone), timezone = snapshot.account.zone.id, previousDrafts = listOf(draft), text = "核对已编辑字段，保留日程内容与时段并检查冲突和精力"))
+                coroutineContext.ensureActive()
+                if (!current(key, session)) return@launch
+                val checked = (result as? ApiResult.Success)?.data?.drafts?.singleOrNull()
+                if (state.value.edits[proposal.id] != card && state.value.edits.containsKey(proposal.id)) return@launch
+                if (checked != null) mutableState.update { it.copy(edits = it.edits + (proposal.id to CaptureCard(checked)), reviewedAt = it.reviewedAt + (proposal.id to java.time.Instant.now()), proposalErrors = it.proposalErrors - proposal.id, feedback = "已重新核对冲突与精力，请确认新时段") }
+                else actionError(proposal.id, result.failureMessage() ?: "复核未返回唯一日程，请重试")
+            } catch (cancel: CancellationException) { throw cancel }
+            catch (_: Exception) { if (current(key, session)) actionError(proposal.id, "复核暂时没连上，请重试；修改后的草稿尚未执行") }
+            finally { if (current(key, session)) mutableState.update { it.copy(executing = null) } }
+        }
     }
     fun refreshProposal(proposal: AssistantActionProposal) {
         setText("请根据当前日程、精力和团队状态重新核对并生成此提案的新方案：${proposal.summary}")
@@ -477,7 +594,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     }
     fun updateForm(update: (ProviderEditorState) -> ProviderEditorState) { if (!state.value.providerBusy) mutableState.update { it.copy(form = update(it.form), providerFormEditing = true, testResult = null, error = null) } }
     fun editProvider(profile: AIProviderConfigDTO?) { updateForm { if (profile == null) ProviderEditorState() else ProviderEditorState.from(profile) } }
-    fun clearProviderSecrets() { mutableState.update { it.copy(form = it.form.copy(apiKey = "", asrApiKey = "")) } }
+    fun clearProviderSecrets() { mutableState.update { it.copy(form = it.form.copy(apiKey = "", asrApiKey = ""), providerFormEditing = false) } }
     fun saveProvider() {
         val form = state.value.form
         form.validationError()?.let { reportError(it); return }
@@ -496,6 +613,20 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             val result = repository.testProvider(request)
             if (result is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(testResult = result.data) }
             result
+        }
+    }
+    fun testAndEnableProvider() {
+        val form = state.value.form
+        form.validationError()?.let { reportError(it); return }
+        providerTask { key ->
+            val tested = repository.testProvider(AIProviderTestRequest(config = form.request()))
+            if (state.value.account?.key != key) return@providerTask tested
+            if (tested !is ApiResult.Success) return@providerTask tested
+            mutableState.update { it.copy(testResult = tested.data) }
+            if (!tested.data.ok) return@providerTask ApiResult.HttpError(502, null, "当前模型好像连不上或密钥失效了，请检查 API Key")
+            val saved = repository.saveProvider(null, form.copy(activate = true).request())
+            if (saved is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(form = ProviderEditorState(), providerFormEditing = false, feedback = "连接成功，模型已启用") }
+            saved
         }
     }
     fun activateProvider(id: UUID?) = providerTask { repository.activateProvider(id) }
@@ -527,11 +658,14 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
 }
 
 internal fun AssistantState.isBatchSafe(message: AssistantMessageDTO, proposal: AssistantActionProposal, now: java.time.Instant = java.time.Instant.now()): Boolean {
-    if (proposal.status != AssistantActionProposal.Status.pending || message.role != AssistantMessageDTO.Role.assistant || message.createdAt.toInstant().isBefore(now.minusSeconds(300)) || message.createdAt.toInstant().isAfter(now.plusSeconds(30))) return false
+    if (proposal.status != AssistantActionProposal.Status.pending || message.role != AssistantMessageDTO.Role.assistant || (reviewedAt[proposal.id] ?: message.createdAt.toInstant()).isBefore(now.minusSeconds(300)) || message.createdAt.toInstant().isAfter(now.plusSeconds(30))) return false
     if (proposal.kind !in setOf(AssistantActionProposal.Kind.create_schedule, AssistantActionProposal.Kind.update_schedule)) return false
-    if (proposal.conflicts.isNotEmpty() || proposal.createDraft?.conflicts?.isNotEmpty() == true || edits[proposal.id]?.requiresReparse == true) return false
+    if (reviewedProposal(proposal).conflicts.isNotEmpty() || reviewedProposal(proposal).createDraft?.conflicts?.isNotEmpty() == true || edits[proposal.id]?.requiresReparse == true) return false
     if (receipts[proposal.id]?.canExecute == false) return false
-    if (proposal.createDraft?.suggestedAction in setOf(CaptureDraft.SuggestedAction.confirm_overlap, CaptureDraft.SuggestedAction.trigger_rescue)) return false
+    if (reviewedProposal(proposal).createDraft?.suggestedAction in setOf(CaptureDraft.SuggestedAction.confirm_overlap, CaptureDraft.SuggestedAction.trigger_rescue)) return false
     if (proposal.item != null && proposal.item.userId.toString() != account?.key?.substringBefore(':')) return false
-    return runCatching { proposal.confirmedCommand(); true }.getOrDefault(false)
+    return runCatching { reviewedProposal(proposal).confirmedCommand(); true }.getOrDefault(false)
 }
+
+internal fun AssistantState.reviewedProposal(proposal: AssistantActionProposal): AssistantActionProposal =
+    edits[proposal.id]?.takeIf { proposal.status == AssistantActionProposal.Status.pending && !it.requiresReparse && proposal.kind == AssistantActionProposal.Kind.create_schedule }?.let { proposal.copy(createDraft = it.draft, conflicts = it.draft.conflicts) } ?: proposal

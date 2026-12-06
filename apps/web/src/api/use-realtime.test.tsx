@@ -16,7 +16,7 @@ vi.mock("./ws", () => ({ ShixuWsClient: class {
   connect() {} disconnect() {}
 } }));
 
-function assistantEvent(scope: "sessions" | "messages" | "providers", ownerId = user.id, sessionId?: string): WsEvent {
+function assistantEvent(scope: "sessions" | "messages" | "providers" | "preferences", ownerId = user.id, sessionId?: string): WsEvent {
   return { type:"assistant.updated", version:1, eventId:crypto.randomUUID(), occurredAt:new Date().toISOString(), payload:{userId:ownerId,scope,...(sessionId ? {sessionId} : {})} };
 }
 it.each(["sessions", "messages", "providers"] as const)("silently refreshes only current account assistant %s data", scope => {
@@ -35,6 +35,14 @@ it("rejects foreign assistant events and late same-user login events", () => {
   act(()=>useAuthStore.getState().setSession("new-login",user));
   act(()=>previous.onEvent(assistantEvent("providers")));
   expect(invalidate).not.toHaveBeenCalled();
+});
+it("refreshes only the current owner's assistant preferences after a preference update", () => {
+  mount(); const epoch = useAuthStore.getState().sessionEpoch;
+  const keys = [["assistant", user.id, epoch, "preferences"], ["assistant", "other", epoch, "preferences"], ["assistant", user.id, epoch - 1, "preferences"], ["assistant", user.id, epoch, "providers"], ["preferences", user.id, epoch]];
+  for (const key of keys) cache.setQueryData(key, { marker: true });
+  act(() => sockets.at(-1)!.onEvent(assistantEvent("preferences")));
+  expect(keys.map(key => cache.getQueryState(key)?.isInvalidated)).toEqual([true, false, false, false, false]);
+  expect(screen.queryByLabelText("操作提示")).toBeNull();
 });
 const user = { id: "realtime-user", displayName: "同步测试", email: "sync@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
 let cache: QueryClient;

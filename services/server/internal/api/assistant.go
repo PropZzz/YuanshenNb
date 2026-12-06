@@ -65,6 +65,27 @@ type AssistantSessionListResponse struct {
 type AssistantCreateSessionRequest struct {
 	Title string `json:"title,omitempty" maxLength:"100"`
 }
+type AssistantRenameSessionRequest struct {
+	Title string `json:"title" minLength:"1" maxLength:"100"`
+}
+type AssistantPreferencesDTO struct {
+	SchedulingHabits []string  `json:"schedulingHabits" maxItems:"8"`
+	VoiceAutoSend    bool      `json:"voiceAutoSend"`
+	UpdatedAt        time.Time `json:"updatedAt" format:"date-time"`
+}
+type AssistantPreferencesRequest struct {
+	SchedulingHabits []string `json:"schedulingHabits" maxItems:"8"`
+	VoiceAutoSend    bool     `json:"voiceAutoSend"`
+}
+
+// SchemaTransformer applies constraints to individual strings, not the array.
+func (AssistantPreferencesRequest) TransformSchema(r huma.Registry, s *huma.Schema) *huma.Schema {
+	minLength, maxLength := 1, 80
+	s.Properties["schedulingHabits"].Items.MinLength = &minLength
+	s.Properties["schedulingHabits"].Items.MaxLength = &maxLength
+	return s
+}
+
 type AssistantAttachmentMeta struct {
 	Kind      string `json:"kind" enum:"image,audio"`
 	MimeType  string `json:"mimeType"`
@@ -168,6 +189,12 @@ type AssistantCreateSessionInput struct {
 	Body *AssistantCreateSessionRequest
 }
 type AssistantSessionOutput struct{ Body AssistantSessionDTO }
+type AssistantRenameSessionInput struct {
+	ID   uuid.UUID `path:"id"`
+	Body AssistantRenameSessionRequest
+}
+type AssistantPreferencesInput struct{ Body AssistantPreferencesRequest }
+type AssistantPreferencesOutput struct{ Body AssistantPreferencesDTO }
 type AssistantMessagesOutput struct{ Body AssistantMessageListResponse }
 type AssistantSendMessageInput struct {
 	ID   uuid.UUID `path:"id"`
@@ -182,6 +209,9 @@ type AssistantUpdateProposalInput struct {
 }
 type AssistantProposalOutput struct{ Body AssistantActionProposal }
 type AssistantHandlers interface {
+	GetAssistantPreferences(context.Context, *struct{}) (*AssistantPreferencesOutput, error)
+	UpdateAssistantPreferences(context.Context, *AssistantPreferencesInput) (*AssistantPreferencesOutput, error)
+	RenameAssistantSession(context.Context, *AssistantRenameSessionInput) (*AssistantSessionOutput, error)
 	ListAIProviders(context.Context, *struct{}) (*AIProviderListOutput, error)
 	CreateAIProvider(context.Context, *AIProviderConfigInput) (*AIProviderOutput, error)
 	UpdateAIProvider(context.Context, *AIProviderUpdateInput) (*AIProviderOutput, error)
@@ -201,6 +231,15 @@ func registerAssistantRoutes(h huma.API, x AssistantHandlers) {
 	op := func(id, method, path, summary string) huma.Operation {
 		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1/assistant" + path, Tags: []string{"Assistant"}, Summary: summary, Errors: []int{401, 404, 409, 422, 429, 502, 503, 504}}
 	}
+	huma.Register(h, op("getAssistantPreferences", http.MethodGet, "/preferences", "读取个人排程习惯与语音偏好"), pick(x, x == nil, func(x AssistantHandlers) func(context.Context, *struct{}) (*AssistantPreferencesOutput, error) {
+		return x.GetAssistantPreferences
+	}))
+	huma.Register(h, op("updateAssistantPreferences", http.MethodPut, "/preferences", "保存个人排程习惯与语音偏好"), pick(x, x == nil, func(x AssistantHandlers) func(context.Context, *AssistantPreferencesInput) (*AssistantPreferencesOutput, error) {
+		return x.UpdateAssistantPreferences
+	}))
+	huma.Register(h, op("renameAssistantSession", http.MethodPatch, "/sessions/{id}", "重命名个人对话"), pick(x, x == nil, func(x AssistantHandlers) func(context.Context, *AssistantRenameSessionInput) (*AssistantSessionOutput, error) {
+		return x.RenameAssistantSession
+	}))
 	huma.Register(h, op("listAIProviders", http.MethodGet, "/providers", "列出脱敏 AI 配置"), pick(x, x == nil, func(x AssistantHandlers) func(context.Context, *struct{}) (*AIProviderListOutput, error) {
 		return x.ListAIProviders
 	}))

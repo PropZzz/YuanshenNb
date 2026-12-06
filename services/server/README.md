@@ -40,7 +40,7 @@ $goose = Join-Path (go env GOPATH) 'bin\goose.exe'
 & $goose -dir migrations postgres $env:DATABASE_URL up
 ```
 
-必须依次包含 `0001_init.sql`、`0002_ws_tickets.sql`、`0003_schedule_presentation.sql`、`0004_personal_planning_and_mood.sql` 与 `0005_focus_sessions_and_preferences.sql`。第二份创建数据库共享的一次性握手票据表；第三份为日程增加兼容旧请求的可选显示属性 JSONB 列；第四份创建用户隔离的 `goals`、`microtasks` 和 `mood_entries` 及其校验、索引和更新时间触发器；第五份创建用户隔离的 `focus_sessions` 与 `user_preferences` 表。已有数据库也应通过迁移工具应用所有未执行的迁移，再启动新版 API。不要直接用 `psql -f` 执行完整迁移文件，因为文件内同时包含 Up 和 Down 段。服务启动时不会自动建表或清理数据。
+必须依次包含 `0001_init.sql` 至 `0007_assistant_preferences.sql`。第二份创建数据库共享的一次性握手票据表；第三份增加可选日程显示属性；第四份创建用户隔离的目标、微任务与心境记录；第五份创建专注会话与工作台偏好；第六份创建加密 AI 配置、对话历史与日程幂等字段；第七份创建独立的 `user_assistant_preferences`，保存最多 8 条排程习惯和语音自动发送偏好，不修改专注偏好表。已有数据库也应通过迁移工具应用所有未执行的迁移，再启动新版 API。不要直接用 `psql -f` 执行完整迁移文件，因为文件内同时包含 Up 和 Down 段。服务启动时不会自动建表或清理数据。
 
 ```powershell
 go run ./cmd/api
@@ -112,7 +112,7 @@ internal/realtime/       摘要票据、Origin 校验、8 类下行事件
 internal/planning/       用户隔离目标、微任务批量事务与独立心境日记
 internal/review/         日程、精力与救援的只读聚合复盘
 internal/testutil/       真实 PostgreSQL 的独立 schema 测试支持
-migrations/             0001 初始表、0002 ws_tickets、0003 日程显示属性、0004 个人规划与心境、0005 专注会话与用户偏好
+migrations/             0001 初始表至 0007 助手排程习惯与语音偏好（0006 为加密模型配置与会话）
 ```
 
 修改 API DTO/枚举/路由后，按团队约定导出并更新双端生成类型：

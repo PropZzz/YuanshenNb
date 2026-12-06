@@ -15,9 +15,9 @@ function useDesktopDock() {
   return desktop;
 }
 
-export function AssistantSurface({ children, footer, onClose }: { children: ReactNode; footer: ReactNode; onClose: () => void }) {
+export function AssistantSurface({ children, footer, onClose, returnFocusTo }: { children: ReactNode; footer?: ReactNode; onClose: () => void; returnFocusTo?: HTMLElement | null }) {
   const desktop = useDesktopDock(), [wide, setWide] = useState(false);
-  const opener = useRef(document.activeElement as HTMLElement | null);
+  const opener = useRef(returnFocusTo ?? document.activeElement as HTMLElement | null);
   return <DialogPrimitive.Root open modal={!desktop} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogPrimitive.Portal>
       {!desktop && <DialogPrimitive.Overlay className="dialog-overlay assistant-mobile-overlay" />}
@@ -32,7 +32,7 @@ export function AssistantSurface({ children, footer, onClose }: { children: Reac
           <Button variant="ghost" size="icon" aria-label="关闭调度助手" onClick={onClose}><X size={19} /></Button>
         </div></header>
         <div className="dialog-body">{children}</div>
-        <footer className="dialog-footer">{footer}</footer>
+        {footer && <footer className="dialog-footer">{footer}</footer>}
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   </DialogPrimitive.Root>;

@@ -17,6 +17,103 @@ import (
 
 const maxStreamBytes = 2 << 20
 
+// thinkTagFilter strips inline <think>...</think> and <thinking>...</thinking>
+// reasoning blocks across arbitrary stream chunk boundaries without delaying normal text.
+type thinkTagFilter struct {
+	inThink    bool
+	closeTag   string
+	buf        string
+	emittedAny bool
+}
+
+func (f *thinkTagFilter) Push(chunk string) string {
+	if chunk == "" {
+		return ""
+	}
+	f.buf += chunk
+	var out strings.Builder
+	emit := func(s string) {
+		if !f.emittedAny {
+			s = strings.TrimLeft(s, " \t\r\n")
+		}
+		if s != "" {
+			f.emittedAny = true
+			out.WriteString(s)
+		}
+	}
+	openTags := [][2]string{{"<think>", "</think>"}, {"<thinking>", "</thinking>"}}
+	for len(f.buf) > 0 {
+		if f.inThink {
+			lower := strings.ToLower(f.buf)
+			if idx := strings.Index(lower, f.closeTag); idx >= 0 {
+				f.buf = f.buf[idx+len(f.closeTag):]
+				f.inThink = false
+				continue
+			}
+			keep := len(f.closeTag) - 1
+			if len(f.buf) > keep {
+				f.buf = f.buf[len(f.buf)-keep:]
+			}
+			break
+		}
+		idx := strings.IndexByte(f.buf, '<')
+		if idx < 0 {
+			emit(f.buf)
+			f.buf = ""
+			break
+		}
+		if idx > 0 {
+			emit(f.buf[:idx])
+			f.buf = f.buf[idx:]
+			continue
+		}
+		lower := strings.ToLower(f.buf)
+		matched, partial := false, false
+		for _, pair := range openTags {
+			if strings.HasPrefix(lower, pair[0]) {
+				f.buf = f.buf[len(pair[0]):]
+				f.inThink = true
+				f.closeTag = pair[1]
+				matched = true
+				break
+			}
+			if len(lower) < len(pair[0]) && strings.HasPrefix(pair[0], lower) {
+				partial = true
+			}
+		}
+		if matched {
+			continue
+		}
+		if partial {
+			break
+		}
+		emit(f.buf[:1])
+		f.buf = f.buf[1:]
+	}
+	return out.String()
+}
+
+func (f *thinkTagFilter) Flush() string {
+	if f.inThink {
+		f.buf = ""
+		return ""
+	}
+	s := f.buf
+	f.buf = ""
+	if !f.emittedAny {
+		s = strings.TrimLeft(s, " \t\r\n")
+	}
+	if s != "" {
+		f.emittedAny = true
+	}
+	return s
+}
+
+func stripThinkTags(text string) string {
+	var f thinkTagFilter
+	return strings.TrimSpace(f.Push(text) + f.Flush())
+}
+
 func emitAssistant(ctx context.Context, emit func(api.AssistantStreamEvent) error, kind string, payload api.AssistantStreamPayload) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -86,6 +183,19 @@ func agentStreamRequest(ctx context.Context, client *http.Client, endpoint strin
 			break
 		}
 	}
+	var thinkFilter thinkTagFilter
+	emitClean := func(chunk string) error {
+		if clean := thinkFilter.Push(chunk); clean != "" {
+			return delta(clean)
+		}
+		return nil
+	}
+	flushClean := func() error {
+		if tail := thinkFilter.Flush(); tail != "" {
+			return delta(tail)
+		}
+		return nil
+	}
 	input := io.MultiReader(bytes.NewReader([]byte{first}), reader)
 	if first == '{' {
 		raw, err := io.ReadAll(input)
@@ -99,7 +209,7 @@ func agentStreamRequest(ctx context.Context, client *http.Client, endpoint strin
 		if err != nil {
 			return nil, err
 		}
-		if text != "" {
+		if text = stripThinkTags(text); text != "" {
 			if err = delta(text); err != nil {
 				return nil, err
 			}
@@ -121,7 +231,7 @@ func agentStreamRequest(ctx context.Context, client *http.Client, endpoint strin
 			state.terminal = true
 			return nil
 		}
-		return state.add([]byte(value), delta)
+		return state.add([]byte(value), emitClean)
 	}
 	for scanner.Scan() {
 		if err = ctx.Err(); err != nil {
@@ -135,6 +245,9 @@ func agentStreamRequest(ctx context.Context, client *http.Client, endpoint strin
 			// A valid terminal frame completes the native response even when a
 			// gateway keeps its HTTP body open. Closing the body also stops it.
 			if state.finished && (gemini || state.terminal) {
+				if err = flushClean(); err != nil {
+					return nil, err
+				}
 				return state.reply()
 			}
 			continue
@@ -152,6 +265,9 @@ func agentStreamRequest(ctx context.Context, client *http.Client, endpoint strin
 		return nil, aicapture.ErrUpstream
 	}
 	if err = flush(); err != nil {
+		return nil, err
+	}
+	if err = flushClean(); err != nil {
 		return nil, err
 	}
 	if err = ctx.Err(); err != nil {

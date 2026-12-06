@@ -20,6 +20,127 @@ class AssistantViewModelTest {
     @Before fun before() { Dispatchers.setMain(dispatcher) }
     @After fun after() { Dispatchers.resetMain() }
 
+    @Test fun `first message session creation failure offers gentle retry and keeps pending input`() = runTest(dispatcher) {
+        val source = FakeAssistantSource().apply { failCreate = true }
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.setText("第一次安排"); vm.send(); advanceUntilIdle()
+        assertEquals(AssistantRecovery.RETRY, vm.state.value.recovery)
+        assertTrue(vm.state.value.error.orEmpty().contains("没连上"))
+        assertEquals("第一次安排", vm.state.value.text)
+        assertEquals(0, source.sendCalls)
+        assertFalse(vm.state.value.sending)
+    }
+
+    @Test fun `quick setup tests key before enabling and clears transient secret after save`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle()
+        vm.updateForm { it.withPreset(ProviderPreset.GEMINI).copy(apiKey = "private-key") }
+        vm.testAndEnableProvider(); advanceUntilIdle()
+        assertEquals("private-key", source.tested!!.config!!.apiKey)
+        assertEquals(true, source.savedProvider!!.activate)
+        assertEquals("", vm.state.value.form.apiKey)
+        assertFalse(vm.state.value.providerBusy)
+        assertEquals(0, source.executions)
+    }
+
+    @Test fun `quick setup never saves an unverified key`() = runTest(dispatcher) {
+        val source = FakeAssistantSource().apply { providerTestOk = false }
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle()
+        vm.updateForm { it.withPreset(ProviderPreset.OPENAI).copy(apiKey = "invalid-key") }
+        vm.testAndEnableProvider(); advanceUntilIdle()
+        assertNull(source.savedProvider)
+        assertEquals("invalid-key", vm.state.value.form.apiKey)
+        assertNotNull(vm.state.value.error)
+    }
+
+    @Test fun `reviewed draft is the one confirmed and hard conflicts still block business writes`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.selectConversation(source.conversation.id); advanceUntilIdle()
+        vm.shiftProposal(source.proposal, 60); advanceUntilIdle()
+        val shifted = vm.state.value.edits[source.proposal.id]!!.draft
+        vm.confirm(source.message.id, source.proposal); advanceUntilIdle()
+        val actual = source.executionCommands.single() as AssistantCommand.Create
+        assertEquals(shifted.startAt, actual.request.startAt)
+        assertEquals(shifted.endAt, actual.request.endAt)
+        assertEquals(1, source.executions)
+        assertEquals(source.proposal.id.toString(), source.executionKeys.single())
+    }
+
+    @Test fun `hard conflict from shortcut recheck disables confirmation`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val start = source.proposal.createDraft!!.startAt.plusMinutes(30)
+        source.reviewConflicts = listOf(CaptureConflict(start.plusHours(1), Flexibility.hard_locked, true, UUID.randomUUID(), start, "不可覆盖"))
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.selectConversation(source.conversation.id); advanceUntilIdle()
+        vm.shiftProposal(source.proposal, 30); advanceUntilIdle()
+        vm.confirm(source.message.id, source.proposal); advanceUntilIdle()
+        assertEquals(0, source.executions)
+        assertTrue(vm.state.value.proposalErrors[source.proposal.id].orEmpty().contains("硬冲突"))
+    }
+
+    @Test fun `preferences load save and auto send recorded audio once in current conversation`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.selectConversation(source.conversation.id); advanceUntilIdle()
+        vm.savePreferences(listOf("午休不排会"), true); advanceUntilIdle()
+        assertEquals(listOf("午休不排会"), vm.state.value.preferences!!.schedulingHabits)
+        assertTrue(source.savedPreferences!!.voiceAutoSend)
+        vm.acceptRecordedMedia(app.shixu.feature.capture.CaptureMedia("audio", "audio/mp4", "YWJj"), "owner:1", source.conversation.id)
+        advanceUntilIdle()
+        assertEquals(1, source.sendCalls)
+        assertEquals(CaptureAttachment.Kind.audio, source.sent!!.attachments!!.single().kind)
+        assertEquals(0, source.executions)
+    }
+
+    @Test fun `preference validation and rename preserve current draft and selected conversation`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.selectConversation(source.conversation.id); advanceUntilIdle()
+        vm.setText("尚未发送")
+        vm.savePreferences(List(9) { "习惯" }, false); advanceUntilIdle()
+        assertNull(source.savedPreferences)
+        vm.savePreferences(listOf("习".repeat(81)), false); advanceUntilIdle()
+        assertNull(source.savedPreferences)
+        vm.renameConversation(source.conversation.id, "午休安排"); advanceUntilIdle()
+        assertEquals("午休安排", vm.state.value.conversations.single().title)
+        assertEquals(source.conversation.id, vm.state.value.conversationId)
+        assertEquals("尚未发送", vm.state.value.text)
+        vm.activateProvider(source.conversation.id); advanceUntilIdle()
+        assertEquals(source.conversation.id, source.activated)
+        vm.activateProvider(null); advanceUntilIdle()
+        assertNull(source.activated)
+    }
+
+    @Test fun `quick offset moves both endpoints and requests authoritative review without executing`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.selectConversation(source.conversation.id); advanceUntilIdle()
+        vm.shiftProposal(source.proposal, 30)
+        advanceUntilIdle()
+        val edited = vm.state.value.edits[source.proposal.id]!!
+        assertEquals(source.proposal.createDraft!!.startAt.plusMinutes(30).toInstant(), OffsetDateTime.parse(edited.start).toInstant())
+        assertEquals(source.proposal.createDraft!!.endAt.plusMinutes(30).toInstant(), OffsetDateTime.parse(edited.end).toInstant())
+        assertFalse(edited.requiresReparse)
+        assertEquals(edited.draft.startAt, source.reviewed!!.previousDrafts!!.single().startAt)
+        assertNull(source.sent)
+        assertEquals(0, source.executions)
+    }
+
+    @Test fun `recorded audio waits for explicit send when auto send is disabled and rejects stale owner`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle()
+        vm.acceptRecordedMedia(app.shixu.feature.capture.CaptureMedia("audio", "audio/mp4", "YWJj"), "owner:1", null)
+        advanceUntilIdle()
+        assertEquals(1, vm.state.value.media.size)
+        assertNull(source.sent)
+        vm.acceptRecordedMedia(app.shixu.feature.capture.CaptureMedia("audio", "audio/mp4", "YWJj"), "other:1", null)
+        assertEquals(1, vm.state.value.media.size)
+    }
+
     @Test fun `successful rescue undo preserves snapshot audit and becomes terminal`() = runTest(dispatcher) {
         val source = FakeAssistantSource()
         val snapshot = UUID.randomUUID()
@@ -370,6 +491,7 @@ internal class FakeAssistantSource : AssistantDataSource {
     var concurrentExecutions = 0
     var refreshes = 0
     var reverts = 0
+    var revertedProposal: AssistantActionProposal? = null
     var marks = 0
     var executeDelay: CompletableDeferred<Unit>? = null
     var revertDelay: CompletableDeferred<Unit>? = null
@@ -379,7 +501,7 @@ internal class FakeAssistantSource : AssistantDataSource {
     var revertKind: AssistantActionProposal.Kind? = null
     var revertResource: UUID? = null
     override suspend fun refreshSchedules(): ApiResult<Unit> { refreshes++; return ApiResult.Success(Unit) }
-    override suspend fun revert(proposal: AssistantActionProposal, resourceId: UUID, expectedUpdatedAt: String?): ApiResult<Unit> { reverts++; revertKind = proposal.kind; revertResource = resourceId; revertDelay?.let { withContext(NonCancellable) { it.await() } }; if (timeoutRevert) return ApiResult.HttpError(408, null, "timeout"); return if (uncertainRevert) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(Unit) }
+    override suspend fun revert(proposal: AssistantActionProposal, resourceId: UUID, expectedUpdatedAt: String?): ApiResult<Unit> { reverts++; revertedProposal = proposal; revertKind = proposal.kind; revertResource = resourceId; revertDelay?.let { withContext(NonCancellable) { it.await() } }; if (timeoutRevert) return ApiResult.HttpError(408, null, "timeout"); return if (uncertainRevert) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(Unit) }
     var sent: AssistantSendMessageRequest? = null
     var executions = 0
     var batchExecutions = 0
@@ -389,7 +511,21 @@ internal class FakeAssistantSource : AssistantDataSource {
     var sendDelay: CompletableDeferred<Unit>? = null
     var oldHistory = false
     var tested: AIProviderTestRequest? = null
+    var providerTestOk = true
+    var savedProvider: AIProviderConfigRequest? = null
     var failSend = false
+    var reviewed: AICaptureParseRequest? = null
+    var reviewConflicts: List<CaptureConflict> = emptyList()
+    override suspend fun reviewDraft(request: AICaptureParseRequest): ApiResult<AICaptureParseResponse> { reviewed = request; return ApiResult.Success(AICaptureParseResponse(request.previousDrafts!!.map { it.copy(conflicts = reviewConflicts) }, "", emptyList())) }
+    var savedPreferences: AssistantPreferencesRequest? = null
+    var preferenceData = AssistantPreferencesDTO(emptyList(), OffsetDateTime.now(), false)
+    var activated: UUID? = null
+    override suspend fun preferences(): ApiResult<AssistantPreferencesDTO> = ApiResult.Success(preferenceData)
+    override suspend fun savePreferences(request: AssistantPreferencesRequest): ApiResult<AssistantPreferencesDTO> {
+        savedPreferences = request; preferenceData = preferenceData.copy(schedulingHabits = request.schedulingHabits, voiceAutoSend = request.voiceAutoSend)
+        return ApiResult.Success(preferenceData)
+    }
+    override suspend fun renameSession(id: UUID, request: AssistantRenameSessionRequest): ApiResult<AssistantSessionDTO> = ApiResult.Success(conversation.copy(title = request.title))
     var sendCalls = 0
     var stream: kotlinx.coroutines.flow.Flow<AssistantStreamEvent>? = null
     override fun streamMessage(id: UUID, request: AssistantSendMessageRequest): kotlinx.coroutines.flow.Flow<AssistantStreamEvent> {
@@ -399,15 +535,19 @@ internal class FakeAssistantSource : AssistantDataSource {
     }
     override suspend fun capabilities() = ApiResult.Success(AICaptureCapabilitiesResponse(AICaptureCapabilitiesResponse.ConfigSource.system_default, true, 3, 3145728, 60, 3145728, AICaptureCapabilitiesResponse.Provider.gemini, listOf("audio/mp4"), true, true, true, true))
     override suspend fun sessions() = ApiResult.Success(AssistantSessionListResponse(listOf(conversation)))
-    override suspend fun createSession() = ApiResult.Success(conversation)
+    var failCreate = false
+    override suspend fun createSession(): ApiResult<AssistantSessionDTO> = if (failCreate) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(conversation)
     override suspend fun deleteSession(id: UUID) = ApiResult.Success(Unit)
     override suspend fun messages(id: UUID) = ApiResult.Success(AssistantMessageListResponse(listOf(if (oldHistory) history.copy(createdAt = OffsetDateTime.now().minusMinutes(10)) else history)))
     override suspend fun send(id: UUID, request: AssistantSendMessageRequest): ApiResult<AssistantSendMessageResponse> { sendCalls++; sent = request; sendDelay?.let { withContext(NonCancellable) { it.await() } }; return if (failSend) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(AssistantSendMessageResponse(listOf(proposal), message, emptyList(), message.copy(role = AssistantMessageDTO.Role.user))) }
     override suspend fun mark(session: UUID, message: UUID, proposal: UUID, request: AssistantUpdateProposalRequest): ApiResult<AssistantActionProposal> { marks++; return if (failMark) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(history.actionProposals.first { it.id == proposal }.copy(status = AssistantActionProposal.Status.entries.first { it.value == request.status.value }, appliedResourceId = request.appliedResourceId ?: history.actionProposals.first { it.id == proposal }.appliedResourceId)) }
     override suspend fun execute(command: AssistantCommand, key: String): ApiResult<UUID> { executions++; executionKeys += key; executionCommands += command; concurrentExecutions++; maxConcurrentExecutions = maxOf(maxConcurrentExecutions, concurrentExecutions); executeDelay?.let { withContext(NonCancellable) { it.await() } }; yield(); concurrentExecutions--; if (timeoutExecution) return ApiResult.HttpError(408, null, "timeout"); if (key in failExecutionKeys) return ApiResult.HttpError(409, null, "精确冲突"); return if (uncertainExecution) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(UUID.randomUUID()) }
     override suspend fun providers() = ApiResult.Success(AIProviderListResponse(AIProviderListResponse.ConfigSource.system_default, emptyList(), true))
-    override suspend fun saveProvider(id: UUID?, request: AIProviderConfigRequest): ApiResult<AIProviderConfigDTO> = error("unused")
+    override suspend fun saveProvider(id: UUID?, request: AIProviderConfigRequest): ApiResult<AIProviderConfigDTO> {
+        savedProvider = request
+        return ApiResult.Success(AIProviderConfigDTO(apiKeyMask = "***", asrApiKeyMask = "", asrBaseUrl = "", asrModel = "", baseUrl = request.baseUrl, createdAt = OffsetDateTime.now(), id = id ?: UUID.randomUUID(), isActive = request.activate == true, model = request.model, name = request.name, providerKind = AIProviderConfigDTO.ProviderKind.entries.first { it.value == request.providerKind.value }, supportsAudio = request.supportsAudio == true, supportsVision = request.supportsVision == true, updatedAt = OffsetDateTime.now()))
+    }
     override suspend fun deleteProvider(id: UUID) = ApiResult.Success(Unit)
-    override suspend fun activateProvider(id: UUID?) = ApiResult.Success(Unit)
-    override suspend fun testProvider(request: AIProviderTestRequest): ApiResult<AIProviderTestResponse> { tested = request; return ApiResult.Success(AIProviderTestResponse("", 20, true, "model")) }
+    override suspend fun activateProvider(id: UUID?): ApiResult<Unit> { activated = id; return ApiResult.Success(Unit) }
+    override suspend fun testProvider(request: AIProviderTestRequest): ApiResult<AIProviderTestResponse> { tested = request; return ApiResult.Success(AIProviderTestResponse(if (providerTestOk) "" else "密钥无效", 20, providerTestOk, "model")) }
 }

@@ -26,7 +26,7 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
     val profiles = state.providers?.items.orEmpty()
     var deleting by remember(state.account?.key) { mutableStateOf<AIProviderConfigDTO?>(null) }
     var editing by remember(state.account?.key) { mutableStateOf(false) }
-    val showForm = editing || (state.providers != null && profiles.isEmpty())
+    val showForm = editing
     var showKey by remember(state.account?.key, form.editingId, showForm) { mutableStateOf(false) }
     var showAsrKey by remember(state.account?.key, form.editingId, showForm) { mutableStateOf(false) }
     var showAsr by remember(state.account?.key, form.editingId, showForm) { mutableStateOf(false) }
@@ -42,6 +42,10 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
             Text("密钥经服务端加密保存，仅返回脱敏掩码。", style = MaterialTheme.typography.bodySmall)
             OutlinedButton(onClick = { viewModel.activateProvider(null) }, enabled = !busy) { Text(if (state.providers?.systemDefaultAvailable == true) "切回系统默认" else "使用系统默认（当前未配置）") }
         }
+        if (profiles.isEmpty() && state.providers != null && !showForm) item {
+            AssistantQuickSetup(state, viewModel) { editing = true }
+        }
+        item { AssistantPreferencesContent(state, viewModel) }
         profiles.forEach { profile -> item(key = profile.id) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

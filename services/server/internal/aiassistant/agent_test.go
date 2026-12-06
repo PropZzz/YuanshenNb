@@ -208,3 +208,66 @@ func TestPostgresNativeAudioTranscriptPersistsIntoNextTurnWithoutBinary(t *testi
 		})
 	}
 }
+
+type stubErrTools struct {
+	err   error
+	calls int
+}
+
+func (s *stubErrTools) Execute(_ context.Context, _ string, _ json.RawMessage) (any, []api.AssistantActionProposal, error) {
+	s.calls++
+	if s.calls == 1 {
+		return nil, nil, s.err
+	}
+	return map[string]any{"items": []any{}}, nil, nil
+}
+
+func TestAgentReturnsActionableHintForToolInputErrorAndRedactsInternalError(t *testing.T) {
+	t.Run("input_hint_allows_self_correction", func(t *testing.T) {
+		round := 0
+		sawHint := false
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			round++
+			raw, _ := io.ReadAll(r.Body)
+			if round == 1 {
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "c1", "type": "function", "function": map[string]any{"name": "list_schedules", "arguments": `{"from":"bad"}`}}}}}}})
+				return
+			}
+			if round == 2 {
+				sawHint = strings.Contains(string(raw), "invalid_tool_arguments") && strings.Contains(string(raw), "RFC3339")
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "c2", "type": "function", "function": map[string]any{"name": "list_schedules", "arguments": `{"from":"2026-12-06","to":"2026-12-06"}`}}}}}}})
+				return
+			}
+			json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "已查完日程"}}}})
+		}))
+		defer server.Close()
+		tools := &stubErrTools{err: invalidInput("from must be RFC3339 or YYYY-MM-DD")}
+		out, err := runAgent(t.Context(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "查日程", ClientNow: time.Now(), Timezone: "Asia/Shanghai"}, tools)
+		if err != nil || !sawHint || tools.calls != 2 || out.Content != "已查完日程" {
+			t.Fatalf("expected self-correction via hint: err=%v sawHint=%v calls=%d out=%+v", err, sawHint, tools.calls, out)
+		}
+	})
+
+	t.Run("internal_error_stays_redacted", func(t *testing.T) {
+		round := 0
+		leaked := false
+		sawRedacted := false
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			round++
+			raw, _ := io.ReadAll(r.Body)
+			if round == 1 {
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "c1", "type": "function", "function": map[string]any{"name": "list_schedules", "arguments": `{}`}}}}}}})
+				return
+			}
+			leaked = strings.Contains(string(raw), "secret_sql_error")
+			sawRedacted = strings.Contains(string(raw), "tool request rejected")
+			json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "暂时无法访问"}}}})
+		}))
+		defer server.Close()
+		tools := &stubErrTools{err: errors.New("secret_sql_error")}
+		_, err := runAgent(t.Context(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "查日程", ClientNow: time.Now(), Timezone: "Asia/Shanghai"}, tools)
+		if err != nil || leaked || !sawRedacted {
+			t.Fatalf("redaction failed: err=%v leaked=%v sawRedacted=%v", err, leaked, sawRedacted)
+		}
+	})
+}

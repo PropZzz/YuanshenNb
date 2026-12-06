@@ -7,6 +7,7 @@ import { Eye, EyeOff, Plus } from "@/components/ui/reference-icons";
 import { useAssistantIdentity, useAIProviders, useProviderCommand, useTestProvider, type ProviderConfig } from "./queries";
 import "./assistant.css";
 import "./provider-center.css";
+import { AssistantPreferencesCard } from "./preferences-card";
 
 // Templates are editable examples. Availability and capabilities depend on the user's account.
 export const providerPresets: { label: string; config: ProviderConfig }[] = [
@@ -53,6 +54,7 @@ function ProviderWorkspace() {
     command.mutate({ kind: "save", id: editing, body: body() }, { onSuccess: () => { reset(providerPresets[0].config, false); setNotice("配置已加密保存"); } });
   }
   return <div className="assistant-provider-center">
+    <AssistantPreferencesCard />
     <div className="assistant-provider-summary"><div><strong>{providers.isPending ? "正在读取模型配置" : providers.isError ? "模型配置暂不可用" : providers.data?.configSource === "user_profile" ? "正在使用个人配置" : providers.data?.configSource === "system_default" ? "正在使用系统默认" : "尚未配置 AI"}</strong><p>密钥只在本次输入时显示，保存后仅返回掩码。模型只生成建议，执行前由你确认。</p></div><Button variant="outline" disabled={busy || !providers.isSuccess} onClick={() => command.mutate({ kind: "system" })}>切回系统默认</Button></div>
     {providers.isPending && <p role="status">正在读取个人配置…</p>}
     {providers.isError && <div><InlineError error={providers.error} /><Button variant="outline" onClick={() => void providers.refetch()}>重新读取配置</Button></div>}

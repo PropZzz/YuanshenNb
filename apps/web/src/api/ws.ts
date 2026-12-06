@@ -114,7 +114,7 @@ export function parseWsEvent(raw: string): WsEvent | null {
   if (obj.type === "assistant.updated") {
     const payload = obj.payload as Record<string, unknown>;
     const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    if (typeof payload.userId !== "string" || !uuid.test(payload.userId) || typeof payload.scope !== "string" || !["sessions", "messages", "providers"].includes(payload.scope) ||
+    if (typeof payload.userId !== "string" || !uuid.test(payload.userId) || typeof payload.scope !== "string" || !["sessions", "messages", "providers", "preferences"].includes(payload.scope) ||
       (payload.sessionId !== undefined && (typeof payload.sessionId !== "string" || !uuid.test(payload.sessionId)))) return null;
   }
 

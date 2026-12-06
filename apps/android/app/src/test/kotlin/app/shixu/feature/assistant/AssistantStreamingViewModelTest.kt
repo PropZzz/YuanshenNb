@@ -69,7 +69,8 @@ class AssistantStreamingViewModelTest {
         advanceUntilIdle(); vm.setText("查询"); vm.send(); advanceUntilIdle()
         assertEquals(1, streams)
         assertEquals("查询", vm.state.value.text)
-        assertTrue(vm.state.value.error.orEmpty().contains("历史"))
+        assertTrue(vm.state.value.error.orEmpty().contains("对话记录"))
+        assertEquals(AssistantRecovery.RETRY, vm.state.value.recovery)
         assertTrue(vm.state.value.messages.isEmpty())
         assertEquals("", vm.state.value.streamingContent)
     }

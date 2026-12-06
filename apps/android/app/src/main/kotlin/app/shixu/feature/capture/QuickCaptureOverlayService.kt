@@ -95,6 +95,7 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
     private var assistantMode by mutableStateOf(true)
     private lateinit var params: WindowManager.LayoutParams
     private var expanded by mutableStateOf(false)
+    private var heldRecordingToken: String? = null
     private var bubbleX = 0
     private var bubbleY = 250
     private val density get() = resources.displayMetrics.density
@@ -168,7 +169,7 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
                     if (expanded) {
                         Box(Modifier.width(((screenWidth / density) - 24).dp).heightIn(max = ((screenHeight / density) - 80).dp)) {
                             if (assistantMode) AssistantSheetContent(assistantState, assistant, { launchProxy("photo") }, { launchProxy("record") },
-                                onManual = { assistantMode = false; viewModel.setText(assistantState.text); viewModel.addManualDraft() }, onClose = { updateExpanded(false) })
+                                onManual = { assistantMode = false; viewModel.setText(assistantState.text); viewModel.addManualDraft() }, onClose = { updateExpanded(false) }, onCalendarOpened = { updateExpanded(false) }, onQuickCapture = { assistantMode = false; viewModel.setText(assistantState.text) })
                             else Column {
                                 androidx.compose.material3.TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing) { Text("返回 AI 调度助手") }
                                 QuickCaptureSheetContent(state, viewModel::setText, viewModel::parse, viewModel::addManualDraft,
@@ -196,7 +197,7 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
             onBubbleTouch = ::handleBubbleTouch
             addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             setOnClickListener { updateExpanded(true) }
-            setOnLongClickListener { launchProxy("record"); true }
+            setOnLongClickListener { launchProxy("record_hold"); true }
             contentDescription = "AI 调度助手，轻点对话，长按录音"
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         }
@@ -303,6 +304,8 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
                 dismissTargetActive = active
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                heldRecordingToken?.let { bridge.releaseHold(it, event.actionMasked == MotionEvent.ACTION_CANCEL) }
+                heldRecordingToken = null
                 handler.removeCallbacks(longPressRunnable)
                 val release = gesture.finish(cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL)
                 val dismiss = release == OverlayRelease.DRAG && isInsideDismissTarget(event.rawX, event.rawY)
@@ -483,13 +486,16 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
         val toAssistant = assistantMode
         val key = if (toAssistant) assistant.state.value.account?.key else viewModel.state.value.session?.key
         if (key == null) return
+        val conversation = if (toAssistant) assistant.state.value.conversationId else null
         val token = bridge.request(action, key) { attachment ->
             val current = if (toAssistant) assistant.state.value.account?.key else viewModel.state.value.session?.key
             if (current == key) {
-                if (toAssistant) assistant.addMedia(attachment) else viewModel.addMedia(attachment)
+                if (toAssistant && attachment.kind == "audio") assistant.acceptRecordedMedia(attachment, key, conversation)
+                else if (toAssistant) assistant.addMedia(attachment) else viewModel.addMedia(attachment)
                 updateExpanded(true)
             }
         }
+        if (action == "record_hold") heldRecordingToken = token
         updateExpanded(false)
         startActivity(Intent(this, QuickCaptureActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(QuickCaptureActivity.EXTRA_PROXY_TOKEN, token))
     }
