@@ -258,7 +258,13 @@ html.dark .energy-page .energy-hero { background: radial-gradient(120% 115% at 1
   .topbar-command { display: none; }
   .topbar-actions .topbar-add { display: none; }
   .topbar-actions .mobile-quick-add { display: inline-flex; background: var(--rc-primary); color: var(--rc-on-primary); }
-  .mobile-navigation { min-height: calc(4.25rem + env(safe-area-inset-bottom)); }
+  /* Fixed controls must not sample the content fading and moving underneath them. */
+  .mobile-navigation {
+    min-height: calc(4.25rem + env(safe-area-inset-bottom));
+    background: var(--rc-surface);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
   .mobile-navigation small { font-size: 12px; }
   .legacy-batch { bottom: calc(84px + env(safe-area-inset-bottom)); gap: 8px; padding: 10px; }
   .legacy-batch > .button { flex: 1 1 auto; }

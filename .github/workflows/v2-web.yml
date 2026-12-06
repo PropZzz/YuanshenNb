@@ -93,7 +93,8 @@ jobs:
             ${{ runner.temp }}/schema.diff
             ${{ runner.temp }}/web-build.log
             ${{ runner.temp }}/web-preview.log
-            apps/web/.impeccable/review/playwright-results
+            .appdata/qa/playwright-results
+            apps/web/.impeccable/review/web-motion
           include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
