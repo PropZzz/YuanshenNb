@@ -30,6 +30,20 @@ async function prepare(page:Page){
  return {writes,errors};
 }
 
+async function maxPixelDifference(page:Page,before:Buffer,after:Buffer){
+ return page.evaluate(async({before,after})=>{
+  const pixels=async(bytes:number[])=>{
+   const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));
+   const canvas=new OffscreenCanvas(bitmap.width,bitmap.height),context=canvas.getContext('2d')!;
+   context.drawImage(bitmap,0,0);bitmap.close();
+   return context.getImageData(0,0,canvas.width,canvas.height).data;
+  };
+  const [a,b]=await Promise.all([pixels(before),pixels(after)]);
+  if(a.length!==b.length)return Infinity;
+  return a.reduce((max,channel,index)=>Math.max(max,Math.abs(channel-b[index])),0);
+ },{before:[...before],after:[...after]});
+}
+
 test('navigation selection stays behind the content and follows the collapsed rail', async ({ page }, info) => {
  const { writes, errors } = await prepare(page);
  await page.goto('/calendar');
@@ -397,19 +411,46 @@ test('page motion animates only content while scrolled navigation stays live',as
  })).toEqual(beforeStyle);
  // Chromium may round translucent/composited colors by one channel level during motion.
  // Compare every rendered pixel, allowing only that 1/255 rounding, not an overlay or layout shift.
- const maxChannelDifference = await page.evaluate(async ({ before, after }) => {
-  const pixels = async (bytes: number[]) => {
-   const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
-   const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-   const context = canvas.getContext('2d')!;
-   context.drawImage(bitmap, 0, 0); bitmap.close();
-   return context.getImageData(0, 0, canvas.width, canvas.height).data;
-  };
-  const [a, b] = await Promise.all([pixels(before), pixels(after)]);
-  if (a.length !== b.length) return Infinity;
-  return a.reduce((max, channel, index) => Math.max(max, Math.abs(channel - b[index])), 0);
- }, { before: [...during], after: [...after] });
+ const maxChannelDifference = await maxPixelDifference(page,during,after);
  expect(maxChannelDifference).toBeLessThanOrEqual(1);
+ expect(writes).toEqual([]);expect(errors).toEqual([]);
+});
+
+for(const theme of ['light','dark'] as const)test(`mobile navigation stays opaque above contrasting animated content ${theme}`,async({page},info)=>{
+ test.skip(info.project.name!=='mobile','The mobile rail is not displayed on desktop');
+ const {writes,errors}=await prepare(page);
+ await page.addInitScript(()=>{
+  const animate=Element.prototype.animate;
+  Element.prototype.animate=function(...args:Parameters<typeof animate>){
+   const animation=animate.apply(this,args);
+   if(this.classList.contains('route-surface'))animation.pause();
+   return animation;
+  };
+ });
+ await page.goto('/calendar?view=day');
+ const nav=page.getByRole('navigation',{name:'移动端导航'});
+ await expect(nav).toBeVisible();
+ await page.evaluate(dark=>document.documentElement.classList.toggle('dark',dark),theme==='dark');
+ await nav.getByRole('link',{name:'我的',exact:true}).click();
+ await expect(page.locator('.route-surface')).toHaveAttribute('data-motion-state','opening');
+ await page.locator('.route-surface').evaluate(surface=>{
+  // A solid probe exposes backdrop sampling independently of page length or font rendering.
+  const probe=document.createElement('div');probe.setAttribute('aria-hidden','true');
+  Object.assign(probe.style,{position:'fixed',inset:'0',background:'#000',pointerEvents:'none'});
+  surface.append(probe);
+ });
+ const indicator=nav.getByRole('link',{name:'我的',exact:true}).locator('.mobile-nav-indicator');
+ await expect(indicator).toHaveCSS('transform','none');
+ await expect(indicator).toHaveAttribute('style',/opacity:\s*1(?:;|$)/);
+ const during=await nav.screenshot();
+ await page.locator('.route-surface').evaluate(el=>el.getAnimations().forEach(animation=>animation.finish()));
+ await expect(page.locator('.route-surface')).toHaveAttribute('data-motion-state','open');
+ const after=await nav.screenshot();
+ expect(await maxPixelDifference(page,during,after)).toBeLessThanOrEqual(1);
+ expect(await page.locator('html').evaluate(el=>el.classList.contains('dark'))).toBe(theme==='dark');
+ const rail=await nav.evaluate(el=>({background:getComputedStyle(el).backgroundColor,backdrop:getComputedStyle(el).backdropFilter}));
+ expect(rail.backdrop).toBe('none');
+ expect(rail.background).not.toMatch(/(?:rgba\(|\/)/);
  expect(writes).toEqual([]);expect(errors).toEqual([]);
 });
 
