@@ -33,6 +33,7 @@ async function mountFixture(page: Page, streamURL: string, realtimeEnabled = fal
     else if (name.endsWith("/assistant/sessions")) { sessionReads++; const current = { id: "33333333-3333-4333-8333-333333333333", title: "流式测试", createdAt: now, updatedAt: now }; body = { items: reordered ? [{ ...current, id: "44444444-4444-4444-8444-444444444444", title: "其他设备的新会话" }, current] : [current] }; }
     else if (name.endsWith("/messages")) { historyReads++; body = {items:remoteMessages}; }
     else if (name.endsWith("/assistant/providers")) { providerReads++; body = {items:[], configSource:"system_default",systemDefaultAvailable:true}; }
+    else if (name.endsWith("/assistant/preferences")) body = { schedulingHabits: [], voiceAutoSend: false, updatedAt: now } satisfies S["AssistantPreferencesDTO"];
     else if (name.endsWith("/energy/today")) body = { localDay: url.searchParams.get("day"), timezone: user.timezone, computedAt: now, score: 60, tier: "steady", dataFreshness: "baseline_only", drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 30, cognitiveLoadDrainScore: 0, recoveryBufferBonusScore: 0, summary: "测试基线" }, diagnostics: { baselineReadyDays: 0 }, hourlyCurve: [], focusShields: [] };
     else if (name.endsWith("/rescue/history")) body = { snapshots: [] };
     return route.fulfill({ json: body });
@@ -86,7 +87,8 @@ test("assistant streams real HTTP chunks before done and stops without writing",
     await expect(panel.getByText("正在查询日程…", { exact: true })).toBeVisible();
     expect(await live.textContent()).not.toContain("第二段"); expect(streamRequests[0].uiContext?.focusedDay).toBe("2026-12-08");
     nextChunk.resolve(); await expect(live).toContainText("第二段正在增长"); await expect(live.locator("strong", { hasText: "第二段正在增长" })).toBeVisible();
-    await expect(panel.getByText("查询日程 · 120 ms", { exact: true })).toBeVisible();
+    await expect(panel.getByRole("status", { name: "实时工具进度" })).toHaveText("正在整理回复…");
+    await expect(panel.getByRole("status", { name: "实时工具进度" }).locator("p")).toHaveCount(1);
     await expect(panel.getByText("完整回复已保存", { exact: true })).toBeHidden(); expect(businessWrites).toEqual([]);
     const output = path.resolve(".impeccable/review"); await mkdir(output, { recursive: true });
     await page.screenshot({ animations: "disabled", path: path.join(output, `assistant-stream-${info.project.name}.png`) });
@@ -110,7 +112,7 @@ test("assistant reports error, malformed and truncated streams without duplicate
   });
   try {
     const { panel, businessWrites, streamRequests, errors } = await mountFixture(page, server.url);
-    for (const [index, expected] of [[1, "模型暂不可用"], [2, "格式异常"], [3, "连接已中断"]] as const) {
+    for (const [index, expected] of [[1, "当前模型好像连不上或密钥失效了"], [2, "格式异常"], [3, "连接已中断"]] as const) {
       await panel.getByLabel("给调度助手的消息").fill(`失败请求${index}`); await panel.getByRole("button", { name: "发送", exact: true }).click();
       await expect(panel.getByRole("alert")).toContainText(expected); await expect(panel.getByLabel("给调度助手的消息")).toHaveValue(`失败请求${index}`);
       await expect(panel.locator(".assistant-live-message")).toHaveCount(0); expect(server.calls).toBe(index); expect(streamRequests).toHaveLength(index);
@@ -144,14 +146,18 @@ test("assistant WS refresh preserves drafts, live SSE and provider form edits", 
     await panel.getByRole("button", {name:"发送",exact:true}).click();
     await expect(panel.locator(".assistant-live-message")).toContainText("跨端刷新期间仍在生成");
     fixture.reorderSessions(); await fixture.update("sessions");
-    await expect(panel.getByRole("option", {name:"其他设备的新会话"})).toHaveCount(1);
-    await expect(panel.getByLabel("选择对话")).toHaveValue("33333333-3333-4333-8333-333333333333");
+    await expect(panel.getByRole("button", {name:"选择对话", exact:true})).toHaveText(/流式测试/);
+    await expect(panel.getByRole("button", {name:"选择对话", exact:true})).toBeDisabled();
     await fixture.update("messages");
     await expect(panel.getByRole("button", {name:"停止生成",exact:true})).toBeVisible();
     await expect(panel.locator(".assistant-live-message")).toContainText("跨端刷新期间仍在生成");
     expect(server.calls).toBe(1); expect(server.closed).toBe(0);
     finish.resolve();
     await expect(panel.getByText("完整回复已保存", {exact:true})).toBeVisible();
+    await panel.getByRole("button", {name:"选择对话",exact:true}).click();
+    await expect(panel.getByRole("menuitemradio", {name:/其他设备的新会话/})).toHaveCount(1);
+    await expect(panel.getByRole("menuitemradio", {name:/流式测试/})).toHaveAttribute("aria-checked", "true");
+    await panel.getByRole("menuitemradio", {name:/流式测试/}).click();
     await input.fill("流完成后的未发送草稿");
     fixture.setRemoteMessages([response.userMessage,response.assistantMessage,message("remote-second","assistant","跨端新增回复")]);
     await fixture.update("messages");
@@ -159,6 +165,7 @@ test("assistant WS refresh preserves drafts, live SSE and provider form edits", 
     await expect(input).toHaveValue("流完成后的未发送草稿");
 
     await panel.getByRole("button",{name:"AI API 设置",exact:true}).click();
+    await panel.getByRole("menuitem", {name:"管理全部 API 与习惯设置…",exact:true}).click();
     const settings = page.getByRole("dialog", {name:"AI 模型与 API 调配",exact:true});
     await settings.getByLabel("配置名称", {exact:true}).fill("尚未保存的配置字段");
     await settings.getByLabel("API Key",{exact:true}).fill("fixture-unsaved-secret");

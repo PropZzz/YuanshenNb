@@ -283,7 +283,11 @@ func (s *Service) send(ctx context.Context, user, id uuid.UUID, in api.Assistant
 	if e != nil {
 		return out, e
 	}
-	result, e := runAgentStream(callCtx, resolved, history, in, newDomainTools(s, user, in.ClientNow), emit)
+	preferences, e := s.Preferences(callCtx, user)
+	if e != nil {
+		return out, e
+	}
+	result, e := runAgentStreamWithHabits(callCtx, resolved, history, in, newDomainTools(s, user, in.ClientNow, in.Timezone), emit, preferences.SchedulingHabits)
 	if e != nil {
 		return out, normalizeAgentError(callCtx, e)
 	}
@@ -409,6 +413,29 @@ func (s *Service) UpdateProposal(ctx context.Context, user, session, message, pr
 			return out, nil
 		}
 		return out, ErrConflict
+	}
+	if in.Status == "applied" && out.Kind == "create_schedule" {
+		// The client may have shifted/reviewed the draft before its explicit
+		// business write. Snapshot the owned saved row, never the old model draft
+		// or client metadata, so history, navigation and undo use actual times.
+		if in.AppliedResourceID == nil || *in.AppliedResourceID == uuid.Nil {
+			return out, ErrValidation
+		}
+		draft := &api.CaptureDraft{MissingFields: []string{}, Conflicts: []api.CaptureConflict{}, SuggestedAction: "create_direct"}
+		var reminder int
+		e = tx.QueryRow(ctx, `SELECT title,notes,category,cognitive_load,flexibility,start_at,end_at,deadline_at,reminder_minutes,presentation
+ FROM schedule_items WHERE id=$1 AND user_id=$2 FOR SHARE`, *in.AppliedResourceID, user).Scan(
+			&draft.Title, &draft.Notes, &draft.Category, &draft.CognitiveLoad, &draft.Flexibility,
+			&draft.StartAt, &draft.EndAt, &draft.DeadlineAt, &reminder, &draft.Presentation)
+		if errors.Is(e, pgx.ErrNoRows) {
+			return out, ErrNotFound
+		}
+		if e != nil {
+			return out, e
+		}
+		draft.ReminderMinutes = &reminder
+		out.CreateDraft = draft
+		out.Conflicts = []api.CaptureConflict{}
 	}
 	out.Status = in.Status
 	if in.Status != "reverted" {

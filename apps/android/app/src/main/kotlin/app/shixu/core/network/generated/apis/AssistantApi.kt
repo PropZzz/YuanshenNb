@@ -15,6 +15,9 @@ import app.shixu.core.network.generated.models.AIProviderTestResponse
 import app.shixu.core.network.generated.models.AssistantActionProposal
 import app.shixu.core.network.generated.models.AssistantCreateSessionRequest
 import app.shixu.core.network.generated.models.AssistantMessageListResponse
+import app.shixu.core.network.generated.models.AssistantPreferencesDTO
+import app.shixu.core.network.generated.models.AssistantPreferencesRequest
+import app.shixu.core.network.generated.models.AssistantRenameSessionRequest
 import app.shixu.core.network.generated.models.AssistantSendMessageRequest
 import app.shixu.core.network.generated.models.AssistantSendMessageResponse
 import app.shixu.core.network.generated.models.AssistantSessionDTO
@@ -135,6 +138,27 @@ interface AssistantApi {
     suspend fun deleteAssistantSession(@Path("id") id: kotlin.String): Response<Unit>
 
     /**
+     * GET api/v1/assistant/preferences
+     * 读取个人排程习惯与语音偏好
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 401: Unauthorized
+     *  - 404: Not Found
+     *  - 409: Conflict
+     *  - 422: Unprocessable Entity
+     *  - 429: Too Many Requests
+     *  - 500: Internal Server Error
+     *  - 502: Bad Gateway
+     *  - 503: Service Unavailable
+     *  - 504: Gateway Timeout
+     *
+     * @return [AssistantPreferencesDTO]
+     */
+    @GET("api/v1/assistant/preferences")
+    suspend fun getAssistantPreferences(): Response<AssistantPreferencesDTO>
+
+    /**
      * GET api/v1/assistant/providers
      * 列出脱敏 AI 配置
      *
@@ -197,6 +221,29 @@ interface AssistantApi {
      */
     @GET("api/v1/assistant/sessions")
     suspend fun listAssistantSessions(): Response<AssistantSessionListResponse>
+
+    /**
+     * PATCH api/v1/assistant/sessions/{id}
+     * 重命名个人对话
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 401: Unauthorized
+     *  - 404: Not Found
+     *  - 409: Conflict
+     *  - 422: Unprocessable Entity
+     *  - 429: Too Many Requests
+     *  - 500: Internal Server Error
+     *  - 502: Bad Gateway
+     *  - 503: Service Unavailable
+     *  - 504: Gateway Timeout
+     *
+     * @param id
+     * @param assistantRenameSessionRequest
+     * @return [AssistantSessionDTO]
+     */
+    @PATCH("api/v1/assistant/sessions/{id}")
+    suspend fun renameAssistantSession(@Path("id") id: kotlin.String, @Body assistantRenameSessionRequest: AssistantRenameSessionRequest): Response<AssistantSessionDTO>
 
     /**
      * POST api/v1/assistant/sessions/{id}/messages
@@ -280,6 +327,28 @@ interface AssistantApi {
      */
     @PATCH("api/v1/assistant/providers/{id}")
     suspend fun updateAIProvider(@Path("id") id: kotlin.String, @Body aiProviderConfigRequest: AIProviderConfigRequest): Response<AIProviderConfigDTO>
+
+    /**
+     * PUT api/v1/assistant/preferences
+     * 保存个人排程习惯与语音偏好
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 401: Unauthorized
+     *  - 404: Not Found
+     *  - 409: Conflict
+     *  - 422: Unprocessable Entity
+     *  - 429: Too Many Requests
+     *  - 500: Internal Server Error
+     *  - 502: Bad Gateway
+     *  - 503: Service Unavailable
+     *  - 504: Gateway Timeout
+     *
+     * @param assistantPreferencesRequest
+     * @return [AssistantPreferencesDTO]
+     */
+    @PUT("api/v1/assistant/preferences")
+    suspend fun updateAssistantPreferences(@Body assistantPreferencesRequest: AssistantPreferencesRequest): Response<AssistantPreferencesDTO>
 
     /**
      * PATCH api/v1/assistant/sessions/{id}/messages/{messageId}/proposals/{proposalId}

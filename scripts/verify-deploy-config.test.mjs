@@ -65,6 +65,12 @@ test('requires the assistant migration 0006', async (t) => {
   assert.match((await verifyDeployConfig(root)).join('\n'), /0006/);
 });
 
+test('requires the assistant preferences migration 0007', async (t) => {
+  const root = await fixture(t);
+  await rm(path.join(root, 'services/server/migrations/0007_assistant_preferences.sql'), { force: true });
+  assert.match((await verifyDeployConfig(root)).join('\n'), /0007/);
+});
+
 test('assistant messages alone receive a scoped media limit at both proxies', async () => {
   for (const name of ['apps/web/nginx.conf', 'deploy/nginx-host.conf.example']) {
     const text = await readFile(path.join(repo, name), 'utf8');

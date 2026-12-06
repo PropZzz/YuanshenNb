@@ -165,7 +165,7 @@ func TestPostgresAssistantGoalPresentationOwnership(t *testing.T) {
 	for _, kind := range []string{"create_schedule", "update_schedule"} {
 		for _, id := range []string{owned.ID.String(), foreign.ID.String(), uuid.NewString(), "hallucinated", ""} {
 			pres := &api.SchedulePresentation{AttributeTag: "study", GoalID: id, GoalTitle: "伪造标题"}
-			a := proposedAction{Kind: kind, ItemID: item.ID, Create: &api.CreateScheduleItemRequest{Title: "new", Category: "routine", CognitiveLoad: "low", Flexibility: "flexible", StartAt: start.Add(2 * time.Hour), EndAt: start.Add(3 * time.Hour), Presentation: pres}, Update: &api.UpdateScheduleItemRequest{Presentation: pres}}
+			a := proposedAction{Kind: kind, ItemID: item.ID, Create: &toolCreateSchedule{Title: "new", Category: "routine", CognitiveLoad: "low", Flexibility: "flexible", StartAt: start.Add(2 * time.Hour).Format(time.RFC3339), EndAt: start.Add(3 * time.Hour).Format(time.RFC3339), Presentation: pres}, Update: &toolUpdateSchedule{Presentation: pres}}
 			got, err := tools.propose(ctx, a)
 			if err != nil {
 				t.Fatal(err)

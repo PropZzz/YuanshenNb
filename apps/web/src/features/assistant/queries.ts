@@ -72,6 +72,27 @@ export function useAssistantSessions() {
     queryFn: async ({ signal }) => { identity.assertCurrent(); const result = unwrap(await apiClient.GET("/api/v1/assistant/sessions", { signal })); identity.assertCurrent(); return result; },
   });
 }
+export function useAssistantPreferences() {
+  const identity = useAssistantIdentity();
+  return useQuery({ queryKey: [...identity.root, "preferences"], enabled: !!identity.ownerId, retry: false,
+    queryFn: async ({ signal }) => { identity.assertCurrent(); const result = unwrap(await apiClient.GET("/api/v1/assistant/preferences", { signal })); identity.assertCurrent(); return result; },
+  });
+}
+export function useSaveAssistantPreferences() {
+  const identity = useAssistantIdentity(), cache = useQueryClient();
+  return useMutation({ retry: false, networkMode: "always", mutationFn: async (body: ApiComponents["AssistantPreferencesRequest"]) => {
+    identity.assertCurrent(); const result = unwrap(await apiClient.PUT("/api/v1/assistant/preferences", { body })); identity.assertCurrent(); return result;
+  }, onSuccess: result => { cache.setQueryData([...identity.root, "preferences"], result); void cache.invalidateQueries({ queryKey: [...identity.root, "preferences"] }); } });
+}
+export function useRenameAssistantSession() {
+  const identity = useAssistantIdentity(), cache = useQueryClient();
+  return useMutation({ retry: false, networkMode: "always", mutationFn: async ({ id, title }: { id: string; title: string }) => {
+    identity.assertCurrent(); const result = unwrap(await apiClient.PATCH("/api/v1/assistant/sessions/{id}", { params: { path: { id } }, body: { title } })); identity.assertCurrent(); return result;
+  }, onSuccess: result => {
+    cache.setQueryData<ApiComponents["AssistantSessionListResponse"]>([...identity.root, "sessions"], old => old ? { items: old.items.map(session => session.id === result.id ? result : session) } : old);
+    void cache.invalidateQueries({ queryKey: [...identity.root, "sessions"] });
+  } });
+}
 export function useAssistantMessages(id: string) {
   const identity = useAssistantIdentity();
   return useQuery({ queryKey: [...identity.root, "messages", id], enabled: !!identity.ownerId && !!id, retry: false,

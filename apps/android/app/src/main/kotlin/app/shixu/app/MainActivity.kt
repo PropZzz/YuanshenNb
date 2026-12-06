@@ -147,6 +147,7 @@ private data class DeepLinkRequest(
     val rescueReason: RescueTriggerReason? = null,
     val rescuePrefill: RescueOptionsRequest? = null,
     val sessionKey: String? = null,
+    val assistantCalendarToken: String? = null,
 )
 
 @AndroidEntryPoint
@@ -179,18 +180,21 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun consumeIntent(intent: Intent?) {
-        val route = intent?.getStringExtra(ShixuNotificationHelper.EXTRA_NAV_ROUTE) ?: return
-        val openRescue = intent.getBooleanExtra(ShixuNotificationHelper.EXTRA_OPEN_RESCUE, false)
-        val reasonRaw = intent.getStringExtra(ShixuNotificationHelper.EXTRA_RESCUE_REASON)
+        val sourceIntent = intent ?: return
+        val calendarToken = sourceIntent.getStringExtra(app.shixu.feature.assistant.AssistantCalendarBridge.EXTRA_TOKEN)
+        val route = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_NAV_ROUTE) ?: if (calendarToken != null) "calendar" else return
+        val openRescue = sourceIntent.getBooleanExtra(ShixuNotificationHelper.EXTRA_OPEN_RESCUE, false)
+        val reasonRaw = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_RESCUE_REASON)
         val reason = reasonRaw?.let { RescueTriggerReason.decode(it) }
         pendingDeepLink = DeepLinkRequest(
             route = route,
+            assistantCalendarToken = calendarToken,
             openRescue = openRescue,
             rescueReason = reason,
-            rescuePrefill = intent.getStringExtra(QuickCaptureActivity.EXTRA_RESCUE_PREFILL)?.let { raw ->
+            rescuePrefill = sourceIntent.getStringExtra(QuickCaptureActivity.EXTRA_RESCUE_PREFILL)?.let { raw ->
                 runCatching { ShixuJson.json.decodeFromString<RescueOptionsRequest>(raw) }.getOrNull()
             },
-            sessionKey = intent.getStringExtra(QuickCaptureActivity.EXTRA_SESSION_KEY),
+            sessionKey = sourceIntent.getStringExtra(QuickCaptureActivity.EXTRA_SESSION_KEY),
         )
     }
 }
@@ -303,7 +307,12 @@ private fun ShixuMainScaffold(
 
     LaunchedEffect(pendingDeepLink) {
         val dl = pendingDeepLink ?: return@LaunchedEffect
-        if (DESTINATIONS.any { it.route == dl.route }) {
+        if (dl.assistantCalendarToken != null) {
+            assistantNavigator.consumeCalendar(dl.assistantCalendarToken)?.let { day ->
+                scheduleViewModel.openDay(day)
+                navigateToTab("calendar")
+            }
+        } else if (DESTINATIONS.any { it.route == dl.route }) {
             navigateToTab(dl.route)
         }
         if (dl.openRescue) {

@@ -83,7 +83,11 @@ func TestPostgresAssistantReadOnlyOwnershipHistoryAndTerminalState(t *testing.T)
 		t.Fatalf("media leaked into history %s", raw)
 	}
 	p := out.ActionProposals[0]
-	resource := uuid.New()
+	created, err := svc.calendar.Create(ctx, user, p.CreateDraft.CreateScheduleItemRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resource := created.ID
 	update := api.AssistantUpdateProposalRequest{Status: "applied", AppliedResourceID: &resource}
 	first, err := svc.UpdateProposal(ctx, user, session.ID, out.AssistantMessage.ID, p.ID, update)
 	if err != nil || first.Status != "applied" {

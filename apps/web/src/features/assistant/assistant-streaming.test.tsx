@@ -37,7 +37,7 @@ it("renders transcript, tools and safe growing Markdown before committing done",
   const key = ["assistant", user.id, useAuthStore.getState().sessionEpoch, "messages", "stream-session"];
   expect(cache.getQueryData<ApiComponents["AssistantMessageListResponse"]>(key)?.items).toEqual([]);
   await act(async () => { emit("tool_done", { trace: { name: "list_schedules", summary: "查询完成", durationMs: 120, ok: true } }); emit("delta", { content: "第二段" }); });
-  expect(screen.getByText(/查询日程 · 120 ms/)).toBeDefined(); expect(screen.getByText(/第二段/)).toBeDefined();
+  expect(screen.getByText("正在整理回复…")).toBeDefined(); expect(screen.queryByText(/120 ms/)).toBeNull(); expect(screen.getByText(/第二段/)).toBeDefined();
   await act(async () => emit("done", { response: result }));
   await screen.findByText("完整安排"); expect(screen.queryByRole("button", { name: "停止生成" })).toBeNull();
   expect(cache.getQueryData<ApiComponents["AssistantMessageListResponse"]>(key)?.items.map(item => item.id)).toEqual(["user-turn", "assistant-turn"]);

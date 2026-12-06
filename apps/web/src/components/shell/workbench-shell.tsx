@@ -101,6 +101,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
+  const assistantOrigin = useRef<HTMLElement | null>(null);
   const launchRequest = useAssistantBridgeStore(state => state.launchRequest);
   useEffect(() => {
     useAssistantBridgeStore.getState().syncContext({ activeRoute: location.pathname });
@@ -135,6 +136,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
 
   function openCapture() {
     if (useAuthStore.getState().status !== "authenticated") { switchAccount(); return; }
+    assistantOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setCaptureOpen(true);
   }
 
@@ -557,7 +559,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             </Dialog>
             <PreferencesDrawer open={params.get("preferences") === "1"} onClose={() => preferences(false)} />
             {authenticated && <AICaptureFab onClick={openCapture} />}
-            {captureOpen && authenticated && <Suspense fallback={<span className="sr-only" role="status">正在打开调度助手…</span>}><AssistantModal open onOpenChange={setCaptureOpen} /></Suspense>}
+            {captureOpen && authenticated && <Suspense fallback={<span className="sr-only" role="status">正在打开调度助手…</span>}><AssistantModal open onOpenChange={setCaptureOpen} returnFocusTo={assistantOrigin.current} /></Suspense>}
           </>
         )}
       </div>

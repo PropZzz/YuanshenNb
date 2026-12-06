@@ -34,3 +34,30 @@ it("clears only the owning proposal preview and refuses guest launch requests", 
   bridge.getState().requestLaunch({ prompt: "不应发送", autoSend: true });
   expect(bridge.getState().launchRequest).toBeNull();
 });
+
+it("keeps calendar focus one-use and isolates it from other accounts and guest sessions", () => {
+  useAuthStore.getState().setSession("a", user);
+  bridge.getState().requestCalendarFocus({ day: "2026-12-08", highlightItemId: "saved-item" });
+  const first = bridge.getState().calendarFocus!;
+  expect(first).toMatchObject({ day: "2026-12-08", highlightItemId: "saved-item" });
+  bridge.getState().consumeCalendarFocus("stale");
+  expect(bridge.getState().calendarFocus).toBe(first);
+  bridge.getState().consumeCalendarFocus(first.id);
+  expect(bridge.getState().calendarFocus).toBeNull();
+  bridge.getState().requestCalendarFocus({ day: "2026-12-09" });
+  useAuthStore.getState().setSession("b", { ...user, id: "other" });
+  expect(bridge.getState().calendarFocus).toBeNull();
+  useAuthStore.getState().clearSession();
+  bridge.getState().requestCalendarFocus({ day: "2026-12-08" });
+  expect(bridge.getState().calendarFocus).toBeNull();
+});
+
+it("rejects malformed calendar focus dates while preserving a valid pending focus", () => {
+  useAuthStore.getState().setSession("a", user);
+  bridge.getState().requestCalendarFocus({ day: "2026-12-08" });
+  const valid = bridge.getState().calendarFocus;
+  for (const day of ["", "2026-02-31", "invalid", "2026-12-08T00:00:00Z"]) {
+    bridge.getState().requestCalendarFocus({ day });
+    expect(bridge.getState().calendarFocus).toBe(valid);
+  }
+});

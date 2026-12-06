@@ -43,6 +43,80 @@ class AssistantRealtimeViewModelTest {
     }
     private fun source() = Source().apply { base.accounts.value = CaptureSession("${UUID.randomUUID()}:1", ZoneId.of("UTC")) }
 
+    @Test fun `remote disabling voice auto send during recording is respected at synchronous release`() = runTest(dispatcher) {
+        val source = source()
+        source.base.preferenceData = source.base.preferenceData.copy(voiceAutoSend = true)
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.setRecording(true)
+        source.base.preferenceData = source.base.preferenceData.copy(voiceAutoSend = false)
+        source.event(WsAssistantUpdatedPayload.Scope.preferences); runCurrent()
+        vm.setRecording(false)
+        vm.acceptRecordedMedia(app.shixu.feature.capture.CaptureMedia("audio", "audio/mp4", "YWJj"), source.base.accounts.value!!.key, null)
+        advanceUntilIdle()
+        assertEquals(0, source.base.sendCalls)
+        assertFalse(vm.state.value.preferences!!.voiceAutoSend)
+        assertEquals(1, vm.state.value.media.size)
+    }
+
+    @Test fun `remote applied snapshot wins over a different local pending review for calendar and undo`() = runTest(dispatcher) {
+        val source = source()
+        val bridge = AssistantCalendarBridge()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore(), bridge)
+        advanceUntilIdle(); vm.selectConversation(source.base.conversation.id); advanceUntilIdle()
+        vm.shiftProposal(source.base.proposal, 30); advanceUntilIdle()
+        val local = vm.state.value.edits[source.base.proposal.id]!!.draft
+        val actual = source.base.proposal.createDraft!!.let { it.copy(startAt = it.startAt.plusDays(2), endAt = it.endAt.plusDays(2), title = "另一设备确认的日程") }
+        val applied = source.base.proposal.copy(status = AssistantActionProposal.Status.applied, appliedResourceId = UUID.randomUUID(), createDraft = actual)
+        source.history = listOf(source.base.message.copy(actionProposals = listOf(applied)))
+        source.event(WsAssistantUpdatedPayload.Scope.messages, source.base.conversation.id); advanceUntilIdle()
+        val current = vm.state.value.messages.single().actionProposals.single()
+        assertNotEquals(local.startAt, actual.startAt)
+        assertEquals(actual, vm.state.value.reviewedProposal(current).createDraft)
+        val token = vm.calendarToken(current)!!
+        assertEquals(actual.startAt.atZoneSameInstant(vm.state.value.account!!.zone).toLocalDate(), bridge.consume(token, vm.state.value.account!!.key))
+        vm.revert(source.base.message.id, current); advanceUntilIdle()
+        assertEquals(actual, source.base.revertedProposal!!.createDraft)
+    }
+
+    @Test fun `leaving quick setup clears editing gate and lets cloud preferences refresh`() = runTest(dispatcher) {
+        val source = source(); val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.updateForm { it.withPreset(ProviderPreset.GEMINI).copy(apiKey = "discard-key") }
+        vm.clearProviderSecrets()
+        assertFalse(vm.state.value.providerFormEditing)
+        assertEquals("", vm.state.value.form.apiKey)
+        source.base.preferenceData = source.base.preferenceData.copy(voiceAutoSend = true)
+        source.event(WsAssistantUpdatedPayload.Scope.preferences); advanceUntilIdle()
+        assertTrue(vm.state.value.preferences!!.voiceAutoSend)
+    }
+
+    @Test fun `cloud preferences and messages refresh while API form stays edited`() = runTest(dispatcher) {
+        val source = source(); val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.selectConversation(source.base.conversation.id); advanceUntilIdle()
+        vm.setText("草稿"); vm.updateForm { it.copy(name = "本机编辑", apiKey = "unsaved-key") }
+        source.base.preferenceData = source.base.preferenceData.copy(voiceAutoSend = true)
+        source.history = listOf(source.base.message.copy(content = "远端更新"))
+        source.event(WsAssistantUpdatedPayload.Scope.preferences)
+        source.event(WsAssistantUpdatedPayload.Scope.messages, source.base.conversation.id)
+        advanceUntilIdle()
+        assertTrue(vm.state.value.preferences!!.voiceAutoSend)
+        assertEquals("远端更新", vm.state.value.messages.single().content)
+        assertEquals("草稿", vm.state.value.text)
+        assertEquals("unsaved-key", vm.state.value.form.apiKey)
+        assertEquals("本机编辑", vm.state.value.form.name)
+        assertTrue(vm.state.value.providerFormEditing)
+    }
+
+    @Test fun `preferences event reloads cloud habits and voice switch without changing unsent draft`() = runTest(dispatcher) {
+        val source = source(); val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.setText("保留这句话")
+        source.base.preferenceData = source.base.preferenceData.copy(schedulingHabits = listOf("午休不排会"), voiceAutoSend = true)
+        source.event(WsAssistantUpdatedPayload.Scope.preferences); advanceUntilIdle()
+        assertEquals(listOf("午休不排会"), vm.state.value.preferences!!.schedulingHabits)
+        assertTrue(vm.state.value.preferences!!.voiceAutoSend)
+        assertEquals("保留这句话", vm.state.value.text)
+        assertNull(vm.state.value.feedback)
+    }
+
     @Test fun `matching messages update history and session metadata without changing composer`() = runTest(dispatcher) {
         val source = source(); val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
         advanceUntilIdle(); vm.selectConversation(source.base.conversation.id); advanceUntilIdle(); vm.setText("未发送")

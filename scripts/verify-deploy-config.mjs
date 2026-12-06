@@ -54,7 +54,7 @@ export async function verifyDeployConfig(root = repo) {
   let migrations = [];
   try { migrations = await readdir(path.join(root, 'services/server/migrations')); }
   catch (error) { errors.push(`services/server/migrations: ${error.code ?? error.message}`); }
-  for (const prefix of ['0001', '0002', '0003', '0004', '0005', '0006']) {
+  for (const prefix of ['0001', '0002', '0003', '0004', '0005', '0006', '0007']) {
     check(migrations.filter(name => name.startsWith(`${prefix}_`) && name.endsWith('.sql')).length === 1,
       `migrations must contain exactly one ${prefix}_*.sql`);
   }
@@ -130,5 +130,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (errors.length) {
     console.error(`Deployment configuration FAILED (${errors.length}):\n${errors.map(error => `  - ${error}`).join('\n')}`);
     process.exitCode = 1;
-  } else console.log('Deployment configuration PASS: Go, migrations 0001–0006, Compose, Nginx, environment and PWA icons.');
+  } else console.log('Deployment configuration PASS: Go, migrations 0001–0007, Compose, Nginx, environment and PWA icons.');
 }

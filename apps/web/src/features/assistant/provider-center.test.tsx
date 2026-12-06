@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
     const path = new URL(request.url).pathname, method = request.method, body = method === "POST" || method === "PATCH" ? await request.json().catch(() => ({})) as Record<string, unknown> : {};
     requests.push({ path, method, body });
+    if (path.endsWith("/preferences")) return Response.json({ schedulingHabits: [], voiceAutoSend: false, updatedAt: "0001-01-01T00:00:00Z" });
     if (method === "GET") return Response.json({ items: savedItems, systemDefaultAvailable: true, configSource: "user_profile", activeProfileId: saved.id });
     if (path.endsWith("test")) return Response.json({ ok: true, latencyMs: 42, resolvedModel: "my-model", errorMessage: "" });
     return Response.json(saved);

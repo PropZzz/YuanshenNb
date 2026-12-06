@@ -144,9 +144,34 @@ func TestPostgresAssistantWebSocketPrivateCommittedEvents(t *testing.T) {
 			}
 		}
 	}
+	call("GET", "/assistant/preferences", "", nil, 401)
+	call("PUT", "/assistant/preferences", "", api.AssistantPreferencesRequest{SchedulingHabits: []string{}, VoiceAutoSend: false}, 401)
+	defaults := call("GET", "/assistant/preferences", token, nil, 200)
+	if defaults["voiceAutoSend"] != false || len(defaults["schedulingHabits"].([]any)) != 0 {
+		t.Fatalf("unsafe defaults %+v", defaults)
+	}
+	call("PUT", "/assistant/preferences", token, api.AssistantPreferencesRequest{SchedulingHabits: []string{"private-habit"}, VoiceAutoSend: true}, 200)
+	expect("preferences", nil)
+	foreignDefaults := call("GET", "/assistant/preferences", other["accessToken"].(string), nil, 200)
+	if foreignDefaults["voiceAutoSend"] != false || len(foreignDefaults["schedulingHabits"].([]any)) != 0 {
+		t.Fatalf("preference data leaked %+v", foreignDefaults)
+	}
+	for _, habits := range [][]string{{""}, {"   "}, {strings.Repeat("惯", 81)}, {"1", "2", "3", "4", "5", "6", "7", "8", "9"}} {
+		call("PUT", "/assistant/preferences", token, api.AssistantPreferencesRequest{SchedulingHabits: habits}, 422)
+	}
 	session := call("POST", "/assistant/sessions", token, map[string]any{"title": "private-title"}, 200)
 	expect("sessions", nil)
 	id := uuid.MustParse(session["id"].(string))
+	call("PATCH", "/assistant/sessions/"+id.String(), "", api.AssistantRenameSessionRequest{Title: "private-renamed"}, 401)
+	call("PATCH", "/assistant/sessions/"+id.String(), other["accessToken"].(string), api.AssistantRenameSessionRequest{Title: "private-renamed"}, 404)
+	for _, title := range []string{"", "   ", strings.Repeat("字", 101)} {
+		call("PATCH", "/assistant/sessions/"+id.String(), token, api.AssistantRenameSessionRequest{Title: title}, 422)
+	}
+	renamed := call("PATCH", "/assistant/sessions/"+id.String(), token, api.AssistantRenameSessionRequest{Title: strings.Repeat("字", 100)}, 200)
+	if renamed["title"] != strings.Repeat("字", 100) {
+		t.Fatalf("rename failed %+v", renamed)
+	}
+	expect("sessions", &id)
 	message := api.AssistantSendMessageRequest{Text: "never-broadcast-body", ClientNow: time.Now(), Timezone: "UTC"}
 	call("POST", "/assistant/sessions/"+id.String()+"/messages", token, message, 200)
 	expect("messages", &id)

@@ -125,3 +125,88 @@ func TestPostgresAssistantDomainToolsActualEnginesAndPrivacy(t *testing.T) {
 		t.Fatalf("read-only tools wrote business data before=%s after=%s %v", before, after, e)
 	}
 }
+
+func TestPostgresAssistantFlexibleScheduleDatesAndOptionalGoalCreate(t *testing.T) {
+	pool := testutil.Postgres(t)
+	ctx := t.Context()
+	user := assistantUser(t, pool)
+	s := NewService(pool, nil, 0, 0)
+	loc, err := time.LoadLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().In(loc).AddDate(0, 0, 1)
+	dayStr := day.Format(time.DateOnly)
+	start := time.Date(day.Year(), day.Month(), day.Day(), 14, 0, 0, 0, loc)
+	created, err := s.calendar.Create(ctx, user, api.CreateScheduleItemRequest{
+		Title: "下午复盘", Category: "routine", CognitiveLoad: "medium", Flexibility: "flexible",
+		StartAt: start.UTC(), EndAt: start.Add(time.Hour).UTC(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := newDomainTools(s, user, time.Now(), "Asia/Shanghai")
+
+	// 1. Date-only same-day query & multi-day query & local datetime without offset.
+	for _, args := range []map[string]any{
+		{"from": dayStr, "to": dayStr},
+		{"from": dayStr, "to": day.AddDate(0, 0, 6).Format(time.DateOnly)},
+		{"from": dayStr + "T09:00:00", "to": dayStr + "T18:00:00"},
+	} {
+		raw, _ := json.Marshal(args)
+		res, _, e := tools.Execute(ctx, "list_schedules", raw)
+		if e != nil {
+			t.Fatalf("list_schedules(%v) failed: %v", args, e)
+		}
+		items := res.([]api.ScheduleItemDTO)
+		if len(items) != 1 || items[0].ID != created.ID {
+			t.Fatalf("list_schedules(%v) got %+v", args, items)
+		}
+	}
+
+	// 2. Creating a schedule without any goals/presentation, with local datetime and omitted defaults.
+	raw, _ := json.Marshal(map[string]any{
+		"actions": []any{
+			map[string]any{
+				"kind": "create_schedule",
+				"create": map[string]any{
+					"title":        "无目标自由安排",
+					"startAt":      dayStr + "T16:00",
+					"endAt":        dayStr + "T17:30",
+					"presentation": map[string]any{"goalId": "", "goalTitle": ""},
+				},
+			},
+		},
+	})
+	_, proposals, err := tools.Execute(ctx, "propose_actions", raw)
+	if err != nil || len(proposals) != 1 {
+		t.Fatalf("create without goals failed: proposals=%+v err=%v", proposals, err)
+	}
+	d := proposals[0].CreateDraft
+	if d == nil || d.Category != "routine" || d.CognitiveLoad != "medium" || d.Flexibility != "flexible" || d.Presentation != nil {
+		t.Fatalf("unexpected normalized draft: %+v", d)
+	}
+	wantStart := time.Date(day.Year(), day.Month(), day.Day(), 16, 0, 0, 0, loc).UTC()
+	if !d.StartAt.Equal(wantStart) {
+		t.Fatalf("startAt=%v want %v", d.StartAt, wantStart)
+	}
+
+	// 3. Invalid enum yields actionable toolInputError that still unwraps to ErrValidation.
+	badRaw, _ := json.Marshal(map[string]any{
+		"actions": []any{
+			map[string]any{
+				"kind": "create_schedule",
+				"create": map[string]any{
+					"title":    "错误枚举测试",
+					"category": "study",
+					"startAt":  dayStr + "T18:00:00+08:00",
+					"endAt":    dayStr + "T19:00:00+08:00",
+				},
+			},
+		},
+	})
+	_, _, err = tools.Execute(ctx, "propose_actions", badRaw)
+	if err == nil || !strings.Contains(err.Error(), "deep_work") {
+		t.Fatalf("expected actionable enum hint, got %v", err)
+	}
+}

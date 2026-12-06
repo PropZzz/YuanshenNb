@@ -126,6 +126,14 @@ class QuickCaptureActivity : ComponentActivity() {
                 pending.media?.let(::deliver)
                 pending.error?.let(::error)
             }
+            val holdState = proxy?.holdState?.collectAsState()?.value
+            LaunchedEffect(holdState, recording) {
+                when (holdState) {
+                    HoldRecordingState.RELEASED -> if (recording) stopRecording()
+                    HoldRecordingState.CANCELLED -> if (recording) { media.cancelRecording(); recording = false; assistant.setRecording(false); error("录音已取消，可重新录音") }
+                    else -> Unit
+                }
+            }
             BackHandler { requestClose() }
             LaunchedEffect(currentAccount?.key, loading) {
                 val session = currentAccount ?: return@LaunchedEffect
@@ -140,7 +148,11 @@ class QuickCaptureActivity : ComponentActivity() {
                 val request = proxy
                 if (request != null) {
                     if (request.sessionKey != session.key) { finish(); return@LaunchedEffect }
-                    when (request.action) { "photo" -> pickImage(); "record" -> requestRecording() }
+                    when (request.action) {
+                        "photo" -> pickImage()
+                        "record" -> requestRecording()
+                        "record_hold" -> if (request.holdState?.value == HoldRecordingState.HOLDING) requestRecording() else { updateRecordingReleasedBeforeStart(); finish() }
+                    }
                 } else if (intent.hasExtra(EXTRA_ASSISTANT_LAUNCH)) {
                     assistantLaunch.consume(intent.getStringExtra(EXTRA_ASSISTANT_LAUNCH), session.key)?.let { launch ->
                         assistant.configure(launch.uiContext, launch.initialPrompt, launch.autoSend)
@@ -178,7 +190,7 @@ class QuickCaptureActivity : ComponentActivity() {
                         if (currentAccount == null) Button(onClick = { startActivity(Intent(this@QuickCaptureActivity, MainActivity::class.java)); finish() }) { Text("打开主界面登录") }
                         if (assistantMode) AssistantSheetContent(assistantState, assistant, ::pickImage, ::requestRecording,
                             onManual = { assistantMode = false; viewModel.setText(assistantState.text); viewModel.addManualDraft() },
-                            onClose = ::requestClose, recording = recording, initiallyProviders = intent.getBooleanExtra(EXTRA_OPEN_PROVIDERS, false))
+                            onClose = ::requestClose, recording = recording, initiallyProviders = intent.getBooleanExtra(EXTRA_OPEN_PROVIDERS, false), onCalendarOpened = { finish() }, onQuickCapture = { assistantMode = false; viewModel.setText(assistantState.text) })
                         else {
                             TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing && !recording) { Text("返回 AI 调度助手") }
                             QuickCaptureSheetContent(state, viewModel::setText, viewModel::parse, viewModel::addManualDraft,
@@ -225,6 +237,7 @@ class QuickCaptureActivity : ComponentActivity() {
             lifecycle.withResumed {
                 try {
                     if (owner != activeKey()) return@withResumed
+                    if (proxy?.action == "record_hold" && proxy?.holdState?.value != HoldRecordingState.HOLDING) { finish(); return@withResumed }
                     if (ContextCompat.checkSelfPermission(this@QuickCaptureActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                         error("麦克风权限已撤销，请重新授权")
                         return@withResumed
@@ -237,6 +250,9 @@ class QuickCaptureActivity : ComponentActivity() {
                 } catch (_: Exception) { error("无法启动麦克风，请检查系统权限后重试") }
             }
         }
+    }
+    private fun updateRecordingReleasedBeforeStart() {
+        error("录音尚未开始，可在窗口内点语音后录入")
     }
     private fun stopRecording() {
         if (!recording) return
@@ -254,7 +270,10 @@ class QuickCaptureActivity : ComponentActivity() {
         if (request != null) {
             if (request.sessionKey == activeKey()) request.deliver(adapted)
             finish()
-        } else if (assistantMode) assistant.addMedia(adapted) else vm?.addMedia(adapted)
+        } else if (assistantMode) {
+            if (adapted.kind == "audio") assistant.acceptRecordedMedia(adapted, recordingSession ?: return, recordingConversation)
+            else assistant.addMedia(adapted)
+        } else vm?.addMedia(adapted)
     }
     private fun openRescue(card: CaptureCard, sessionKey: String?) {
         try { startActivity(rescueIntent(this, card.rescueRequest(), requireNotNull(sessionKey))); finish() }

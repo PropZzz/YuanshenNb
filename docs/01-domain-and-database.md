@@ -1,5 +1,11 @@
 # 01 · 领域模型与 PostgreSQL 数据库设计
 
+## 个人排程习惯与语音偏好（2026-12-06）
+
+迁移 [0007_assistant_preferences.sql](../services/server/migrations/0007_assistant_preferences.sql) 新增独立 `user_assistant_preferences`，不改动专注设置所在的 `user_preferences`。`user_id UUID` 为主键，引用 `users(id) ON DELETE CASCADE`；`scheduling_habits JSONB NOT NULL DEFAULT '[]'::jsonb` 通过数据库约束限定为最多8条字符串，每条去首尾空白后1–80个字符；`voice_auto_send BOOLEAN NOT NULL DEFAULT FALSE`；`updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()` 复用 `set_updated_at()` 更新触发器。服务层另外按 Unicode runes 校验习惯并规范化空白。
+
+读取没有偏好记录的用户返回空习惯列表和关闭自动发送的安全默认值；保存使用绑定认证 `user_id` 的 upsert。排程习惯只作为只读用户偏好提供给模型，不能代替真实日程、冲突、精力与权限核验，也不能授权静默写入。会话重命名沿用 `ai_assistant_sessions`，SQL 同时约束 `id` 与 `user_id`，标题去首尾空白后1–100个 Unicode runes。
+
 ## 对话助手与用户 AI 配置（2026-12-06）
 
 迁移 [0006_ai_assistant_and_provider_configs.sql](../services/server/migrations/0006_ai_assistant_and_provider_configs.sql) 新增三个用户私有表。`user_ai_provider_configs` 保存服务商协议、地址、模型、能力开关与独立 ASR；主密钥和 ASR 密钥分别保存 AES-256-GCM 密文、随机 nonce 和掩码。`(user_id) WHERE is_active=TRUE` 唯一索引限制每位用户最多一个启用配置，切换在用户行锁下串行完成。所有读取、测试、编辑、删除均绑定认证 user_id。
