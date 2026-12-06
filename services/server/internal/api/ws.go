@@ -22,6 +22,15 @@ type WsPayload interface {
 	wsEventType() WsEventType
 }
 
+// WsAssistantUpdatedPayload contains invalidation metadata only, never private content.
+type WsAssistantUpdatedPayload struct {
+	UserID    uuid.UUID  `json:"userId" format:"uuid"`
+	Scope     string     `json:"scope" enum:"sessions,messages,providers"`
+	SessionID *uuid.UUID `json:"sessionId,omitempty" format:"uuid"`
+}
+
+func (WsAssistantUpdatedPayload) wsEventType() WsEventType { return WsAssistantUpdated }
+
 // NewWsEnvelope 构造带统一 UUID、UTC 时间戳与版本 1 的强类型 WebSocket 下行信封。
 func NewWsEnvelope(payload WsPayload) (WsEnvelope, error) {
 	raw, err := json.Marshal(payload)

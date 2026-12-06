@@ -31,7 +31,7 @@ interface WorkspacesApi {
     /**
      * POST api/v1/workspaces/{id}/meetings/{proposalId}/cancel
      * 组织者或管理员取消团队会议
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -41,8 +41,8 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
-     * @param proposalId 
+     * @param id
+     * @param proposalId
      * @param cancelMeetingRequest  (optional)
      * @return [CancelMeetingResponse]
      */
@@ -52,7 +52,7 @@ interface WorkspacesApi {
     /**
      * POST api/v1/workspaces/{id}/meetings/confirm
      * 单事务按序加锁确认团队会议并同步落库全员 schedule_items
-     * 
+     *
      * Responses:
      *  - 201: Created
      *  - 401: Unauthorized
@@ -62,8 +62,8 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
-     * @param confirmMeetingRequest 
+     * @param id
+     * @param confirmMeetingRequest
      * @param idempotencyKey 可选请求幂等键 (optional)
      * @return [ConfirmMeetingResponse]
      */
@@ -73,14 +73,14 @@ interface WorkspacesApi {
     /**
      * POST api/v1/workspaces
      * 创建团队工作区并将创建者设为 owner
-     * 
+     *
      * Responses:
      *  - 201: Created
      *  - 401: Unauthorized
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param createWorkspaceRequest 
+     * @param createWorkspaceRequest
      * @return [WorkspaceDTO]
      */
     @POST("api/v1/workspaces")
@@ -89,7 +89,7 @@ interface WorkspacesApi {
     /**
      * GET api/v1/workspaces/{id}/availability
      * 获取经服务端严格隐私脱敏后的团队成员状态网格与整点精力档位（最大跨度 14 天）
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -97,9 +97,9 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
-     * @param from 
-     * @param to 
+     * @param id
+     * @param from
+     * @param to
      * @param memberIds 可选过滤工作区成员子集 (optional)
      * @return [WorkspaceAvailabilityResponse]
      */
@@ -109,7 +109,7 @@ interface WorkspacesApi {
     /**
      * POST api/v1/workspaces/join
      * 通过邀请码加入团队工作区
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -118,7 +118,7 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param joinWorkspaceRequest 
+     * @param joinWorkspaceRequest
      * @return [WorkspaceDTO]
      */
     @POST("api/v1/workspaces/join")
@@ -127,7 +127,7 @@ interface WorkspacesApi {
     /**
      * GET api/v1/workspaces/{id}/meetings
      * 查询团队工作区的会议提案列表及各参会人回执状态
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -135,7 +135,7 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
+     * @param id
      * @param status  (optional)
      * @param from  (optional)
      * @param to  (optional)
@@ -149,7 +149,7 @@ interface WorkspacesApi {
     /**
      * GET api/v1/workspaces/{id}/members
      * 获取团队工作区成员名册
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -157,7 +157,7 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
+     * @param id
      * @return [WorkspaceMemberListResponse]
      */
     @GET("api/v1/workspaces/{id}/members")
@@ -166,7 +166,7 @@ interface WorkspacesApi {
     /**
      * GET api/v1/workspaces
      * 列出当前用户已加入的全部团队工作区
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -180,7 +180,7 @@ interface WorkspacesApi {
     /**
      * POST api/v1/workspaces/{id}/meetings/recommend
      * 求解团队协同排会黄金窗口（最大搜索跨度 14 天）
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -188,8 +188,8 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
-     * @param recommendMeetingRequest 
+     * @param id
+     * @param recommendMeetingRequest
      * @return [RecommendMeetingResponse]
      */
     @POST("api/v1/workspaces/{id}/meetings/recommend")
@@ -198,7 +198,7 @@ interface WorkspacesApi {
     /**
      * POST api/v1/workspaces/{id}/meetings/{proposalId}/respond
      * 参会成员提交会议回执（accepted / declined）
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -208,9 +208,9 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
-     * @param proposalId 
-     * @param respondMeetingRequest 
+     * @param id
+     * @param proposalId
+     * @param respondMeetingRequest
      * @return [RespondMeetingResponse]
      */
     @POST("api/v1/workspaces/{id}/meetings/{proposalId}/respond")
@@ -219,7 +219,7 @@ interface WorkspacesApi {
     /**
      * PATCH api/v1/workspaces/{id}/me
      * 修改当前用户在该团队工作区的隐私脱敏投影级别
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized
@@ -227,8 +227,8 @@ interface WorkspacesApi {
      *  - 422: Unprocessable Entity
      *  - 500: Internal Server Error
      *
-     * @param id 
-     * @param updateWorkspaceMemberConfigRequest 
+     * @param id
+     * @param updateWorkspaceMemberConfigRequest
      * @return [WorkspaceMemberDTO]
      */
     @PATCH("api/v1/workspaces/{id}/me")

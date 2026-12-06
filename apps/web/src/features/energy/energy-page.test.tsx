@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { ApiComponents } from "@/api/client";
 import { useAuthStore } from "@/stores/auth-store";
 import { EnergyPage } from "./energy-page";
+import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 
 const snapshot: ApiComponents["EnergyTodayResponse"] = {
   localDay: "2026-11-19", timezone: "Asia/Shanghai", computedAt: "2026-11-19T06:00:00Z", score: 37, tier: "strained", dataFreshness: "baseline_only",
@@ -20,6 +21,22 @@ beforeEach(() => { localStorage.clear(); useAuthStore.getState().setSession("acc
 afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); useAuthStore.getState().clearSession(); });
 
 describe("wearable energy insights", () => {
+  it("offers contextual AI relief only for an actual server overload alert", async () => {
+    let overloaded=false;
+    const alert={triggerReason:"wearable_fatigue",message:"需要减负",recommendRescue:true};
+    vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{
+      if(request.url.includes("/energy/today")) return json({...snapshot,...(overloaded?{overloadAlert:alert}:{})});
+      if(request.url.includes("/planning/moods")) return json({items:[]});
+      return json({items:[]});
+    }));
+    mount(); await screen.findByText("今日精力节律曲线");
+    expect(screen.queryByRole("button",{name:"让 AI 帮我减负重排"})).toBeNull();
+    overloaded=true;
+    await userEvent.click(screen.getByRole("button",{name:"刷新精力数据"}));
+    await userEvent.click(await screen.findByRole("button",{name:"让 AI 帮我减负重排"}));
+    expect(useAssistantBridgeStore.getState().launchRequest?.autoSend).toBe(true);
+    expect(useAssistantBridgeStore.getState().uiContext).toEqual({activeRoute:"/energy",focusedDay:snapshot.localDay});
+  });
   it("records cloud moods when randomUUID is unavailable on an HTTP deployment", async () => {
     vi.stubGlobal("crypto", {});
     const entry = { id: "cloud-1", userId: "user-1", emotion: "Focused", note: "", kind: "checkin", recordedAt: new Date().toISOString(), createdAt: new Date().toISOString() };

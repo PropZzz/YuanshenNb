@@ -16,8 +16,8 @@ func TestPostgresMigrations0001Through0005AndFocusDownUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 5 {
-		t.Fatalf("expected migrations 0001–0005, found %d", len(files))
+	if len(files) != 6 {
+		t.Fatalf("expected migrations 0001–0006, found %d", len(files))
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "0005_focus_sessions_and_preferences.sql"))
 	if err != nil {

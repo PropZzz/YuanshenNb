@@ -7,6 +7,7 @@ import {
 import { apiClient, type ApiComponents } from '@/api/client';
 import { assertSuccess, unwrap } from '@/api/unwrap';
 import { useAuthStore } from '@/stores/auth-store';
+import { useAssistantBridgeStore } from '@/stores/assistant-bridge-store';
 import { localDate, localTime, displayDay } from '@/lib/datetime';
 import { Drawer } from '@/components/ui/drawer';
 import { Button } from '@/components/ui/button';
@@ -79,6 +80,10 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
           {item.status === 'completed' ? '重新打开' : item.status === 'cancelled' ? '恢复日程' : '标记完成'}
         </Button>
         <Button variant="outline" disabled={pending} onClick={() => onEdit(item)}><Edit3 size={16}/>编辑日程</Button>
+        {useAuthStore.getState().status === 'authenticated' && <Button variant="outline" disabled={pending} onClick={() => {
+          useAssistantBridgeStore.getState().requestLaunch({ prompt: '请核对这个日程的真实安排和当天精力，帮我提出调整建议。', focusDay: startDay }, { activeRoute: '/calendar', focusedDay: startDay, selectedItemId: item.id, selectedItemTitle: item.title });
+          onClose();
+        }}>让 AI 调整此日程</Button>}
       </div>
       <Button className="schedule-delete-button" variant="ghost" disabled={pending || !!item.meetingProposalId} onClick={() => { complete.reset(); setConfirmDelete(true); }}><Trash2 size={14}/>删除日程</Button>
     </>}

@@ -11,41 +11,45 @@ import (
 type ErrorCode string
 
 const (
-	ErrBadRequest                   ErrorCode = "BAD_REQUEST"
-	ErrUnauthorized                 ErrorCode = "UNAUTHORIZED"
-	ErrInvalidCredentials           ErrorCode = "INVALID_CREDENTIALS"
-	ErrInvalidRefreshToken          ErrorCode = "INVALID_REFRESH_TOKEN"
-	ErrTokenReuseDetected           ErrorCode = "TOKEN_REUSE_DETECTED"
-	ErrInvalidWSTicket              ErrorCode = "INVALID_WS_TICKET"
-	ErrForbidden                    ErrorCode = "FORBIDDEN"
-	ErrForbiddenNotWorkspaceMember  ErrorCode = "FORBIDDEN_NOT_WORKSPACE_MEMBER"
-	ErrForbiddenInsufficientRole    ErrorCode = "FORBIDDEN_INSUFFICIENT_ROLE"
-	ErrForbiddenNotParticipant      ErrorCode = "FORBIDDEN_NOT_MEETING_PARTICIPANT"
-	ErrNotFound                     ErrorCode = "NOT_FOUND"
-	ErrInviteCodeNotFound           ErrorCode = "INVITE_CODE_NOT_FOUND"
-	ErrMeetingProposalNotFound      ErrorCode = "MEETING_PROPOSAL_NOT_FOUND"
-	ErrSnapshotNotFound             ErrorCode = "SNAPSHOT_NOT_FOUND"
-	ErrMethodNotAllowed             ErrorCode = "METHOD_NOT_ALLOWED"
-	ErrConflict                     ErrorCode = "CONFLICT"
-	ErrEmailAlreadyExists           ErrorCode = "EMAIL_ALREADY_EXISTS"
-	ErrAlreadyWorkspaceMember       ErrorCode = "ALREADY_WORKSPACE_MEMBER"
-	ErrConflictScheduleOverlap      ErrorCode = "CONFLICT_SCHEDULE_OVERLAP"
-	ErrConflictMemberBusy           ErrorCode = "CONFLICT_MEMBER_BUSY"
-	ErrMeetingManagedByProposal     ErrorCode = "MEETING_MANAGED_BY_PROPOSAL"
-	ErrMeetingAlreadyCancelled      ErrorCode = "MEETING_ALREADY_CANCELLED"
-	ErrStaleBaselineVersion         ErrorCode = "STALE_BASELINE_VERSION"
-	ErrAlreadyReverted              ErrorCode = "ALREADY_REVERTED"
-	ErrSnapshotRestoreConflict      ErrorCode = "SNAPSHOT_RESTORE_CONFLICT"
-	ErrValidationFailed             ErrorCode = "VALIDATION_FAILED"
-	ErrRangeTooLarge                ErrorCode = "RANGE_TOO_LARGE"
-	ErrInvalidTimeRange             ErrorCode = "INVALID_TIME_RANGE"
-	ErrDeadlineInPast               ErrorCode = "DEADLINE_IN_PAST"
-	ErrInvalidBiometricSample       ErrorCode = "INVALID_BIOMETRIC_SAMPLE"
-	ErrInvalidWorkHours             ErrorCode = "INVALID_WORK_HOURS"
-	ErrParticipantNotInWorkspace    ErrorCode = "PARTICIPANT_NOT_IN_WORKSPACE"
-	ErrTooManyRequests              ErrorCode = "TOO_MANY_REQUESTS"
-	ErrInternalServer               ErrorCode = "INTERNAL_SERVER_ERROR"
-	ErrServiceUnavailable           ErrorCode = "SERVICE_UNAVAILABLE"
+	ErrBadRequest                  ErrorCode = "BAD_REQUEST"
+	ErrUnauthorized                ErrorCode = "UNAUTHORIZED"
+	ErrInvalidCredentials          ErrorCode = "INVALID_CREDENTIALS"
+	ErrInvalidRefreshToken         ErrorCode = "INVALID_REFRESH_TOKEN"
+	ErrTokenReuseDetected          ErrorCode = "TOKEN_REUSE_DETECTED"
+	ErrInvalidWSTicket             ErrorCode = "INVALID_WS_TICKET"
+	ErrForbidden                   ErrorCode = "FORBIDDEN"
+	ErrForbiddenNotWorkspaceMember ErrorCode = "FORBIDDEN_NOT_WORKSPACE_MEMBER"
+	ErrForbiddenInsufficientRole   ErrorCode = "FORBIDDEN_INSUFFICIENT_ROLE"
+	ErrForbiddenNotParticipant     ErrorCode = "FORBIDDEN_NOT_MEETING_PARTICIPANT"
+	ErrNotFound                    ErrorCode = "NOT_FOUND"
+	ErrInviteCodeNotFound          ErrorCode = "INVITE_CODE_NOT_FOUND"
+	ErrMeetingProposalNotFound     ErrorCode = "MEETING_PROPOSAL_NOT_FOUND"
+	ErrSnapshotNotFound            ErrorCode = "SNAPSHOT_NOT_FOUND"
+	ErrMethodNotAllowed            ErrorCode = "METHOD_NOT_ALLOWED"
+	ErrConflict                    ErrorCode = "CONFLICT"
+	ErrEmailAlreadyExists          ErrorCode = "EMAIL_ALREADY_EXISTS"
+	ErrAlreadyWorkspaceMember      ErrorCode = "ALREADY_WORKSPACE_MEMBER"
+	ErrConflictScheduleOverlap     ErrorCode = "CONFLICT_SCHEDULE_OVERLAP"
+	ErrConflictMemberBusy          ErrorCode = "CONFLICT_MEMBER_BUSY"
+	ErrMeetingManagedByProposal    ErrorCode = "MEETING_MANAGED_BY_PROPOSAL"
+	ErrMeetingAlreadyCancelled     ErrorCode = "MEETING_ALREADY_CANCELLED"
+	ErrStaleBaselineVersion        ErrorCode = "STALE_BASELINE_VERSION"
+	ErrAlreadyReverted             ErrorCode = "ALREADY_REVERTED"
+	ErrSnapshotRestoreConflict     ErrorCode = "SNAPSHOT_RESTORE_CONFLICT"
+	ErrValidationFailed            ErrorCode = "VALIDATION_FAILED"
+	ErrRangeTooLarge               ErrorCode = "RANGE_TOO_LARGE"
+	ErrInvalidTimeRange            ErrorCode = "INVALID_TIME_RANGE"
+	ErrDeadlineInPast              ErrorCode = "DEADLINE_IN_PAST"
+	ErrInvalidBiometricSample      ErrorCode = "INVALID_BIOMETRIC_SAMPLE"
+	ErrInvalidWorkHours            ErrorCode = "INVALID_WORK_HOURS"
+	ErrParticipantNotInWorkspace   ErrorCode = "PARTICIPANT_NOT_IN_WORKSPACE"
+	ErrTooManyRequests             ErrorCode = "TOO_MANY_REQUESTS"
+	ErrInternalServer              ErrorCode = "INTERNAL_SERVER_ERROR"
+	ErrServiceUnavailable          ErrorCode = "SERVICE_UNAVAILABLE"
+	ErrAICaptureDisabled           ErrorCode = "AI_CAPTURE_DISABLED"
+	ErrAIUpstreamFailed            ErrorCode = "AI_UPSTREAM_FAILED"
+	ErrAIUpstreamTimeout           ErrorCode = "AI_UPSTREAM_TIMEOUT"
+	ErrPayloadTooLarge             ErrorCode = "PAYLOAD_TOO_LARGE"
 )
 
 func (ErrorCode) Schema(r huma.Registry) *huma.Schema {
@@ -87,6 +91,7 @@ func (ErrorCode) Schema(r huma.Registry) *huma.Schema {
 		string(ErrTooManyRequests),
 		string(ErrInternalServer),
 		string(ErrServiceUnavailable),
+		string(ErrAICaptureDisabled), string(ErrAIUpstreamFailed), string(ErrAIUpstreamTimeout), string(ErrPayloadTooLarge),
 	)
 }
 
@@ -145,6 +150,12 @@ func DefaultErrorCodeForStatus(status int) ErrorCode {
 		return ErrTooManyRequests
 	case http.StatusServiceUnavailable:
 		return ErrServiceUnavailable
+	case http.StatusRequestEntityTooLarge:
+		return ErrPayloadTooLarge
+	case http.StatusBadGateway:
+		return ErrAIUpstreamFailed
+	case http.StatusGatewayTimeout:
+		return ErrAIUpstreamTimeout
 	default:
 		return ErrInternalServer
 	}

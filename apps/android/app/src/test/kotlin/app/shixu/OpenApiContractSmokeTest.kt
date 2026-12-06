@@ -236,6 +236,7 @@ class OpenApiContractSmokeTest {
 
         val req = Request.Builder()
             .url("http://localhost:8080/api/v1/auth/me")
+            .tag(app.shixu.core.network.RequestSession::class.java, app.shixu.core.network.RequestSession(store.snapshot().generation))
             .header("Authorization", "Bearer expired-access")
             .build()
         val unauthResp = Response.Builder()

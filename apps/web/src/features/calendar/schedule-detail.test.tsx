@@ -5,6 +5,8 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ApiComponents } from '@/api/client';
 import { ScheduleDetail } from './schedule-detail';
+import { useAuthStore } from '@/stores/auth-store';
+import { useAssistantBridgeStore } from '@/stores/assistant-bridge-store';
 
 type Item = ApiComponents['ScheduleItemDTO'];
 const item: Item = {
@@ -16,7 +18,7 @@ const item: Item = {
   createdAt: '2026-11-22T01:00:00Z', updatedAt: '2026-11-23T02:00:00Z',
 };
 const caches: QueryClient[] = [];
-afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); useAuthStore.getState().clearSession(); });
 function mount(overrides: Partial<Item> = {}, handlers: { onClose?: () => void; onEdit?: (item: Item) => void } = {}) {
   const cache = new QueryClient({ defaultOptions: { mutations: { retry: false } } }); caches.push(cache);
   return render(<QueryClientProvider client={cache}><ScheduleDetail id={item.id} item={{ ...item, ...overrides }} onClose={handlers.onClose ?? (() => {})} onEdit={handlers.onEdit ?? (() => {})}/></QueryClientProvider>);
@@ -34,6 +36,16 @@ it('shows saved attribute, actual in-progress status, goal and both cross-day en
   expect(screen.getByText('11月24日星期二', { exact: true })).toBeTruthy();
   expect(container.querySelector('.schedule-detail')?.getAttribute('style')).toContain('--event-accent: #7d5689');
   expect(screen.getByText('Asia/Shanghai', { exact: true })).toBeTruthy();
+});
+
+it('launches contextual adjustment without writing or auto-sending a detail action', async () => {
+  useAuthStore.getState().setSession('token', { id:'self',displayName:'用户',email:'self@example.com',timezone:'Asia/Shanghai',themeMode:'light',createdAt:item.createdAt,updatedAt:item.updatedAt });
+  const fetcher=vi.fn(),onClose=vi.fn(); vi.stubGlobal('fetch',fetcher);
+  mount({}, {onClose});
+  await userEvent.click(screen.getByRole('button',{name:'让 AI 调整此日程'}));
+  expect(useAssistantBridgeStore.getState().uiContext).toMatchObject({activeRoute:'/calendar',focusedDay:'2026-11-23',selectedItemId:item.id,selectedItemTitle:item.title});
+  expect(useAssistantBridgeStore.getState().launchRequest?.autoSend).not.toBe(true);
+  expect(onClose).toHaveBeenCalledOnce(); expect(fetcher).not.toHaveBeenCalled();
 });
 
 it('shows the actual cross-day reminder instant, deadline conflict and delivery limitation', () => {

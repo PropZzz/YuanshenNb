@@ -47,6 +47,8 @@ class ScheduleRepository @Inject constructor(
     private val authRepository: AuthRepository,
     private val clock: () -> Instant,
 ) {
+    private val createdVersions = linkedMapOf<UUID, String>()
+    fun createdItemVersion(id: UUID): String? = createdVersions[id]
     private val _baselineVersion = MutableStateFlow<String?>(null)
     val baselineVersion: StateFlow<String?> = _baselineVersion.asStateFlow()
 
@@ -70,10 +72,12 @@ class ScheduleRepository @Inject constructor(
     }
 
     suspend fun refreshRollingWindow(zoneId: ZoneId = accountZoneId()): ApiResult<ScheduleItemListResponse> {
+        val session = sessionKey() ?: return sessionChanged()
         val today = clock().atZone(zoneId).toLocalDate()
         val from = today.minusDays(1).atStartOfDay(zoneId).toOffsetDateTime()
         val to = today.plusDays(8).atStartOfDay(zoneId).toOffsetDateTime()
         val result = listCalendarItems(from, to)
+        if (sessionKey() != session) return sessionChanged()
         when (result) {
             is ApiResult.Success -> {
                 _isOfflineReadOnly.value = false
@@ -95,6 +99,7 @@ class ScheduleRepository @Inject constructor(
     suspend fun listCalendarItems(
         from: OffsetDateTime,
         to: OffsetDateTime,
+        includeCancelled: Boolean = false,
     ): ApiResult<ScheduleItemListResponse> {
         val safeTo = if (Duration.between(from, to).toDays() > MAX_QUERY_DAYS) {
             from.plusDays(MAX_QUERY_DAYS)
@@ -103,15 +108,23 @@ class ScheduleRepository @Inject constructor(
         }
 
         return safeApiCall {
-            scheduleApi.listScheduleItems(from = from, to = safeTo, includeCancelled = false)
+            scheduleApi.listScheduleItems(from = from, to = safeTo, includeCancelled = includeCancelled)
         }
     }
 
     suspend fun createItem(
         request: CreateScheduleItemRequest,
         refreshAfterSave: Boolean = true,
+        idempotencyKey: String? = null,
+        requireConflictFree: Boolean = false,
     ): ApiResult<ScheduleMutationResponse> {
-        val result = safeApiCall { scheduleApi.createScheduleItem(request) }
+        val session = sessionKey() ?: return sessionChanged()
+        val result = safeApiCall { scheduleApi.createScheduleItem(createScheduleItemRequest = request, idempotencyKey = idempotencyKey, xRequireConflictFree = requireConflictFree.takeIf { it }) }
+        if (sessionKey() != session) return sessionChanged()
+        if (result is ApiResult.Success) {
+            createdVersions[result.data.item.id] = result.data.item.updatedAt.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+            if (createdVersions.size > 128) createdVersions.remove(createdVersions.keys.first())
+        }
         if (result is ApiResult.Success && refreshAfterSave) {
             updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
             refreshRollingWindow()
@@ -119,21 +132,34 @@ class ScheduleRepository @Inject constructor(
         return result
     }
 
-    suspend fun updateItem(id: UUID, request: UpdateScheduleItemRequest): ApiResult<ScheduleMutationResponse> {
-        val result = safeApiCall { scheduleApi.updateScheduleItem(id, request) }
+    suspend fun updateItem(id: UUID, request: UpdateScheduleItemRequest, expectedUpdatedAt: OffsetDateTime? = null, refreshAfterSave: Boolean = true, requireConflictFree: Boolean = false): ApiResult<ScheduleMutationResponse> {
+        val session = sessionKey() ?: return sessionChanged()
+        val result = safeApiCall { scheduleApi.updateScheduleItem(id = id, updateScheduleItemRequest = request, xExpectedUpdatedAt = expectedUpdatedAt?.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME), xRequireConflictFree = requireConflictFree.takeIf { it }) }
+        if (sessionKey() != session) return sessionChanged()
         if (result is ApiResult.Success) {
             updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
-            refreshRollingWindow()
+            if (refreshAfterSave) refreshRollingWindow()
         }
         return result
     }
 
-    suspend fun deleteItem(id: UUID): ApiResult<Unit> {
-        val result = safeUnitApiCall { scheduleApi.deleteScheduleItem(id) }
-        if (result is ApiResult.Success) {
-            refreshRollingWindow()
-        }
+    suspend fun deleteItem(id: UUID, expectedUpdatedAt: OffsetDateTime? = null): ApiResult<Unit> {
+        val session = sessionKey() ?: return sessionChanged()
+        val result = safeUnitApiCall { scheduleApi.deleteScheduleItem(id, expectedUpdatedAt?.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)) }
+        if (sessionKey() != session) return sessionChanged()
+        if (result is ApiResult.Success) refreshRollingWindow()
         return result
+    }
+
+    /** A missing range result is not proof of deletion: the item may have moved. */
+    suspend fun undoAssistantCreate(id: UUID, start: OffsetDateTime?, end: OffsetDateTime?, exactVersion: String?): ApiResult<Unit> {
+        val session = sessionKey() ?: return sessionChanged()
+        return undoCreatedAssistantSchedule(id, session.first, start, end, exactVersion,
+            isCurrent = { sessionKey() == session },
+            list = { from, to -> listCalendarItems(from, to, includeCancelled = true) },
+            delete = { resource, version -> deleteItem(resource, version) },
+            refresh = { refreshRollingWindow() },
+        )
     }
 
     suspend fun previewRescueOptions(
@@ -160,6 +186,7 @@ class ScheduleRepository @Inject constructor(
         expectedOptionHash: String? = null,
         idempotencyKey: String = UUID.randomUUID().toString(),
     ): ApiResult<RescueApplyResponse> {
+        val session = sessionKey() ?: return sessionChanged()
         val result = safeApiCall {
             scheduleApi.applyRescueOption(
                 rescueApplyRequest = RescueApplyRequest(
@@ -173,6 +200,7 @@ class ScheduleRepository @Inject constructor(
                 idempotencyKey = idempotencyKey,
             )
         }
+        if (sessionKey() != session) return sessionChanged()
         if (result is ApiResult.Success) {
             updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
             refreshRollingWindow()
@@ -181,9 +209,11 @@ class ScheduleRepository @Inject constructor(
     }
 
     suspend fun undoRescueSnapshot(snapshotId: UUID): ApiResult<RescueUndoResponse> {
+        val session = sessionKey() ?: return sessionChanged()
         val result = safeApiCall {
             scheduleApi.undoRescueSnapshot(RescueUndoRequest(snapshotId = snapshotId))
         }
+        if (sessionKey() != session) return sessionChanged()
         if (result is ApiResult.Success) {
             updateBaseline(result.data.baselineLocalDay, result.data.baselineVersion)
             refreshRollingWindow()
@@ -197,6 +227,7 @@ class ScheduleRepository @Inject constructor(
     suspend fun clearCache() {
         cachedScheduleDao.clearAll()
         alarmScheduler.cancelAll()
+        createdVersions.clear()
         _baselineVersion.value = null
         _baselineLocalDay.value = null
         _isOfflineReadOnly.value = false
@@ -211,4 +242,8 @@ class ScheduleRepository @Inject constructor(
     private companion object {
         const val MAX_QUERY_DAYS = 62L
     }
+
+    private fun sessionKey(): Pair<UUID, Long>? = (authRepository.sessionState.value as? AppSessionState.Authenticated)
+        ?.let { it.user.id to authRepository.sessionEpoch.value }
+    private fun sessionChanged() = ApiResult.HttpError(401, null, "账户会话已切换，请重新打开录入窗口")
 }

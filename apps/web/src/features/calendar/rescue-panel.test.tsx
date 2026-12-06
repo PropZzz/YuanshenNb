@@ -31,6 +31,18 @@ it("uses the reference drawer and prevents a deadline in the past from reaching 
  expect(await screen.findByText(/截止时间必须晚于现在/)).toBeTruthy();expect(previews).toHaveLength(0);
 });
 
+it("prefills a capture task without requesting or applying a rescue until the user asks", async () => {
+  const writes: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => { if (request.method === "POST") writes.push(request.url); return json({ snapshots: [] }); }));
+  useAuthStore.getState().setSession("access", { id: "self", displayName: "测试", email: "self@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-19T00:00:00Z", updatedAt: "2026-11-19T00:00:00Z" });
+  const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } }); caches.push(cache);
+  render(<QueryClientProvider client={cache}><RescuePanel day={day} forceOpen onClose={() => {}} initialUrgentTask={{ title: "来自快速录入的修复", notes: "先核对", durationMinutes: 45, cognitiveLoad: "medium", deadlineAt: "2026-11-20T10:00:00Z" }} /></QueryClientProvider>);
+  await waitFor(() => expect((screen.getByLabelText("紧急任务") as HTMLTextAreaElement).value).toBe("来自快速录入的修复"));
+  expect((screen.getByLabelText("需要时长") as HTMLSelectElement).value).toBe("45");
+  expect((screen.getByLabelText("最晚完成时间") as HTMLInputElement).value).toBe("2026-11-20T18:00");
+  expect(writes).toEqual([]);
+});
+
 it("previews fatigue recovery without inventing an urgent task and only applies after confirmation", async () => {
   const previews: unknown[] = [], applies: unknown[] = [];
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {

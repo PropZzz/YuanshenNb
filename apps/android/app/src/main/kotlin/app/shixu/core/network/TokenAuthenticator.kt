@@ -9,7 +9,7 @@ import okhttp3.Route
 
 class TokenAuthenticator(
     private val tokenStore: TokenStore,
-    private val onInvalidSession: () -> Unit = {},
+    private val onInvalidSession: (generation: Long) -> Unit = {},
     private val refreshCall: (refreshToken: String) -> AuthTokensResponse?,
 ) : Authenticator {
     private val lock = Any()
@@ -35,17 +35,21 @@ class TokenAuthenticator(
             ?.trim()
 
         synchronized(lock) {
-            val latestAccess = tokenStore.accessToken()?.takeIf { it.isNotBlank() }
+            val snapshot = tokenStore.snapshot()
+            val bound = response.request.tag(RequestSession::class.java)
+            if (bound != null && bound.generation != snapshot.generation) return null
+            // Untagged callers may refresh only the exact token that failed.
+            if (bound == null && snapshot.access != failedBearer) return null
+            val latestAccess = snapshot.access?.takeIf { it.isNotBlank() }
             if (latestAccess != null && latestAccess != failedBearer) {
                 return response.request.newBuilder()
                     .header("Authorization", "Bearer $latestAccess")
                     .build()
             }
 
-            val currentRefresh = tokenStore.refreshToken()?.takeIf { it.isNotBlank() }
+            val currentRefresh = snapshot.refresh?.takeIf { it.isNotBlank() }
             if (currentRefresh == null) {
-                tokenStore.clear()
-                onInvalidSession()
+                if (tokenStore.clearIfGeneration(snapshot.generation)) onInvalidSession(snapshot.generation + 1)
                 return null
             }
 
@@ -56,12 +60,11 @@ class TokenAuthenticator(
                 return null
             }
             if (renewed == null) {
-                tokenStore.clear()
-                onInvalidSession()
+                if (tokenStore.clearIfGeneration(snapshot.generation)) onInvalidSession(snapshot.generation + 1)
                 return null
             }
 
-            tokenStore.saveTokens(renewed.accessToken, renewed.refreshToken)
+            if (!tokenStore.saveRefreshedTokens(snapshot.generation, renewed.accessToken, renewed.refreshToken)) return null
             return response.request.newBuilder()
                 .header("Authorization", "Bearer ${renewed.accessToken}")
                 .build()

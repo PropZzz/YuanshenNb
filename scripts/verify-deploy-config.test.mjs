@@ -33,10 +33,66 @@ test('accepts the current deployment contracts', async (t) => {
   assert.deepEqual(await verifyDeployConfig(await fixture(t)), []);
 });
 
+test('production capture proxy permits same-origin microphone and buffers no media to disk', async () => {
+  for (const name of ['apps/web/nginx.conf', 'deploy/nginx-host.conf.example']) {
+    const text = await readFile(path.join(repo, name), 'utf8');
+    assert.match(text, /client_max_body_size\s+2m\s*;/);
+    const capture = /location\s+=\s+\/api\/v1\/schedule\/capture\/parse\s*\{([^{}]*)\}/m.exec(text)?.[1] ?? '';
+    assert.ok(capture, `${name}: exact capture location required`);
+    assert.match(capture, /client_max_body_size\s+6m\s*;/);
+    assert.match(capture, /proxy_request_buffering\s+off\s*;/);
+    assert.match(capture, /client_body_buffer_size\s+6m\s*;/);
+    assert.match(capture, /proxy_http_version\s+1\.1\s*;/);
+  }
+  const web = await readFile(path.join(repo, 'apps/web/nginx.conf'), 'utf8');
+  assert.equal((web.match(/microphone=\(self\)/g) ?? []).length, 2);
+  assert.doesNotMatch(web, /microphone=\(\)/);
+  assert.equal((web.match(/media-src 'self' blob:/g) ?? []).length, 2, 'audio previews must be allowed by both CSP headers');
+  const compose = await readFile(path.join(repo, 'docker-compose.prod.yml'), 'utf8');
+  assert.match(compose, /AI_PROVIDER:\s*\$\{AI_PROVIDER:-disabled\}/);
+  assert.match(compose, /AI_CAPTURE_MAX_BODY_BYTES:\s*\$\{AI_CAPTURE_MAX_BODY_BYTES:-6291456\}/);
+});
+
 test('requires the focus sessions and preferences migration 0005', async (t) => {
   const root = await fixture(t);
   await rm(path.join(root, 'services/server/migrations/0005_focus_sessions_and_preferences.sql'), { force: true });
   assert.match((await verifyDeployConfig(root)).join('\n'), /0005/);
+});
+
+test('requires the assistant migration 0006', async (t) => {
+  const root = await fixture(t);
+  await rm(path.join(root, 'services/server/migrations/0006_ai_assistant_and_provider_configs.sql'), { force: true });
+  assert.match((await verifyDeployConfig(root)).join('\n'), /0006/);
+});
+
+test('assistant messages alone receive a scoped media limit at both proxies', async () => {
+  for (const name of ['apps/web/nginx.conf', 'deploy/nginx-host.conf.example']) {
+    const text = await readFile(path.join(repo, name), 'utf8');
+    const assistant = text.split('location ~ ^/api/v1/assistant/sessions/')[1]?.split('\n    }')[0] ?? '';
+    assert.ok(assistant.includes('/messages$'), `${name}: assistant message path required`);
+    assert.match(assistant, /client_max_body_size\s+6m\s*;/);
+    assert.match(assistant, /proxy_request_buffering\s+off\s*;/);
+    assert.match(assistant, /client_body_buffer_size\s+6m\s*;/);
+    assert.match(assistant, /proxy_http_version\s+1\.1\s*;/);
+  }
+  const compose = await readFile(path.join(repo, 'docker-compose.prod.yml'), 'utf8');
+  assert.match(compose, /AI_CONFIG_ENCRYPTION_KEY:\s*\$\{AI_CONFIG_ENCRYPTION_KEY:\?/);
+  assert.match(compose, /AI_ALLOW_PRIVATE_URLS:\s*["']?false["']?/);
+});
+
+test('assistant SSE has an exact scoped path and streams without response buffering at both proxies', async () => {
+  for (const name of ['apps/web/nginx.conf', 'deploy/nginx-host.conf.example']) {
+    const text = await readFile(path.join(repo, name), 'utf8');
+    const stream = text.split('location ~ ^/api/v1/assistant/sessions/')[2]?.split('\n    }')[0] ?? '';
+    assert.ok(stream.includes('/messages/stream$'), `${name}: exact SSE message path required`);
+    assert.match(stream, /client_max_body_size\s+6m\s*;/);
+    assert.match(stream, /client_body_buffer_size\s+6m\s*;/);
+    assert.match(stream, /proxy_request_buffering\s+off\s*;/);
+    assert.match(stream, /proxy_buffering\s+off\s*;/);
+    assert.match(stream, /proxy_cache\s+off\s*;/);
+    assert.match(stream, /proxy_http_version\s+1\.1\s*;/);
+    assert.match(stream, /proxy_read_timeout\s+130s\s*;/);
+  }
 });
 
 for (const [label, name, from, to, diagnostic] of [

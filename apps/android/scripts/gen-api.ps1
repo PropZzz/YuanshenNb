@@ -91,6 +91,13 @@ try {
         }
     }
 
+    # Keep generated documentation comments deterministic and git diff --check clean.
+    foreach ($file in (Get-ChildItem -LiteralPath $targetGenDir -Recurse -Filter "*.kt")) {
+        $raw = [System.IO.File]::ReadAllText($file.FullName)
+        $updated = [System.Text.RegularExpressions.Regex]::Replace($raw, '(?m)[\t ]+\r?$', '')
+        [System.IO.File]::WriteAllText($file.FullName, $updated, [System.Text.UTF8Encoding]::new($false))
+    }
+
     Write-Host "Generated Kotlin OpenAPI client files into $targetGenDir"
 }
 finally {

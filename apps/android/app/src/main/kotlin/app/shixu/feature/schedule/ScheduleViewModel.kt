@@ -508,6 +508,22 @@ class ScheduleViewModel @Inject constructor(
         loadRescueHistory()
     }
 
+    fun openCaptureRescue(request: app.shixu.core.network.generated.models.RescueOptionsRequest, sessionKey: String) {
+        val account = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
+        if (sessionKey != "${account.user.id}:${authRepository.sessionEpoch.value}") return
+        val task = request.urgentTask ?: return
+        val zone = zoneFor(authRepository.sessionState.value)
+        val deadline = task.deadlineAt.atZoneSameInstant(zone)
+        openDay(request.day)
+        rescueFlow.value = RescueSheetState(
+            isOpen = true, triggerReason = request.triggerReason, urgentTitle = task.title,
+            urgentNotes = task.notes.orEmpty(), urgentDurationMinutes = task.durationMinutes.toInt(),
+            urgentCognitiveLoad = task.cognitiveLoad, urgentDeadlineMinuteOfDay = deadline.hour * 60 + deadline.minute,
+            urgentDeadlineDayOffset = java.time.temporal.ChronoUnit.DAYS.between(request.day, deadline.toLocalDate()).toInt(),
+        )
+        loadRescueHistory()
+    }
+
     fun closeRescueSheet() {
         rescueFlow.update { it.copy(isOpen = false, errorMessage = null, successMessage = null) }
     }

@@ -1,5 +1,13 @@
 # 01 · 领域模型与 PostgreSQL 数据库设计
 
+## 对话助手与用户 AI 配置（2026-12-06）
+
+迁移 [0006_ai_assistant_and_provider_configs.sql](../services/server/migrations/0006_ai_assistant_and_provider_configs.sql) 新增三个用户私有表。`user_ai_provider_configs` 保存服务商协议、地址、模型、能力开关与独立 ASR；主密钥和 ASR 密钥分别保存 AES-256-GCM 密文、随机 nonce 和掩码。`(user_id) WHERE is_active=TRUE` 唯一索引限制每位用户最多一个启用配置，切换在用户行锁下串行完成。所有读取、测试、编辑、删除均绑定认证 user_id。
+
+`ai_assistant_sessions` 保存标题与 UTC 时间；`ai_assistant_messages` 保存 user/assistant 文字、转写、工具名称/耗时/摘要和五种待确认提案。消息对 `(session_id,user_id)` 使用复合外键，禁止跨属主关联。附件只保存 kind/mimeType/sizeBytes，不保存 Base64、文件或媒体 URL。删除会话或账户级联移除历史。工具只能读取日程、已保存精力快照、公开团队投影和计算方案，不直接写入日历。
+
+`schedule_items` 同时新增可空 `idempotency_key` 与 32 字节 `idempotency_fingerprint`，配对 CHECK 与属主部分唯一索引支持新建提案跨设备幂等确认。相同键不同请求拒绝，相同请求返回原资源。修改/取消可传原始 updated_at 精确版本，在事务内用户行锁保护下比较，版本变化拒绝写入。旧调用可继续省略这些保护参数。0006 Down 先删除助手消息/会话/配置，再移除日程幂等字段与索引。
+
 > **对应迁移文件**：[0001_init.sql](../services/server/migrations/0001_init.sql)、[0002_ws_tickets.sql](../services/server/migrations/0002_ws_tickets.sql)、[0003_schedule_presentation.sql](../services/server/migrations/0003_schedule_presentation.sql)、[0004_personal_planning_and_mood.sql](../services/server/migrations/0004_personal_planning_and_mood.sql)
 > **物理交接契约**：[services/server/internal/engine/contracts.go](../services/server/internal/engine/contracts.go)、[services/server/internal/db/queries/core.sql](../services/server/internal/db/queries/core.sql)  
 > **目标**：定义清晰无歧义的领域限界上下文、零 UI 耦合的数据库表结构、时间区间检索机制与多租户隔离边界。

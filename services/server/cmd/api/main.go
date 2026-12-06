@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os/signal"
 	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -29,10 +30,11 @@ type HealthPinger interface {
 
 // RouterDeps 聚合主服务路由装配所需依赖，支持按模块渐进接入业务处理器。
 type RouterDeps struct {
-	Pinger         HealthPinger
-	Handlers       api.RouteHandlers
-	AuthMiddleware func(ctx huma.Context, next func(huma.Context))
-	WSHandler      http.Handler
+	Pinger                 HealthPinger
+	Handlers               api.RouteHandlers
+	AuthMiddleware         func(ctx huma.Context, next func(huma.Context))
+	WSHandler              http.Handler
+	AssistantStreamHandler http.Handler
 }
 
 type systemHandler struct {
@@ -65,7 +67,7 @@ func NewRouter(cfg config.Config, deps RouterDeps) http.Handler {
 	r.Use(middleware.Recoverer)
 	r.Use(slogRequestLogger)
 	r.Use(corsMiddleware(cfg.CORSAllowedOrigins))
-	r.Use(maxBodyMiddleware(cfg.MaxRequestBodyBytes))
+	r.Use(captureAwareBodyMiddleware(cfg.MaxRequestBodyBytes, cfg.AICaptureMaxBodyBytes))
 
 	humaCfg := api.NewHumaConfig(apiVersion)
 	humaAPI := humachi.New(r, humaCfg)
@@ -78,11 +80,15 @@ func NewRouter(cfg config.Config, deps RouterDeps) http.Handler {
 	api.RegisterContractRoutes(humaAPI, handlers, api.RouteOptions{
 		AuthMiddleware:          deps.AuthMiddleware,
 		AllowUnimplementedStubs: false,
+		AICaptureMaxBodyBytes:   cfg.AICaptureMaxBodyBytes,
 	})
 	api.RegisterExtraSchemas(humaAPI.OpenAPI())
 
 	if deps.WSHandler != nil {
 		r.Handle("/api/v1/ws", deps.WSHandler)
+	}
+	if deps.AssistantStreamHandler != nil {
+		r.Method(http.MethodPost, "/api/v1/assistant/sessions/{id}/messages/stream", deps.AssistantStreamHandler)
 	}
 
 	return r
@@ -118,6 +124,26 @@ func maxBodyMiddleware(limit int64) func(http.Handler) http.Handler {
 	}
 }
 
+func captureAwareBodyMiddleware(globalLimit, captureLimit int64) func(http.Handler) http.Handler {
+	if captureLimit <= 0 {
+		captureLimit = api.DefaultAICaptureMaxBodyBytes
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			limit := globalLimit
+			if r.Method == http.MethodPost && (r.URL.Path == api.CaptureParsePath || isAssistantMessagePath(r.URL.Path)) {
+				limit = captureLimit
+			}
+			maxBodyMiddleware(limit)(next).ServeHTTP(w, r)
+		})
+	}
+}
+
+func isAssistantMessagePath(path string) bool {
+	parts := strings.Split(strings.Trim(path, "/"), "/")
+	return (len(parts) == 6 || len(parts) == 7 && parts[6] == "stream") && parts[0] == "api" && parts[1] == "v1" && parts[2] == "assistant" && parts[3] == "sessions" && parts[4] != "" && parts[5] == "messages"
+}
+
 func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +154,7 @@ func corsMiddleware(allowedOrigins []string) func(http.Handler) http.Handler {
 			if origin != "" && slices.Contains(allowedOrigins, origin) {
 				w.Header().Set("Access-Control-Allow-Origin", origin)
 				w.Header().Set("Access-Control-Allow-Credentials", "true")
-				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key")
+				w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Idempotency-Key, X-Expected-Updated-At, X-Require-Conflict-Free")
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS")
 				w.Header().Set("Access-Control-Max-Age", "600")
 				if r.Method == http.MethodOptions {

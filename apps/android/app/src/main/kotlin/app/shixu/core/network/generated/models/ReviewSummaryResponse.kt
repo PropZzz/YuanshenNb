@@ -24,6 +24,7 @@
 package app.shixu.core.network.generated.models
 
 import app.shixu.core.network.generated.models.ReviewEnergySummary
+import app.shixu.core.network.generated.models.ReviewFocusSummary
 import app.shixu.core.network.generated.models.ReviewRescueSummary
 import app.shixu.core.network.generated.models.ReviewScheduleSummary
 import app.shixu.core.network.generated.models.ReviewWearableSummary
@@ -34,6 +35,7 @@ import kotlinx.serialization.Contextual
 
 /**
  * @param energy
+ * @param focus
  * @param from
  * @param rescue
  * @param schedule
@@ -47,6 +49,9 @@ data class ReviewSummaryResponse (
 
     @SerialName(value = "energy")
     val energy: ReviewEnergySummary,
+
+    @SerialName(value = "focus")
+    val focus: ReviewFocusSummary,
 
     @Contextual @SerialName(value = "from")
     val from: java.time.LocalDate,

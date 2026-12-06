@@ -20,7 +20,7 @@ import { DateTimeField } from "@/components/ui/date-time-field";
 import { Drawer } from "@/components/ui/drawer";
 import { ErrorState, InlineError, LoadingState, Notice } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
-import { localDate, localDateTimeToISO, localTime } from "@/lib/datetime";
+import { localDate, localDateTimeToISO, localInput, localTime } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
 import { strategyLabels, useInvalidateSchedule, useRescueHistory } from "./queries";
 
@@ -53,6 +53,7 @@ export function RescuePanel({
   forceOpen,
   onClose,
   initialTrigger = "urgent_task",
+  initialUrgentTask,
   showSidebar = true,
   onStageChange,
 }: {
@@ -60,6 +61,7 @@ export function RescuePanel({
   forceOpen: boolean;
   onClose: () => void;
   initialTrigger?: ApiComponents["RescueTriggerReason"];
+  initialUrgentTask?: ApiComponents["UrgentTaskDTO"];
   showSidebar?: boolean;
   onStageChange?: (plan: ApiComponents["RescueOptionPlan"] | undefined) => void;
 }) {
@@ -179,9 +181,16 @@ export function RescuePanel({
     setOpen(forceOpen);
     if (forceOpen) {
       setTriggerReason(initialTrigger);
+      if (initialUrgentTask) {
+        setTitle(initialUrgentTask.title);
+        setNotes(initialUrgentTask.notes ?? "");
+        setDuration(initialUrgentTask.durationMinutes);
+        setLoad(initialUrgentTask.cognitiveLoad);
+        setDeadline(localInput(initialUrgentTask.deadlineAt, timezone));
+      }
       resetPreview();
     }
-  }, [forceOpen, initialTrigger]);
+  }, [forceOpen, initialTrigger, initialUrgentTask, timezone]);
 
   useEffect(() => {
     if (!open) return;
@@ -549,7 +558,7 @@ export function RescuePanel({
                           resetPreview();
                         }}
                       >
-                        {[15, 30, 45, 60, 75, 90, 120, 180, 240].map(minutes => (
+                        {[...new Set([15, 30, 45, 60, 75, 90, 120, 180, 240, duration])].sort((a, b) => a - b).map(minutes => (
                           <option key={minutes} value={minutes}>
                             {minutes} 分钟
                           </option>

@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import app.shixu.core.network.TokenStore
+import app.shixu.core.network.TokenSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +39,7 @@ class EncryptedTokenStore @Inject constructor(
     private var initialized = false
 
     private val lock = Any()
+    private var generation = 0L
     private val _hasSessionFlow = MutableStateFlow(false)
     val hasSessionFlow: StateFlow<Boolean> = _hasSessionFlow.asStateFlow()
 
@@ -60,6 +62,7 @@ class EncryptedTokenStore @Inject constructor(
 
     override fun saveTokens(accessToken: String, refreshToken: String) {
         synchronized(lock) {
+            generation++
             cachedAccessToken = accessToken
             cachedRefreshToken = refreshToken
             initialized = true
@@ -75,6 +78,7 @@ class EncryptedTokenStore @Inject constructor(
 
     override fun clear() {
         synchronized(lock) {
+            generation++
             cachedAccessToken = null
             cachedRefreshToken = null
             initialized = true
@@ -86,6 +90,29 @@ class EncryptedTokenStore @Inject constructor(
                 }
             }
         }
+    }
+
+    override fun snapshot(): TokenSnapshot {
+        ensureLoaded()
+        return synchronized(lock) { TokenSnapshot(generation, cachedAccessToken, cachedRefreshToken) }
+    }
+    override fun saveRefreshedTokens(expectedGeneration: Long, accessToken: String, refreshToken: String): Boolean = synchronized(lock) {
+        if (generation != expectedGeneration) return false
+        // Refresh rotates credentials within the same login generation.
+        cachedAccessToken = accessToken
+        cachedRefreshToken = refreshToken
+        initialized = true
+        _hasSessionFlow.value = true
+        runBlocking { dataStore.edit { prefs ->
+            prefs[KEY_ACCESS_ENC] = cipher.encrypt(accessToken)
+            prefs[KEY_REFRESH_ENC] = cipher.encrypt(refreshToken)
+        } }
+        true
+    }
+    override fun clearIfGeneration(expectedGeneration: Long): Boolean = synchronized(lock) {
+        if (generation != expectedGeneration) return false
+        clear()
+        true
     }
 
     private fun ensureLoaded() {

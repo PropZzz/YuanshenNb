@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ShieldCheck } from "@/components/ui/reference-icons";
@@ -21,6 +21,7 @@ import {
   weekDays,
 } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
+import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { CalendarOptionsDrawer, useCalendarOptions } from "./calendar-options";
 import { CalendarSummary } from "./calendar-summary";
 import { CalendarToolbar, type CalendarView } from "./calendar-toolbar";
@@ -49,6 +50,8 @@ const secondaryKeys = [
   "duration",
   "notes",
   "category",
+  "load",
+  "deadline",
 ];
 
 function useClosingValue(value: string | null) {
@@ -79,6 +82,12 @@ export function CalendarPage() {
   const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
   const today = localDate(new Date(), timezone);
   const [params, setParams] = useSearchParams();
+  const capturePrefill = useMemo<ApiComponents["UrgentTaskDTO"] | undefined>(() => {
+    if (params.get("rescue") !== "1") return undefined;
+    const title = params.get("title")?.trim(), durationMinutes = Number(params.get("duration")), cognitiveLoad = params.get("load"), deadlineAt = params.get("deadline");
+    if (!title || title.length > 200 || !Number.isInteger(durationMinutes) || durationMinutes < 15 || durationMinutes > 480 || !["low", "medium", "high"].includes(cognitiveLoad ?? "") || !deadlineAt || !Number.isFinite(Date.parse(deadlineAt))) return undefined;
+    return { title, notes: params.get("notes") ?? "", durationMinutes, cognitiveLoad: cognitiveLoad as ApiComponents["CognitiveLoad"], deadlineAt: new Date(deadlineAt).toISOString() };
+  }, [params]);
   const toast = useToast();
   const invalidate = useInvalidateSchedule();
 
@@ -129,11 +138,20 @@ export function CalendarPage() {
   const range = dayRange(days[0], timezone, days.length);
   const schedule = useSchedules(range.from, range.to);
   const energy = useEnergy(day);
+  const ownerId = useAuthStore(state => state.user?.id), sessionEpoch = useAuthStore(state => state.sessionEpoch);
+  useEffect(() => {
+    const bridge = useAssistantBridgeStore.getState();
+    bridge.syncContext({ activeRoute: "/calendar", focusedDay: day, ...(bridge.uiContext.focusedDay && bridge.uiContext.focusedDay !== day ? { selectedItemId: undefined, selectedItemTitle: undefined } : {}) });
+  }, [day, ownerId, sessionEpoch]);
   const displayOptions = useCalendarOptions();
 
   const newOpen = params.has("new");
   const rescueOpen = params.has("rescue");
   const detailId = params.get("detail");
+  const selectedContextItem = schedule.data?.items.find(item => item.id === (detailId ?? params.get("edit"))) ?? (detailItem?.id === detailId ? detailItem : undefined);
+  useEffect(() => {
+    if (selectedContextItem) useAssistantBridgeStore.getState().syncContext({ activeRoute: "/calendar", selectedItemId: selectedContextItem.id, selectedItemTitle: selectedContextItem.title });
+  }, [selectedContextItem?.id, selectedContextItem?.title, ownerId, sessionEpoch]);
   useEffect(() => {
     setDeleteRequestId(current => current === detailId ? current : undefined);
   }, [detailId]);
@@ -289,12 +307,14 @@ export function CalendarPage() {
           energyError={energy.isError}
         />
       )}
+      {energy.data?.overloadAlert && <div className="overload-banner" role="status"><ShieldCheck size={16} /><span>{energy.data.overloadAlert.message}</span><Button variant="ghost" size="sm" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对这天的精力过载和日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: day }, { activeRoute: "/calendar", focusedDay: day })}>让 AI 帮我减负重排</Button></div>}
 
       <div className="calendar-workspace" data-rail-open={railOpen}>
         <RescuePanel
           key={day}
           day={day}
           initialTrigger={initialTrigger}
+          initialUrgentTask={capturePrefill}
           forceOpen={rescueOpen}
           onClose={closeSecondary}
           showSidebar={railOpen}

@@ -448,6 +448,7 @@ const (
 	WsEnergyOverloadAlert         WsEventType = "energy.overload_alert"
 	WsScheduleUpdated             WsEventType = "schedule.updated"
 	WsPlanningUpdated             WsEventType = "planning.updated"
+	WsAssistantUpdated            WsEventType = "assistant.updated"
 	WsWorkspaceMeetingConfirmed   WsEventType = "workspace.meeting_confirmed"
 	WsWorkspaceMeetingCancelled   WsEventType = "workspace.meeting_cancelled"
 	WsWorkspaceMeetingResponded   WsEventType = "workspace.meeting_responded"
@@ -462,6 +463,7 @@ func (WsEventType) Schema(r huma.Registry) *huma.Schema {
 		string(WsEnergyOverloadAlert),
 		string(WsScheduleUpdated),
 		string(WsPlanningUpdated),
+		string(WsAssistantUpdated),
 		string(WsWorkspaceMeetingConfirmed),
 		string(WsWorkspaceMeetingCancelled),
 		string(WsWorkspaceMeetingResponded),

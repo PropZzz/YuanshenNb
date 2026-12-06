@@ -9,6 +9,13 @@ export type WsEvent =
       version: number;
       eventId: string;
       occurredAt: string;
+      type: "assistant.updated";
+      payload: Schemas["WsAssistantUpdatedPayload"];
+    }
+  | {
+      version: number;
+      eventId: string;
+      occurredAt: string;
       type: "energy.updated";
       payload: Schemas["WsEnergyUpdatedPayload"];
     }
@@ -63,6 +70,7 @@ export type WsEvent =
     };
 
 const VALID_WS_EVENT_TYPES = new Set<string>([
+  "assistant.updated",
   "energy.updated",
   "energy.overload_alert",
   "schedule.updated",
@@ -101,6 +109,13 @@ export function parseWsEvent(raw: string): WsEvent | null {
   const version = typeof obj.version === "number" ? obj.version : 1;
   if (!Number.isInteger(version) || version < 1) {
     return null;
+  }
+
+  if (obj.type === "assistant.updated") {
+    const payload = obj.payload as Record<string, unknown>;
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (typeof payload.userId !== "string" || !uuid.test(payload.userId) || typeof payload.scope !== "string" || !["sessions", "messages", "providers"].includes(payload.scope) ||
+      (payload.sessionId !== undefined && (typeof payload.sessionId !== "string" || !uuid.test(payload.sessionId)))) return null;
   }
 
   return {

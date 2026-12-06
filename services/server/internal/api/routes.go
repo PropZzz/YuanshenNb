@@ -114,7 +114,9 @@ type ListScheduleItemsOutput struct {
 }
 
 type CreateScheduleItemInput struct {
-	Body CreateScheduleItemRequest
+	IdempotencyKey      string `header:"Idempotency-Key" maxLength:"200" doc:"可选创建幂等键；助手提案使用 proposal.id 以避免跨端重复确认"`
+	RequireConflictFree bool   `header:"X-Require-Conflict-Free" default:"false" doc:"为 true 时在用户行锁事务内拒绝与任何未取消日程重叠；用于安全批量确认，优先于 allowOverlap"`
+	Body                CreateScheduleItemRequest
 }
 
 type ScheduleMutationOutput struct {
@@ -123,12 +125,15 @@ type ScheduleMutationOutput struct {
 }
 
 type UpdateScheduleItemInput struct {
-	ID   uuid.UUID `path:"id" format:"uuid"`
-	Body UpdateScheduleItemRequest
+	ExpectedUpdatedAt   string    `header:"X-Expected-Updated-At" doc:"可选 RFC3339Nano 版本；在事务内拒绝覆盖确认后变化的日程"`
+	RequireConflictFree bool      `header:"X-Require-Conflict-Free" default:"false" doc:"为 true 时在用户行锁事务内拒绝与任何其他未取消日程重叠；用于安全批量确认，优先于 allowOverlap"`
+	ID                  uuid.UUID `path:"id" format:"uuid"`
+	Body                UpdateScheduleItemRequest
 }
 
 type ScheduleItemIDInput struct {
-	ID uuid.UUID `path:"id" format:"uuid"`
+	ExpectedUpdatedAt string    `header:"X-Expected-Updated-At" doc:"可选 RFC3339Nano 版本；在事务内拒绝取消确认后变化的日程"`
+	ID                uuid.UUID `path:"id" format:"uuid"`
 }
 
 type RescueOptionsInput struct {
@@ -358,6 +363,8 @@ type RouteHandlers struct {
 	Planning   PlanningHandlers
 	Focus      FocusHandlers
 	Schedule   ScheduleHandlers
+	Capture    CaptureHandlers
+	Assistant  AssistantHandlers
 	Workspaces WorkspacesHandlers
 }
 
@@ -367,6 +374,7 @@ type RouteOptions struct {
 	AuthMiddleware func(ctx huma.Context, next func(huma.Context))
 	// AllowUnimplementedStubs 仅限 export-openapi 或契约测试启用；运行期为 false，严禁暴露 501 占位路由。
 	AllowUnimplementedStubs bool
+	AICaptureMaxBodyBytes   int64
 }
 
 func stubHandler[I any, O any]() func(context.Context, *I) (*O, error) {
@@ -399,6 +407,9 @@ func RegisterContractRoutes(humaAPI huma.API, h RouteHandlers, opts RouteOptions
 			o.Errors = append(o.Errors, http.StatusUnauthorized)
 		}
 	})
+	if h.Assistant != nil || opts.AllowUnimplementedStubs {
+		registerAssistantRoutes(protectedGroup, h.Assistant)
+	}
 
 	if h.System != nil || opts.AllowUnimplementedStubs {
 		registerSystemRoutes(publicGroup, h.System)
@@ -424,6 +435,9 @@ func RegisterContractRoutes(humaAPI huma.API, h RouteHandlers, opts RouteOptions
 	}
 	if h.Schedule != nil || opts.AllowUnimplementedStubs {
 		registerScheduleRoutes(protectedGroup, h.Schedule)
+	}
+	if h.Capture != nil || opts.AllowUnimplementedStubs {
+		registerCaptureRoutes(protectedGroup, h.Capture, opts.AICaptureMaxBodyBytes)
 	}
 	if h.Workspaces != nil || opts.AllowUnimplementedStubs {
 		registerWorkspacesRoutes(protectedGroup, h.Workspaces)

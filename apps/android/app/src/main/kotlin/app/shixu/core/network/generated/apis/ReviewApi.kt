@@ -14,7 +14,7 @@ interface ReviewApi {
     /**
      * GET api/v1/review/summary
      * 按用户本地日期汇总最多 62 天的日程、已存精力、全量救援审计与真实穿戴同步诊断
-     * 
+     *
      * Responses:
      *  - 200: OK
      *  - 401: Unauthorized

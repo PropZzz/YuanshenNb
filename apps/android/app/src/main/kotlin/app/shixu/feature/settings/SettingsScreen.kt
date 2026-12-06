@@ -95,6 +95,8 @@ fun SettingsScreen(
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item { app.shixu.feature.capture.CaptureSettingsCard() }
+        item { app.shixu.feature.assistant.AssistantSettingsCard() }
         draft.feedbackMessage?.let { msg ->
             item {
                 StateBanner(

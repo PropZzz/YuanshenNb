@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { ArrowRight, CalendarCheck, Clock3, Copy, DoorOpen, LockKeyhole, Plus, ShieldCheck, Sparkles, Users } from "@/components/ui/reference-icons";
@@ -24,6 +25,7 @@ export function TeamPage() {
  const workspaces=useWorkspaces(),[params,setParams]=useSearchParams(),[mode,setMode]=useState<"create"|"join">("create"),[workspaceOpen,setWorkspaceOpen]=useState(false),[copied,setCopied]=useState(false),[copyError,setCopyError]=useState<unknown>(null),[inviteOpen,setInviteOpen]=useState(false);
  const selectedId=params.get("workspace")??undefined;
  const current=workspaces.data?.workspaces.find(w=>w.id===selectedId)??workspaces.data?.workspaces[0];
+ useEffect(() => { useAssistantBridgeStore.getState().syncContext({ activeRoute: "/team", activeWorkspaceId: current?.id }); }, [current?.id]);
  function selectWorkspace(id:string){setParams(prev=>{const next=new URLSearchParams(prev);next.set("workspace",id);return next;},{replace:true});setCopied(false);setCopyError(null);}
  function openWorkspace(next:"create"|"join"){setMode(next);setWorkspaceOpen(true);}
  async function copyInvite(){if(!current)return;try{await navigator.clipboard.writeText(current.inviteCode);setCopied(true);setCopyError(null);}catch{setCopyError(new Error("未能复制，请手动复制下方邀请码。"));}}

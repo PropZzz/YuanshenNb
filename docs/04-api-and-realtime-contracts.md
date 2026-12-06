@@ -1,4 +1,95 @@
-# 04 · REST API、WebSocket 实时推送与 OpenAPI 契约规范
+# 04 · REST API、SSE / WebSocket 实时推送与 OpenAPI 契约规范
+
+## 助手封版：上下文预算与跨端同步（2026-12-06）
+
+JSON 与 SSE 对话共用模型上下文构造：最多保留最近16条历史消息，历史文本总计不超过24000个 Unicode runes，包含转写、精简提案状态与省略提示。按时间从最早消息开始移除；单条最新消息仍超限时保留其末尾，保证中文/emoji 不被字节截断。发生裁剪时，在历史开头添加只读提示“更早的历史消息已省略，如需核对日程/精力/目标请调用工具查询真实数据”。提示不计入16条业务消息，但计入24000 runes。数据库完整历史、媒体仅保存元数据的规则均保持不变。
+
+历史提案仅传 `proposalId`、`kind`、`status`、`summary`、可选 `appliedResourceId`，不重复发送救援差异、冲突数组或完整草稿。每次模型可见的工具结果 JSON 限制16 KiB；超限时在独立副本中缩短字符串、保留数组前缀，包装为 `{truncated:true, notice:"结果已截断…", result:…}`，仍是合法 JSON，明确要求缩小查询范围，不能推断没有冲突或没有更多记录。正式提案、真实业务数据及 API 响应不裁剪。这是确定性字符/字节预算，不声称等价于特定模型的 Token 计数。
+
+OpenAI 兼容工具轮次接受省略/空/null content，按 index 合并工具名称与参数分帧；缺失调用ID时补齐，并在助手原生调用与工具响应中使用同一ID，保留 reasoning 字段。终止原因和最后一帧 delta 分离时继续聚合至 `[DONE]` 或有效 EOF；Gemini 保留原生调用签名。总结轮次无文本且已经生成提案时，返回“已生成待确认提案，请核对后确认；尚未执行任何日程变更。”并向 SSE 发送该增量；无提案的空回复仍视为上游失败。
+
+新增第9类 WS 事件 `assistant.updated`，唯一契约为 `WsAssistantUpdatedPayload`：
+
+```json
+{"version":1,"eventId":"11111111-1111-4111-8111-111111111111","type":"assistant.updated","occurredAt":"2026-12-06T09:00:00Z","payload":{"userId":"22222222-2222-4222-8222-222222222222","scope":"messages","sessionId":"33333333-3333-4333-8333-333333333333"}}
+```
+
+| scope | 提交后触发时机 | 客户端刷新范围 |
+| --- | --- | --- |
+| sessions | 创建/删除会话成功 | 当前账号的会话列表 |
+| messages | JSON/SSE 完整轮次事务提交；提案 applied/dismissed/reverted 实际状态提交 | 对应 sessionId 的消息与会话列表 |
+| providers | 配置创建/编辑/删除、启用、切回系统默认事务提交 | 当前账号的个人配置和 capture capabilities |
+
+`sessionId` 是可选 UUID，仅 messages 通常携带；缺省时客户端按消息范围失效处理。仅投递操作用户的所有在线连接，团队成员也无权接收；payload 只含这三个字段，不含消息正文、提案、名称、转写或密钥。失败/回滚不发事件；无状态变化的提案幂等重试不重复广播。SSE 广播在完整事务提交后、done 前，因此客户端不能把收到 WS 当作本地流已完成或取消依据。广播是缓存失效提示，HTTP/历史仍是事实来源。
+
+## 助手规划/复盘与撤销增量（2026-12-06）
+
+助手新增两种只读工具，继续使用当前认证用户的领域服务，不新增模型可调用的业务写工具：
+
+| 工具 | 参数 | 数据与边界 |
+| --- | --- | --- |
+| `list_planning_backlog` | `includeCompleted?: boolean` | 复用 `planning.ListGoals` 与非归档 `ListMicrotasks`；默认排除完成的微任务，最多返回50条。目标含真实标题、截止日期、优先级与步骤进度；微任务含目标关联、时长、认知负荷和标签。不会修改微任务完成状态。 |
+| `get_review_summary` | `from`, `to`，严格 `YYYY-MM-DD` | 本地日期闭区间最多31天，复用 `review.Summary`；返回真实日程分类时长、已存精力趋势、救援、专注准确度/目标分钟数与穿戴新鲜度。缺失值保持 null/空集合，不补造生理数据。 |
+
+SSE 工具标签分别为“读取目标与微任务”和“读取复盘统计”。模型通过规划、精力与日程工具核验后才能生成待确认安排。`create` / `update` 的工具 schema 支持可选 `presentation`；关联 `goalId` 必须属于当前用户，真实目标标题由服务端回填，不存在或越权关联剥离。`uiContext` 仍只是非权威提示。
+
+`AssistantActionProposal.status` 扩展为 `pending | applied | dismissed | reverted`，`AssistantUpdateProposalRequest.status` 为 `applied | dismissed | reverted`。状态 PATCH 保持原端点，在属主限定的行锁事务中转换：
+
+| 原状态 | 可接受转换 |
+| --- | --- |
+| pending | applied 或 dismissed；不能直接 reverted |
+| applied | reverted；同 applied/同资源的原有幂等重试保留；不能 dismissed |
+| dismissed | 原有同状态幂等重试；不能 reverted 或 applied |
+| reverted | 重复 reverted 幂等；不能再次 applied |
+
+`applied -> reverted` 保留原 `appliedResourceId` 审计信息。状态 PATCH 只记录客户端已经完成的业务结果，不代替删除或快照回滚；客户端必须先执行 `DELETE /schedule/items/{id}` 或 `POST /schedule/rescue/undo`，再标记 reverted。新建撤销保留精确 `X-Expected-Updated-At` 版本，救援撤销复用快照完整性/冲突事务。真实删除404可视为已经删除；范围查询中找不到日程不能等同删除404，因为日程可能已移出原时段。
+
+批量确认是双端客户端逐项复用现有业务接口，不增加无校验批量写端点。仅同条消息下至少2项安全的新建/更新参与，5分钟有效期、冲突、编辑重检、幂等与版本防线均保留。批量创建/更新额外携带可选布尔请求头 `X-Require-Conflict-Free: true`，服务端在既有用户行锁事务内拒绝任何现存硬/软重叠，防止批内先成功项使后续项产生未同意的软重叠；半开相邻区间仍可执行。普通调用省略该头，沿用原有行为。幂等重放先返回已有业务结果，不能因重放时新增冲突而重复落库。撤销或应用的业务结果不明时不能盲目重发；业务成功而状态 PATCH 失败时只重试状态同步。
+
+## SSE 对话与 UI 情境增量契约（2026-12-06）
+
+新增 `POST /api/v1/assistant/sessions/{id}/messages/stream`；原 `POST /api/v1/assistant/sessions/{id}/messages` 保持 JSON 请求/响应兼容。两者共用 `AssistantSendMessageRequest`、属主检查、限流、附件/能力校验、最多四轮只读工具调用和最终完整轮次事务。类型唯一来源是 Huma 的 `assistant.go` 与 `RegisterExtraSchemas`，导出 `contracts/openapi.json` 后生成 Web `schema.d.ts` 和 Android Kotlin 模型，客户端不手写替代 DTO。
+
+请求新增可选 `uiContext?: AssistantUIContext`，内部五个字段均可省略：
+
+| 字段 | 格式 / 限制 | 含义 |
+| --- | --- | --- |
+| `activeRoute` | string，最长 100 字符 | 当前页面路径 |
+| `focusedDay` | date，`YYYY-MM-DD` | 用户浏览的本地自然日 |
+| `selectedItemId` | UUID | 当前选择的日程 |
+| `selectedItemTitle` | string，最长 200 字符 | 所选日程的界面标题 |
+| `activeWorkspaceId` | UUID | 当前团队工作区 |
+
+`uiContext` 是用户提供的非权威提示，只附入本轮只读上下文；不作为权限、日程事实或调度结果。模型遇到“这天”“这个日程”仍需通过 `list_schedules` / `get_energy_context` 核验，服务端所有工具继续按认证 `user_id` 或工作区成员关系查询。
+
+响应为 `text/event-stream; charset=utf-8`。每帧的 `event:` 等于 `type`，`data:` 是完整 `AssistantStreamEvent` JSON 信封 `{ "type": "…", "payload": { … } }`，不是裸 payload。`AssistantStreamPayload` 按事件使用以下可选字段：
+
+| `type` | 本事件 payload | 时机 |
+| --- | --- | --- |
+| `transcript` | `{ text }` | 音频转写完成 |
+| `tool_start` | `{ name, label }` | 开始只读工具步骤 |
+| `tool_done` | `{ trace: AssistantToolTrace }` | 工具完成，含名称、耗时、成功状态和安全摘要 |
+| `delta` | `{ content }` | 新增回复文本片段 |
+| `done` | `{ response: AssistantSendMessageResponse }` | 完整轮次提交后，含用户/助手消息、工具记录及待确认提案 |
+| `error` | `{ code, message }` | 已开启流内的标准错误通知 |
+
+例如 `event: delta\ndata: {"type":"delta","payload":{"content":"正在核对安排"}}\n\n`。注释心跳为 `: keepalive\n\n`，不承载业务事件。流建立前的错误仍返回 RFC 9457 `application/problem+json`；流已开始后的错误通过 `error` 事件表达。Gemini 使用 `:streamGenerateContent?alt=sse`；OpenAI 兼容接口使用 `stream:true` 并聚合分片工具参数，忽略 stream 的兼容网关可按普通 JSON 解析并一次发出文本增量。
+
+HTTP Handler 复用 Bearer JWT 鉴权和 capture-aware body 上限，仅为该精确 POST 路径开放默认 6 MiB；普通消息和 capture parse 仍保留各自的 6 MiB 配置，全局保持 2 MiB。响应设置 `Cache-Control: no-cache, no-transform`、`Connection: keep-alive`、`X-Accel-Buffering: no`；通过 `http.NewResponseController(w).SetWriteDeadline(time.Time{})` 清除本连接写截止，每次事件立即 Flush，每 15 秒发送心跳。两级 Nginx 的 stream 精确路径关闭响应缓冲和请求缓冲，保留路径限定的 6 MiB、HTTP/1.1 与长流超时，不放宽全局请求上限。
+
+取消会中断上游请求及尚未提交的轮次；提交前不保存残缺助手消息、半成品提案或业务回执。完整事务提交后才发 `done`，因此“提交完成、done 丢失”仍可能发生；停止、流截断或结果不明时客户端恢复输入，要求刷新历史核对，不自动重发本轮或切回普通 POST。SSE 只生成待确认建议，实际业务执行、5 分钟重检、冲突/版本校验和回执防重机制保持原路径。交付证据与边界见 [SSE 与情境联动交付记录](plans/2026-12-06-assistant-stream-delivery.md)。
+
+## 对话式 AI 调度助手契约（2026-12-06）
+
+Huma 定义见 [assistant.go](../services/server/internal/api/assistant.go)，生成到唯一 [OpenAPI](../contracts/openapi.json)，Tag 为 `Assistant`。新增 13 个认证操作：`GET/POST /assistant/providers`；`PATCH/DELETE /assistant/providers/{id}`；`POST /assistant/providers/{id}/activate`、`/assistant/providers/use-system-default`、`/assistant/providers/test`；`GET/POST /assistant/sessions`；`DELETE /assistant/sessions/{id}`；`GET/POST /assistant/sessions/{id}/messages`；`PATCH /assistant/sessions/{id}/messages/{messageId}/proposals/{proposalId}`。以上均以 `/api/v1` 为前缀。
+
+Provider LIST/GET 返回掩码，永不返回密钥。编辑表单省略或留空 apiKey/asrApiKey 保留原密文。测试支持 providerId、config，或两者同时传入以在保留旧密钥时测试修改后的表单；测试不会保存或启用。生效顺序为个人激活配置、系统默认、禁用；原 capture capabilities 增加 configSource、activeProfileId/name、systemDefaultAvailable，原 parse 保持兼容并走同一路由。
+
+消息输入为 text、最多三个图片/音频附件、clientNow 和 timezone；输出持久化的 userMessage、assistantMessage、toolTraces 和 actionProposals。工具最多四轮，总耗时受 AI_TIMEOUT 约束；日程查询跨度最多31天。精力工具只读取已保存快照，缺失时 available=false，不凭空生成分数。团队推荐复用隐私投影与只读求解路径。会话轮次用独立 PostgreSQL 连接的 advisory lock 串行化，网络调用不持有事务或耗尽业务连接池。
+
+提案种类为 create_schedule、update_schedule、cancel_schedule、apply_rescue、confirm_meeting，初始 pending，可确认 applied 或忽略 dismissed；本轮新增 applied 转 reverted，详细规则见上节。同状态同资源重复标记幂等，非法状态转换返回409。执行必须由用户点击后调用既有业务端点。新建发送 `Idempotency-Key: proposal.id`；修改/取消发送 `X-Expected-Updated-At: item.updatedAt`（RFC3339Nano 精确版本）；救援和会议使用原有幂等键/基线/冲突校验。业务成功后单独标记提案，标记失败只重试标记。
+
+全局请求仍为2MiB，仅 POST capture parse、POST assistant session messages 及其 `/stream` 增量路径放行6MiB（代理两层也按路径限定）；单附件解码后不超过3MiB。权限越界返回404/401，格式422、限流429、禁用503、上游失败502、超时504。
 
 > **对应后端模块**：`services/server/internal/api/`、`services/server/internal/realtime/`、`services/server/cmd/export-openapi/`  
 > **契约定义源码**：[services/server/internal/api/contracts.go](../services/server/internal/api/contracts.go)、[services/server/internal/api/routes.go](../services/server/internal/api/routes.go)  
@@ -122,8 +213,8 @@
 | # | 方法与路径 | 鉴权 | 核心请求字段 (Query / Path / Body) | 核心响应字段 | 语义与关键状态码 |
 | --- | --- | --- | --- | --- | --- |
 | 14 | `GET /schedule/items` | Bearer | Query: `from` (RFC3339), `to` (RFC3339), `includeCancelled?` (bool) | `items[]`, `baselineLocalDay`, `baselineVersion` | **强制校验 `to - from <= 62 days`**（超限返 `422 RANGE_TOO_LARGE`）；返回时间窗内日程、乐观锁锚定日与 48h 基线版本 |
-| 15 | `POST /schedule/items` | Bearer | `title`, `notes?`, `category`, `cognitiveLoad`, `flexibility`, `startAt`, `endAt`, `deadlineAt?`, `reminderMinutes?`, `allowOverlap?`, `presentation?` | `item`, `baselineLocalDay`, `baselineVersion` | `endAt <= startAt` 返 `422 INVALID_TIME_RANGE`；若与未取消的 `hard_locked` 或已确认 `meeting` 重叠且 `allowOverlap != true`，返 `409 CONFLICT_SCHEDULE_OVERLAP` |
-| 16 | `PATCH /schedule/items/{id}` | Bearer | Path: `id`; Body: `title?`, `notes?`, `category?`, `cognitiveLoad?`, `flexibility?`, `status?`, `startAt?`, `endAt?`, `deadlineAt?` (可传 `null`), `clearDeadline?`, `reminderMinutes?`, `allowOverlap?`, `presentation?` | `item`, `baselineLocalDay`, `baselineVersion` | `status` 仅允许 `'planned'\|'in_progress'\|'completed'\|'cancelled'`；传 `deadlineAt: null` 或 `clearDeadline: true` 可清除截止时间；团队关联会议仅可改 `notes`/`reminderMinutes` 或标 `'completed'`（改时间或取消返 `409 MEETING_MANAGED_BY_PROPOSAL`） |
+| 15 | `POST /schedule/items` | Bearer | Header: `Idempotency-Key?`, `X-Require-Conflict-Free?`（bool，默认false）；Body: `title`, `notes?`, `category`, `cognitiveLoad`, `flexibility`, `startAt`, `endAt`, `deadlineAt?`, `reminderMinutes?`, `allowOverlap?`, `presentation?` | `item`, `baselineLocalDay`, `baselineVersion` | `endAt <= startAt` 返 `422 INVALID_TIME_RANGE`；普通调用与未取消的 `hard_locked` 或已确认 `meeting` 重叠且 `allowOverlap != true` 时返 `409 CONFLICT_SCHEDULE_OVERLAP`；严格头为true时，在事务内拒绝任何软/硬重叠且优先于allowOverlap |
+| 16 | `PATCH /schedule/items/{id}` | Bearer | Path: `id`; Header: `X-Expected-Updated-At?`, `X-Require-Conflict-Free?`（bool，默认false）；Body: `title?`, `notes?`, `category?`, `cognitiveLoad?`, `flexibility?`, `status?`, `startAt?`, `endAt?`, `deadlineAt?` (可传 `null`), `clearDeadline?`, `reminderMinutes?`, `allowOverlap?`, `presentation?` | `item`, `baselineLocalDay`, `baselineVersion` | `status` 仅允许 `'planned'\|'in_progress'\|'completed'\|'cancelled'`；传 `deadlineAt: null` 或 `clearDeadline: true` 可清除截止时间；团队关联会议仅可改 `notes`/`reminderMinutes` 或标 `'completed'`（改时间或取消返 `409 MEETING_MANAGED_BY_PROPOSAL`）；严格头在同一版本校验事务内阻断其他未取消日程的软/硬重叠 |
 | 17 | `DELETE /schedule/items/{id}` | Bearer | Path: `id` | `204 No Content` | 软删除置 `status = 'cancelled'`（释放 GiST 区间）；团队关联会议直接删返 `409 MEETING_MANAGED_BY_PROPOSAL` |
 | 18 | `POST /schedule/rescue/options` | Bearer | `day` (`YYYY-MM-DD`), `triggerReason`, `urgentTask?`: `{title, notes?, durationMinutes, cognitiveLoad, deadlineAt}` | `day`, `baselineVersion`, `options[]` (默认 3 套, `minItems: 1`) | 纯函数预演不写库；`deadlineAt <= now` 返 `422 DEADLINE_IN_PAST`；产出对比方案与 `optionHash` |
 | 19 | `POST /schedule/rescue/apply` | Bearer | Header: `Idempotency-Key?`; Body: `day`, `baselineVersion`, `strategy`, `triggerReason`, `urgentTask?`, `expectedOptionHash?` | `snapshotId`, `strategy`, `baselineLocalDay`, `baselineVersion`, `appliedItems[]` | **禁止客户端传 `afterItems[]`**；单事务锁 `users` 行、校验 48h `baselineVersion`（过期返 `409 STALE_BASELINE_VERSION`）、服务端确定性重算并落库日程与 `rescue_snapshots` |
@@ -131,6 +222,18 @@
 | 21 | `GET /schedule/rescue/history` | Bearer | Query: `limit?` (`1..50`, 默认 `20`), `cursor?` | `snapshots[]`, `nextCursor?` | 分页查看近期救援采纳与撤销历史记录 |
 
 #### 个人日程与救援契约细则
+
+#### 多模态 AI 快速录入（只读草稿）
+
+新增认证 `GET /schedule/capture/capabilities` 与 `POST /schedule/capture/parse`，归入 Schedule Tag。唯一 DTO 源为 `internal/api/capture.go`，Web 和 Kotlin 都从导出的 OpenAPI 生成；JSON 请求包含 `text`、最多 3 个 `{kind,mimeType,dataBase64}`、RFC 3339 `clientNow`、IANA `timezone` 与最多 20 个 `previousDrafts`。该 POST 与助手普通消息、流式消息精确路径使用 `AI_CAPTURE_MAX_BODY_BYTES`（默认 6 MiB），全局 `MAX_REQUEST_BODY_BYTES` 保持 2 MiB。单附件解码后最多 3 MiB；仅 JPEG/PNG/WebP 和 MP4/M4A/MPEG/WebM/OGG/WAV 音频。
+
+capabilities 返回真实 Provider、启用状态、文字/图片/音频能力、非空 `supportedAudioMimeTypes` 数组及媒体数量/大小/60 秒时长限制。Gemini 支持白名单音频；OpenAI 原生 input_audio 仅 WAV/MP3，配置独立 ASR 后可接收手机 MP4/M4A 等容器。双端按实际容器能力启用录音，不将不支持的格式伪装成支持。未配置 Provider 或密钥返回 `enabled:false`，parse 返回 `503 AI_CAPTURE_DISABLED`。按认证 user_id 令牌桶默认每分钟 12 次，超限 `429 TOO_MANY_REQUESTS`；上游失败 `502 AI_UPSTREAM_FAILED`，超时 `504 AI_UPSTREAM_TIMEOUT`；载荷超限 413，输入/枚举/时区无效 422。错误遵循 RFC 9457，不暴露密钥、媒体或上游响应原文。
+
+响应为 `{transcript,drafts,warnings}`。`CaptureDraft` 复用日程创建字段，增加非空数组 `missingFields`、`conflicts`，可选 `energyAdvice` 与 `rescuePrefill`，以及 `suggestedAction`。模型只能提供原始草稿，服务端拒绝未知/重复字段、非法枚举和时间，统一 UTC，重新查询用户日程的半开 `tstzrange` 重叠及已存最新 `energy_snapshots` 整点曲线；不生成穿戴分数。无快照时省略 energyAdvice，已有基线/回放来源保留原始 dataFreshness。服务端以账号时区识别精力快照 local_day。
+
+无冲突 `create_direct`；普通重叠 `confirm_overlap`，需用户明确允许；紧急或硬锁定的新任务重叠固定/会议或可移动日程 `trigger_rescue`。可执行的 Rescue 预填直接使用既有 `RescueOptionsRequest`，不提交方案结果。时长不在 15–480 分钟内或截止已过时，保留草稿、发出 warning 并禁用救援入口，引导调整后重新解析。草稿之间重叠通过 warnings 提醒。previousDrafts 仅保留编辑字段，忽略并重新生成客户端带回的冲突、精力及动作建议。修改草稿后双端重新请求解析以更新建议。
+
+附件和草稿不落库；parse 不写入日程、快照或实时事件。双端显式确认后逐条复用 `POST /schedule/items`，创建接口再次执行事务冲突检查。救援始终走 options → 显式 apply → undo，禁止解析时静默移动或覆盖已有安排。失败保留输入；无法确认是否已提交时停止后续批次并要求核对日历，不能自动重试创建。
 
 - **日程显示属性**。`SchedulePresentation` 随个人日程、变更回执和救援快照返回。`attributeTag` 取 [OpenAPI 枚举](../contracts/openapi.json) 值，颜色在客户端映射。`goalId` 和 `goalTitle` 成对传递。PATCH 省略 `presentation` 时保留现有值，传对象时整体替换，传 `{}` 时清除全部显示属性。Android 编辑标签时保留已有的目标关联，团队托管日程只发送允许修改的字段。
 
@@ -335,6 +438,7 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
 | 6 | `workspace.meeting_responded` | `POST /workspaces/{id}/meetings/{proposalId}/respond` 参会人接受或拒绝会议 | 会议发起人及该工作区在线成员端 | `{ workspaceId: UUID, proposalId: UUID, userId: UUID, displayName: string, responseStatus: 'accepted' \| 'declined', respondedAt: RFC3339 }` |
 | 7 | `workspace.availability_changed` | 工作区成员增删改日程、采纳/撤销救援、修改 `privacyLevel` 或精力档位跨级变化（2 秒节流合并） | 同一工作区全体在线成员端（**零隐私详情**，仅通知前端按需静默刷新 `/availability`） | `{ workspaceId: UUID, userId: UUID, reason: 'schedule_changed' \| 'privacy_changed' \| 'energy_tier_changed', affectedFrom?: RFC3339, affectedTo?: RFC3339 }` |
 | 8 | `planning.updated` | 目标创建 / 更新 / 删除、微任务创建 / 批量创建 / 更新 / 删除、心境创建 / 删除成功后；批量写入须完成事务提交 | 仅操作用户自己的全部在线端，禁止投递团队成员或其他用户 | `{ userId: UUID, scope: 'goals' \| 'microtasks' \| 'mood' \| 'focus' \| 'preferences', action: 'created' \| 'updated' \| 'deleted' \| 'batch_created', itemIds: UUID[] }` |
+| 9 | `assistant.updated` | 会话创建/删除、完整消息轮次、提案终态、个人 Provider 变更成功提交后 | 仅当前操作用户的全部在线端 | `{ userId: UUID, scope: 'sessions' \| 'messages' \| 'providers', sessionId?: UUID }` |
 
 `PlanningUpdateScope` 与 `PlanningUpdateAction` 均在 OpenAPI 中注册；客户端类型应从契约生成。`itemIds` 为本次变更记录 ID，批量创建仅发一次事件并包含全部新 ID。写入失败或事务回滚不发事件。收到事件先校验当前会话与 `userId`；`goals` 静默刷新目标与微任务，`microtasks` 只刷新微任务，`mood` 只刷新心境，不额外弹 Toast。重连后同时通过 REST 对齐这些个人规划域。
 

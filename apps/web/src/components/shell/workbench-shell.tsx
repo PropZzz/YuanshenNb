@@ -1,8 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGroup, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { useRouteMotion } from "./use-route-motion";
 import { apiClient } from "@/api/client";
 import { errorMessage, unwrap } from "@/api/unwrap";
@@ -21,6 +22,9 @@ import { useProfileAppearance } from "@/features/settings/profile-appearance";
 import { useBrowserNotifications } from "@/features/settings/use-browser-notifications";
 import { useAuthStore } from "@/stores/auth-store";
 import { useNetworkStatus } from "@/lib/use-network-status";
+import { AICaptureFab } from "@/features/capture/ai-capture-fab";
+
+const AssistantModal = lazy(() => import("@/features/assistant/assistant-modal").then(module => ({ default: module.AssistantModal })));
 
 const navItems = [
   { to: "/focus", label: "专注", icon: "timer", group: "今天" },
@@ -38,7 +42,7 @@ const desktopParent: Record<string, string> = { "/bluetooth": "/diagnostics", "/
 const mobileParent: Record<string, string> = { "/goals": "/profile", "/review": "/profile", "/diagnostics": "/profile", "/microtasks": "/profile", "/bluetooth": "/profile", "/settings": "/profile", "/integrations": "/calendar" };
 function Symbol({ name }: { name: string }) { return <SemanticIcon name={name} />; }
 
-type CommandAction = "theme" | "preferences" | "account" | "exitGuest" | "refresh" | "shortcuts";
+type CommandAction = "theme" | "preferences" | "account" | "exitGuest" | "refresh" | "shortcuts" | "capture";
 type WorkbenchCommand = { label: string; group: string; icon: string; keywords?: string } & (
   { kind: "route"; path: string } | { kind: "action"; action: CommandAction }
 );
@@ -60,6 +64,7 @@ const routeCommands: WorkbenchCommand[] = [
   { path: "/microtasks?panel=capture", label: "快速捕获微任务", group: "快捷操作 · Ctrl/Cmd+Shift+K", icon: "add_task" },
 ].map(command => ({ ...command, kind: "route" as const }));
 const actionCommands: WorkbenchCommand[] = [
+  { kind: "action", action: "capture", label: "打开 AI 调度助手", group: "快捷操作 · Ctrl/Cmd+Shift+A", icon: "add_task", keywords: "capture AI 语音 图片" },
   { kind: "action", action: "theme", label: "切换深色 / 浅色外观", group: "外观与设置", icon: "palette", keywords: "theme dark light 主题" },
   { kind: "action", action: "preferences", label: "打开系统偏好与设置", group: "外观与设置", icon: "settings", keywords: "preferences" },
   { kind: "action", action: "account", label: "切换账户 / 登录正式账号", group: "账户", icon: "switch_account", keywords: "account login" },
@@ -71,6 +76,7 @@ const shortcutGroups = [
   { title: "全局导航与动作", items: [
     ["Ctrl / ⌘ + K", "全局命令面板"], ["?", "快捷键速查"], ["Alt + S", "日程救援决策台"],
     ["Ctrl / ⌘ + Shift + K", "快速捕获微任务"], ["Ctrl / ⌘ + Shift + B", "前往微任务"], ["Esc", "关闭当前浮层或退出沉浸"],
+    ["Ctrl / ⌘ + Shift + A", "打开 AI 调度助手"],
   ] },
   { title: "智能日历", items: [
     ["↑ / ↓", "选择 15 分钟时段"], ["← / →", "切换日期"], ["Home / End", "跳转首尾时段"],
@@ -94,6 +100,14 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   const [collapsed, setCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
+  const launchRequest = useAssistantBridgeStore(state => state.launchRequest);
+  useEffect(() => {
+    useAssistantBridgeStore.getState().syncContext({ activeRoute: location.pathname });
+  }, [location.pathname, userId]);
+  useEffect(() => {
+    if (authenticated && launchRequest && !previewLocked) setCaptureOpen(true);
+  }, [authenticated, launchRequest, previewLocked]);
   const [commandSearch, setCommandSearch] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [switchAccountOpen, setSwitchAccountOpen] = useState(false);
@@ -118,6 +132,11 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   const mobilePath = mobileParent[location.pathname] ?? location.pathname;
   // Blocking interactions must not scale the live page and its fixed navigation.
   const modalRecessed = Boolean(previewLocked || switchAccountOpen);
+
+  function openCapture() {
+    if (useAuthStore.getState().status !== "authenticated") { switchAccount(); return; }
+    setCaptureOpen(true);
+  }
 
   useEffect(() => {
     const node = shellRef.current;
@@ -183,6 +202,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
       const key = event.key.toLowerCase();
       if (event.altKey && !event.ctrlKey && !event.metaKey && key === "s") { event.preventDefault(); go("/calendar?rescue=1"); }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === "k") { event.preventDefault(); go("/microtasks?panel=capture"); }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === "a") { event.preventDefault(); openCapture(); }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === "b") { event.preventDefault(); go("/microtasks"); }
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && key === "k") {
         event.preventDefault();
@@ -279,7 +299,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   function executeCommand(command: WorkbenchCommand) {
     setCommandOpen(false);
     if (command.kind === "route") { go(command.path); return; }
-    if (["preferences", "account", "shortcuts"].includes(command.action)) {
+    if (["preferences", "account", "shortcuts", "capture"].includes(command.action)) {
       pendingCommand.current = () => executeAction(command.action);
       return;
     }
@@ -296,6 +316,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
         push({ title: "正在刷新当前视图数据", tone: "info" });
         break;
       case "shortcuts": setShortcutsOpen(true); break;
+      case "capture": openCapture(); break;
     }
   }
 
@@ -431,6 +452,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               <Symbol name="shield" />
               <span>{realtime.alert.message}</span>
               <Link to="/calendar?rescue=1&trigger=wearable_fatigue">查看保护方案</Link>
+              {authenticated && <button type="button" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对今天的精力过载和日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: energyDay }, { activeRoute: location.pathname, focusedDay: energyDay })}>让 AI 帮我减负重排</button>}
               <button type="button" onClick={realtime.dismissAlert} aria-label="关闭保护提示"><Symbol name="close" /></button>
             </div>
           )}
@@ -534,6 +556,8 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               </div>
             </Dialog>
             <PreferencesDrawer open={params.get("preferences") === "1"} onClose={() => preferences(false)} />
+            {authenticated && <AICaptureFab onClick={openCapture} />}
+            {captureOpen && authenticated && <Suspense fallback={<span className="sr-only" role="status">正在打开调度助手…</span>}><AssistantModal open onOpenChange={setCaptureOpen} /></Suspense>}
           </>
         )}
       </div>

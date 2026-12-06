@@ -27,6 +27,8 @@ import app.shixu.core.network.safeApiCall
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import java.time.Duration
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -37,16 +39,28 @@ import javax.inject.Singleton
 class WorkspaceRepository @Inject constructor(
     private val workspacesApi: WorkspacesApi,
     private val scheduleRepository: ScheduleRepository,
+    private val authRepository: AuthRepository,
 ) {
     private val _workspaceUpdates = MutableSharedFlow<UUID>(extraBufferCapacity = 16)
     val workspaceUpdates: SharedFlow<UUID> = _workspaceUpdates.asSharedFlow()
+    private val _cachedWorkspaceNames = MutableStateFlow<Pair<String, Map<UUID, String>>?>(null)
+    val cachedWorkspaceNames = combine(_cachedWorkspaceNames, authRepository.sessionState, authRepository.sessionEpoch) { cache, session, epoch ->
+        val account = (session as? AppSessionState.Authenticated)?.let { "${it.user.id}:$epoch" }
+        if (account != null && cache?.first == account) cache.second else emptyMap()
+    }
+    fun clearNameCache() { _cachedWorkspaceNames.value = null }
+    private fun accountKey() = (authRepository.sessionState.value as? AppSessionState.Authenticated)?.let { "${it.user.id}:${authRepository.sessionEpoch.value}" }
 
     fun notifyWorkspaceChanged(workspaceId: UUID) {
         _workspaceUpdates.tryEmit(workspaceId)
     }
 
-    suspend fun listWorkspaces(): ApiResult<WorkspaceListResponse> =
-        safeApiCall { workspacesApi.listWorkspaces() }
+    suspend fun listWorkspaces(): ApiResult<WorkspaceListResponse> {
+        val account = accountKey()
+        val result = safeApiCall { workspacesApi.listWorkspaces() }
+        if (account != null && accountKey() == account && result is ApiResult.Success) _cachedWorkspaceNames.value = account to result.data.workspaces.associate { it.id to it.name }
+        return result
+    }
 
     suspend fun createWorkspace(
         name: String,

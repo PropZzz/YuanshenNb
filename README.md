@@ -53,24 +53,29 @@
 
 ## 快速开始
 
-> 仓库已完成 V2 架构文档、PostgreSQL 16 迁移、OpenAPI 3.1 契约及 Go / Web / Android 三端起步骨架建设；四人可按 [四人协作分工与工具链清单](docs/08-team-division-and-workflow.md#6-开发环境与工具链版本清单按角色分工) 直接开工。
+> 当前 `refactor/v2-rebuild` 已完成 V2 全栈实现：Go 服务端（39 条路径 / 51 个 REST 操作 / 5 份 PostgreSQL 16 迁移 / 8 类 WebSocket 实时事件）、React Web 工作台（含玻璃拟态认证、游客只读预览、真实专注沉淀、PWA 与双端 CI 门禁）以及生产容器编排与自动化冒烟工具。
 
-1. **复制环境配置并启动 PostgreSQL 16**（P1 服务端需要）：
+1. **复制环境配置并启动 PostgreSQL 16**（本地开发）：
    ```powershell
    Copy-Item .env.example .env
    docker compose up -d
    ```
    > 若本地使用绿色版 PostgreSQL 16（Windows 无 Docker），启动方式见 [services/server/README.md](services/server/README.md)。
-2. **三端最小起步命令**：
+2. **本地开发最小启动命令**：
    - **Go 服务端 (`services/server`)**：`goose -dir migrations postgres "$env:DATABASE_URL" up` → `go run ./cmd/api`（或 `go test ./...`）
-   - **Web 工作台 (`apps/web`)**：`npm install && npm run gen:api && npm run dev`
-   - **Android 端 (`apps/android`)**：用 Android Studio 打开 `apps/android/` 或执行 `.\gradlew.bat testDebugUnitTest lintDebug`
-3. **查阅详细设计文档与接口规范**：
+   - **Web 工作台 (`apps/web`)**：`npm install && npm run gen:api && npm run dev`（冷启动登录浮层支持「以游客身份预览」免注册体验）
+   - **独立移动端 App 对接**：参照 [独立 App 共享后端联调契约](docs/app-integration-guide.md) 接入共享 Go API 与 WebSocket
+3. **生产一键部署与自动化冒烟验证**：
+   - 生产部署手册与宿主机 HTTPS 模板：[docs/deployment.md](docs/deployment.md)、[docker-compose.prod.yml](docker-compose.prod.yml)、`deploy/`
+   - 配置一致性静态校验：`node scripts/verify-deploy-config.mjs`
+   - 线上全链路冒烟验收：`node scripts/smoke-prod.mjs --base-url <你的服务地址>`
+   - GitHub Actions 门禁：[v2-backend.yml](.github/workflows/v2-backend.yml) 与 [v2-web.yml](.github/workflows/v2-web.yml)
+4. **查阅详细设计文档与接口规范**：
    - 文档总览与导航：[docs/README.md](docs/README.md)
    - 四人分工与协作流程：[docs/08-team-division-and-workflow.md](docs/08-team-division-and-workflow.md)
-   - 数据库设计迁移：[services/server/migrations/0001_init.sql](services/server/migrations/0001_init.sql)
+   - 数据库设计迁移：[services/server/migrations/](services/server/migrations)
    - AI 代理工程约束：[AGENT.md](AGENT.md)
-4. **模块说明入口**：
+5. **模块说明入口**：
    - Go 服务端：[services/server/README.md](services/server/README.md)
    - React Web 工作台：[apps/web/README.md](apps/web/README.md)
    - Android 客户端：[apps/android/README.md](apps/android/README.md)

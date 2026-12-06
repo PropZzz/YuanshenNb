@@ -6,6 +6,8 @@ import app.shixu.core.health.HealthSyncCoordinator
 import app.shixu.core.health.HealthSyncScheduler
 import app.shixu.core.network.ShixuWebSocketManager
 import app.shixu.core.network.WsEvent
+import app.shixu.core.network.TokenStore
+import app.shixu.core.network.generated.models.WsAssistantUpdatedPayload
 import app.shixu.core.network.generated.models.WsEnergyOverloadAlertPayload
 import app.shixu.core.notifications.ShixuNotificationHelper
 import kotlinx.coroutines.CoroutineScope
@@ -13,11 +15,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
+import java.util.UUID
+
+/** Only an invalidation hint; messages and provider secrets never travel on this bus. */
+data class AssistantInvalidation(val accountKey: String, val payload: WsAssistantUpdatedPayload)
+
+internal fun WsEvent.AssistantUpdated.forAccount(userId: UUID, epoch: Long, generation: Long): AssistantInvalidation? =
+    if (payload.userId == userId && socketGeneration == generation) AssistantInvalidation("$userId:$epoch", payload) else null
 
 /**
  * 全局实时协调器：
@@ -36,11 +47,14 @@ class RealtimeSyncCoordinator @Inject constructor(
     private val biometricUploadQueue: BiometricUploadQueue,
     private val bleHeartRateManager: BleHeartRateManager,
     private val notificationHelper: ShixuNotificationHelper,
+    private val tokenStore: TokenStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val _activeOverloadBanner = MutableStateFlow<WsEnergyOverloadAlertPayload?>(null)
     val activeOverloadBanner: StateFlow<WsEnergyOverloadAlertPayload?> = _activeOverloadBanner.asStateFlow()
+    private val _assistantInvalidations = MutableSharedFlow<AssistantInvalidation>(extraBufferCapacity = 32)
+    val assistantInvalidations = _assistantInvalidations.asSharedFlow()
 
     @Volatile
     private var bound = false
@@ -115,6 +129,7 @@ class RealtimeSyncCoordinator @Inject constructor(
     }
 
     private suspend fun onUnauthenticated() {
+        workspaceRepository.clearNameCache()
         wsManager.stop()
         healthSyncScheduler.cancelAll()
         bleHeartRateManager.disconnect()
@@ -126,6 +141,11 @@ class RealtimeSyncCoordinator @Inject constructor(
 
     private suspend fun handleWsEvent(event: WsEvent) {
         when (event) {
+            is WsEvent.AssistantUpdated -> {
+                val session = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
+                val invalidation = event.forAccount(session.user.id, authRepository.sessionEpoch.value, tokenStore.snapshot().generation) ?: return
+                _assistantInvalidations.emit(invalidation)
+            }
             is WsEvent.EnergyUpdated -> {
                 energyRepository.fetchTodayEnergy()
             }

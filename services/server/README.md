@@ -1,6 +1,6 @@
 # Go 服务端
 
-提供 45 个真实 REST 操作、一次性票据 WebSocket、个人精力推理、可撤销救援、团队排会，以及个人目标、未排程微任务和心境日记。运行时由 `cmd/api/runtime.go` 装配 PostgreSQL 服务和纯函数引擎，不使用占位 Handler。
+提供 51 个真实 REST 操作、一次性票据 WebSocket、个人精力推理、可撤销救援、团队排会、周期复盘聚合、真实专注会话与工作台偏好、活跃会话审计，以及个人目标、未排程微任务和心境日记。运行时由 `cmd/api/runtime.go` 装配 PostgreSQL 服务和纯函数引擎，不使用占位 Handler。
 
 技术栈为 Go 1.24+、Chi v5、Huma v2、pgx/v5、PostgreSQL 16。数据库迁移采用 goose 格式；`internal/db/queries/core.sql` 保留 sqlc 查询契约，当前业务服务通过参数化 pgx SQL 执行事务。
 
@@ -40,7 +40,7 @@ $goose = Join-Path (go env GOPATH) 'bin\goose.exe'
 & $goose -dir migrations postgres $env:DATABASE_URL up
 ```
 
-必须依次包含 `0001_init.sql`、`0002_ws_tickets.sql`、`0003_schedule_presentation.sql` 与 `0004_personal_planning_and_mood.sql`。第二份创建数据库共享的一次性握手票据表；第三份为日程增加兼容旧请求的可选显示属性 JSONB 列；第四份创建用户隔离的 `goals`、`microtasks` 和 `mood_entries` 及其校验、索引和更新时间触发器。已有数据库也应通过迁移工具应用所有未执行的迁移，再启动新版 API。不要直接用 `psql -f` 执行完整迁移文件，因为文件内同时包含 Up 和 Down 段。服务启动时不会自动建表或清理数据。
+必须依次包含 `0001_init.sql`、`0002_ws_tickets.sql`、`0003_schedule_presentation.sql`、`0004_personal_planning_and_mood.sql` 与 `0005_focus_sessions_and_preferences.sql`。第二份创建数据库共享的一次性握手票据表；第三份为日程增加兼容旧请求的可选显示属性 JSONB 列；第四份创建用户隔离的 `goals`、`microtasks` 和 `mood_entries` 及其校验、索引和更新时间触发器；第五份创建用户隔离的 `focus_sessions` 与 `user_preferences` 表。已有数据库也应通过迁移工具应用所有未执行的迁移，再启动新版 API。不要直接用 `psql -f` 执行完整迁移文件，因为文件内同时包含 Up 和 Down 段。服务启动时不会自动建表或清理数据。
 
 ```powershell
 go run ./cmd/api
@@ -86,7 +86,7 @@ go vet ./...
 go test -race '-ldflags=-linkmode=external' -count=1 ./...
 ```
 
-数据库门禁包含全部 45 个 HTTP 操作的成功路径、41 个受保护操作的未登录拒绝、Refresh Token 轮换重放与跨用户注销隔离、空日历并发锁、半开时间区间、救援幂等/防篡改/撤销冲突、同时间戳分页、DST 自然日、团队隐私投影、样本去重及来源标签、WebSocket 单次票据和提交后事件投递。个人规划另覆盖跨用户目标与微任务隔离、目标关联归属拒绝、删除目标将微任务关联置空、批量全成全回滚、完成时间维护、非法输入 422、第四份迁移 Down/Up 和数据库约束。心境验证记录时间过滤、默认/最大数量、跨用户删除拒绝，以及写入不创建精力快照、不改变精力计算。
+数据库门禁包含全部 51 个 HTTP 操作的成功路径与受保护操作的未登录拒绝、Refresh Token 轮换重放、活跃会话审计与远程吊销、跨用户注销隔离、空日历并发锁、半开时间区间、救援幂等/防篡改/撤销冲突、同时间戳分页、DST 自然日、团队隐私投影、样本去重及来源标签、WebSocket 单次票据和提交后事件投递。个人规划另覆盖跨用户目标与微任务隔离、目标关联归属拒绝、删除目标将微任务关联置空、批量全成全回滚、完成时间维护、非法输入 422、专注会话幂等落库与用户偏好 UPSERT，以及迁移 Down/Up 和数据库约束。心境验证记录时间过滤、默认/最大数量、跨用户删除拒绝，以及写入不创建精力快照、不改变精力计算。
 
 ## 个人规划与心境接口
 
@@ -94,7 +94,7 @@ go test -race '-ldflags=-linkmode=external' -count=1 ./...
 
 目标步骤为最多 100 个 `{id,title,completed}`，步骤 ID 在目标内唯一。标题先 trim，目标与任务标题 1–240 字符，描述最多 4000；目标 `deadline` 为可空 `YYYY-MM-DD`，PATCH 显式 null 清空。微任务 `goalId` 只能关联当前用户的目标；目标删除后保留微任务并清空关联。标签最多 20 个，trim、删除空项并去重，每项最多 40 字符；时长 1–1440 分钟，默认 15，优先级默认 P1，认知负荷默认 medium。`completedAt` 由服务端维护，重复标为完成保留首次完成时间，取消完成则清空；创建与批量导入可携带 `completed`、`archived`。
 
-`GET/POST /api/v1/mood/entries` 和 `DELETE /mood/entries/{id}` 独立保存心境日记。`from`、`to` 为可选 RFC 3339，按 `recordedAt >= from AND recordedAt <= to` 筛选，按记录时间与 ID 倒序返回，`limit` 默认 100、最大 500。情绪为 Serene/Focused/Fatigued/Anxious/Exhausted，类型为 checkin/breathing（默认 checkin），备注最多 1000 字符。导入可指定 `recordedAt`，`createdAt` 始终由数据库生成。这些写入不调用生理算法，不修改精力分，不发布新增 WebSocket 事件；客户端需重新查询对应列表。
+`GET/POST /api/v1/mood/entries` 和 `DELETE /mood/entries/{id}` 独立保存心境日记。`from`、`to` 为可选 RFC 3339，按 `recordedAt >= from AND recordedAt <= to` 筛选，按记录时间与 ID 倒序返回，`limit` 默认 100、最大 500。情绪为 Serene/Focused/Fatigued/Anxious/Exhausted，类型为 checkin/breathing（默认 checkin），备注最多 1000 字符。导入可指定 `recordedAt`，`createdAt` 始终由数据库生成。这些写入不调用生理算法、不修改精力分；目标、微任务与心境变更在提交成功后会向当前用户定向推送 `planning.updated` WebSocket 事件以触发跨端刷新。
 
 ## 契约与目录
 
@@ -112,7 +112,7 @@ internal/realtime/       摘要票据、Origin 校验、8 类下行事件
 internal/planning/       用户隔离目标、微任务批量事务与独立心境日记
 internal/review/         日程、精力与救援的只读聚合复盘
 internal/testutil/       真实 PostgreSQL 的独立 schema 测试支持
-migrations/             0001 初始表、0002 ws_tickets、0003 日程显示属性、0004 个人规划与心境
+migrations/             0001 初始表、0002 ws_tickets、0003 日程显示属性、0004 个人规划与心境、0005 专注会话与用户偏好
 ```
 
 修改 API DTO/枚举/路由后，按团队约定导出并更新双端生成类型：

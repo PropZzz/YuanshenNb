@@ -10,15 +10,19 @@ class AuthInterceptor @Inject constructor(
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
         val path = original.url.encodedPath
+        val snapshot = tokenStore.snapshot()
+        val bound = original.tag(RequestSession::class.java)
+        if (bound != null && bound.generation != snapshot.generation) throw java.io.IOException("账户会话已切换，已取消旧请求")
         if (PUBLIC_PATHS.any { path.endsWith(it) } || original.header("Authorization") != null) {
             return chain.proceed(original)
         }
 
-        val token = tokenStore.accessToken()?.takeIf { it.isNotBlank() }
+        val token = snapshot.access?.takeIf { it.isNotBlank() }
             ?: return chain.proceed(original)
 
         val authed = original.newBuilder()
             .header("Authorization", "Bearer $token")
+            .tag(RequestSession::class.java, bound ?: RequestSession(snapshot.generation))
             .build()
         return chain.proceed(authed)
     }

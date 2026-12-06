@@ -39,6 +39,52 @@ server {
         proxy_buffering off;
     }
 
+    # Keep both proxy layers aligned with the default capture limit.
+    location = /api/v1/schedule/capture/parse {
+        client_max_body_size 6m;
+        client_body_buffer_size 6m;
+        proxy_request_buffering off;
+        proxy_pass http://127.0.0.1:8088;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 130s;
+        proxy_send_timeout 130s;
+    }
+
+    location ~ ^/api/v1/assistant/sessions/[0-9a-fA-F-]+/messages$ {
+        client_max_body_size 6m;
+        client_body_buffer_size 6m;
+        proxy_request_buffering off;
+        proxy_pass http://127.0.0.1:8088;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 130s;
+        proxy_send_timeout 130s;
+    }
+
+    # Flush SSE frames and heartbeats through both proxy layers.
+    location ~ ^/api/v1/assistant/sessions/[0-9a-fA-F-]+/messages/stream$ {
+        client_max_body_size 6m;
+        client_body_buffer_size 6m;
+        proxy_request_buffering off;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_pass http://127.0.0.1:8088;
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 130s;
+        proxy_send_timeout 130s;
+    }
+
     location / {
         proxy_pass http://127.0.0.1:8088;
         proxy_http_version 1.1;

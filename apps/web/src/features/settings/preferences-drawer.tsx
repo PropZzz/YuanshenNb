@@ -10,6 +10,7 @@ import { InlineError } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { applyThemeToDom, useAuthStore } from "@/stores/auth-store";
 import { BrowserNotificationControls } from "./browser-notification-controls";
+import { AIProviderDialog } from "@/features/assistant/provider-center";
 import { isCurrentPreferencesIdentity, usePreferencesEditor, type PreferencesIdentity } from "./user-preferences";
 import "./preferences.css";
 
@@ -35,6 +36,7 @@ function PreferencesWorkspace({ open, onClose }: { open: boolean; onClose: () =>
   const editor = usePreferencesEditor({ enabled: open });
   const guestAppearanceNotice = "游客模式仅本机临时预览外观，登录后可跨设备保存";
   const [draft, setDraft] = useState(savedTheme);
+  const [aiSettings, setAISettings] = useState(false);
   useEffect(() => {
     if (!open) return;
     setDraft(useAuthStore.getState().themeMode);
@@ -66,6 +68,8 @@ function PreferencesWorkspace({ open, onClose }: { open: boolean; onClose: () =>
   function close() { if (pending) return; applyThemeToDom(useAuthStore.getState().themeMode); save.reset(); editor.reset(); if (guest) push({ title: guestAppearanceNotice, tone: "info" }); onClose(); }
   return <Drawer open={open} onOpenChange={next => { if (!next) close(); }} width={420} className="preferences-drawer" title="系统偏好与设置" description="个性化您的工作台外观、语言与系统偏好" footer={<div className="preferences-footer"><Button variant="ghost" disabled={pending} onClick={() => { preview("system"); editor.restoreDefaults(); }}>恢复默认设置</Button><Button variant="secondary" pending={pending} onClick={() => { editor.cancelPendingUpdates(); save.mutate({ identity: { ownerId: editor.ownerId, sessionEpoch: editor.sessionEpoch }, theme: draft }); }}>保存并应用配置</Button></div>}>
     <div className="preferences-sections">
+      {!guest && <section><h3><Symbol>settings</Symbol>AI 模型与 API 调配</h3><p className="preference-note">添加自己的模型和语音转写服务，跨设备同步配置。</p><Button variant="outline" disabled={pending} onClick={() => setAISettings(true)}>管理 AI API</Button></section>}
+      <AIProviderDialog open={aiSettings && open} onClose={() => setAISettings(false)} />
       {guest && <p className="preference-note" role="status">{guestAppearanceNotice}</p>}
       <section><h3><Symbol>translate</Symbol>语言与国际化</h3><p className="preference-note">当前界面使用简体中文，暂不支持切换语言。</p></section>
       <section><h3><Symbol>notifications_active</Symbol>系统通知与外部提醒</h3><div className="preference-box"><BrowserNotificationControls editor={editor} disabled={pending} /><label className="preference-switch-row preference-active-row"><span><strong>专注时段免打扰</strong><small>专注运行时静默普通同步提示，保留过载保护提醒</small></span><input type="checkbox" aria-label="专注时段免打扰" checked={editor.draft.quietDuringFocus} disabled={pending || editor.isLoading || (!editor.data && editor.isError)} onChange={event => editor.setDraft({ ...editor.draft, quietDuringFocus: event.target.checked })} /></label></div></section>

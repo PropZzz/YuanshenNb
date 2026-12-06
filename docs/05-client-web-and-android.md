@@ -1,11 +1,89 @@
 # 05 · Web 与 Android 双端应用架构规范
 
+## 助手跨端安全刷新（2026-12-06）
+
+`assistant.updated` 和模型上下文预算见 [API 契约](04-api-and-realtime-contracts.md)。Go 导出后已重新运行 Web `gen:api` 与 Android `gen-api.ps1`，使用生成的 `WsAssistantUpdatedPayload`；客户端不定义另一套业务 DTO。
+
+Web 在已有 WS 连接中验证 scope/UUID，并同时核对当前用户、socket 生命周期与 sessionEpoch。sessions 静默失效 `['assistant', ownerId, epoch, 'sessions']`；messages 失效对应消息 key（sessionId 缺省时为消息前缀）及会话列表；providers 失效当前账号的配置与 `['capture', 'capabilities', ownerId, epoch]`。不产生 Toast、不清理草稿、不取消 SSE。当前会话显式固定，另一设备更新会话排序不会把输入或流式回复切到另一会话；已删除会话在空闲并取得新列表后释放选择，未发送文字/附件仍保留。配置表单使用本地编辑状态，列表重查不重建表单字段。
+
+Android `WsEventParser` 从生成模型解析事件，WebSocket listener 绑定连接 generation，迟到的旧连接回调不能进入新会话。`RealtimeSyncCoordinator.assistantInvalidations` 是轻量 SharedFlow，信号同时带 `userId:sessionEpoch` 账号标识，生成 payload 不变；协调器校验 userId 与 token generation 后再发信号。AssistantRepository 暴露该流，AssistantViewModel 按账号订阅。
+
+Android 按 scope 刷新会话列表、当前匹配会话消息或 Provider/能力。sending、executing、providerBusy、初次加载、配置表单编辑期间合并待刷新标记，回到空闲且关闭表单后统一处理；异步结果落地前再次核对账号/会话和忙碌状态。只更新服务端字段，不覆盖未发送输入、附件和配置编辑内容，不自动重发对话或执行提案；切账号清除待办并取消旧任务。
+
+回归覆盖：BYOK 添加→掩码→连通测试→启用；真实 HTTP 分段 SSE 与停止；悬停幽灵预览；安全批量确认与创建/救援原位撤销；浏览器 WS 事件触发静默刷新，流持续、草稿及配置字段保留。浏览器后端为明确的固定数据和流式测试服务，Go 另以真实 PostgreSQL + 两个本人 WS 连接/一个其他账号连接验证广播与提交时序；不将这些结果标记为真实 Key 或真机联调。最终结果及人工验收清单见 [封版报告](plans/2026-12-06-assistant-hardening-delivery.md)。
+
+## 助手安全批量确认与原位撤销（2026-12-06）
+
+助手的规划/复盘只读工具和 `reverted` 状态以 [API 契约](04-api-and-realtime-contracts.md) 为准。两端快捷问题增加高优微任务按精力安排、近7天复盘，流式进度与折叠溯源使用相同中文工具标签。
+
+每条消息独立组织批量确认。只有至少2项 `pending` 新建/更新同时满足5分钟内、无硬/软冲突、无需额外软重叠同意、无编辑待重检、无待同步/结果不明回执，才出现“一键确认 N 项无冲突提案”。已跳过项数明确显示，救援、取消和会议仍单独确认。批量按顺序调用单条确认的同一执行链，发送稳定幂等键、精确版本和 `X-Require-Conflict-Free: true`；每项执行前重新核对，并由服务端事务阻断批内或并发新增的软/硬重叠，失败留在对应卡片并继续其他安全项，显示进度与完成汇总。批量结束刷新日程、精力、规划及相关查询并清除幽灵预览。客户端不新增排程或冲突算法。
+
+已执行且有资源ID的新建日程和救援卡片提供“撤销本次执行”，Web 使用卡内确认，Android 使用确认对话框。新建调用真实删除接口，救援调用真实快照撤销；业务完成后才同步提案为 `reverted`，显示“已撤销”，不再执行或重复撤销。日程删除继续校验创建回执中保留的精确版本；新浏览器会话、跨设备或旧回执缺少该版本时，禁止用刚查询的当前版本替代，必须到日历核对后处理。已取消的本人日程仍可只同步撤销状态；范围列表缺失不能代替真实删除404。
+
+Web `receipts.ts` 的会话回执与 Android `ActionReceiptStore` 的持久化回执同时记录撤销阶段。撤销发送前先保存回执，业务成功后保存“撤销成功、状态待同步”，然后 PATCH reverted；该 PATCH 失败或重新挂载后仅提供“仅重试撤销状态同步”，不重复删除/回滚。未知结果阻止盲目重发并引导核对。回执仍只存ID、版本和状态，不存模型正文、媒体或密钥。Android 的真实仓库路径继续刷新 Room 与日程闹钟；所有异步阶段复核账户/sessionEpoch，旧账户结果不能刷新新账户缓存。
+
+## SSE 流式对话与情境联动（2026-12-06）
+
+流式端点和 `AssistantUIContext` 的唯一生成契约见 [API / SSE 规范](04-api-and-realtime-contracts.md)。旧消息 POST、单次快录和既有业务确认流程继续可用；流式异常不自动降级重发可能已提交的轮次。停止或断流时移除临时回复、恢复原文字及附件，并引导刷新历史核对。只有完整 `done.response` 进入正式消息列表/查询缓存并显示可执行的提案；提交成功但最终帧丢失时，以服务端历史为准。
+
+### Web 流消费和状态所有权
+
+`queries.ts` 通过生成端点的 `apiClient.POST(..., { parseAs: "stream" })` 读取 Fetch `ReadableStream`，沿用现有 Bearer、Cookie、401 单飞刷新和账户/sessionEpoch 隔离；认证刷新等待期间取消的请求不再重发。`assistant-stream.ts` 处理 UTF-8 分片、CRLF、多行 data、心跳注释、未知事件、格式错误与未完成 EOF；显式 `AbortController` 取消 reader，卸载/关面板/切账号中止当前流。`done` 还校验消息角色、当前会话 ID 和不重复的消息 ID，避免错误结果污染缓存。
+
+转写立即附在临时用户气泡，工具步骤显示运行中标签或完成耗时，文本增量通过 `AssistantMarkdown` 安全增长；期间发送按钮变为“停止生成”。终态清除临时步骤和文本，保留原有本地媒体预览、录音权限/清理、重挂载隔离与 API 密钥清理。430px 侧栏、760px 宽屏及 900px 以下手机抽屉保持原布局。
+
+`stores/assistant-bridge-store.ts` 仅在内存保存三类临时桥接状态：生成类型的 `uiContext`，只读 `ghostPreview`，以及带一次性 ID 的 `launchRequest`。壳层同步 route，日历同步本地聚焦日和所选日程，团队页同步工作区，精力页同步所查看日期；登出或账号/sessionEpoch 改变立即清空。发送时快照当前五个可选字段。输入框上方有日期/选中项时展示可关闭上下文胶囊；清除保留当前 route，移除日期、选择和工作区提示。
+
+日程详情“让 AI 调整此日程”带日期/选中项拉起并预填；精力页、日历过载横幅和壳层过载提示仅在服务端真实返回 `overloadAlert` 时显示减负入口，写入情境请求并可自动发送。助手观察并消费单次 launch，避免重复发送；页面提示不构造本地过载判断，也不重算精力、冲突或排程。
+
+### Web 日历幽灵预览
+
+五种待确认提案 `create_schedule`、`update_schedule`、`cancel_schedule`、`apply_rescue`、`confirm_meeting` 可在悬停时预览，或用“在日历预览”固定显示并导航到目标本地日期的日视图。预览以服务端提案/Diff 为输入，复用 `calendar-layout.ts` 的时间投影，在日/周时间地图叠加半透明虚线块；新建/会议标“拟新增”，改期/救援展示灰色删除线原时段和主色/琥珀目标时段，取消展示警示红原时段。
+
+幽灵块显式 `pointer-events: none`，不提供拖动、点击、表单或业务写入。未固定悬停离开、取消固定、提案执行/忽略、状态变为已保存或结果不明、提案卸载、助手关闭及账号变更会清除相应预览；完整 `done` 才提供正式提案。日历仅展示服务端时间与差异，不复制冲突计算或重排算法。
+
+### Android 流与情境拉起
+
+`AssistantStreamClient` 从原有带 `AuthInterceptor` / `TokenAuthenticator` 的 OkHttpClient 派生，`readTimeout(0)` 允许长流，保留认证会话绑定，并关闭连接失败自动重试和重定向。`callbackFlow` 在 `Dispatchers.IO` 读取 SSE 分帧；取消/终态通过 `awaitClose` 执行 `call.cancel()` 和 reader Job 清理。`AssistantViewModel` 以 `streamingTranscript`、`liveTools`、`streamingContent` 展示过程，“停止”取消本轮 Job 并恢复输入；账号/会话归属和 pending-turn ID 阻止迟到事件污染新会话，完整结果校验角色和会话后才更新历史。
+
+`AssistantHostNavigator` 将日期、选中项和预填/自动发送请求放入进程内 `AssistantLaunchBridge`，按用户 ID 与 auth sessionEpoch 绑定，并只向 QuickCaptureActivity Intent 传随机一次性 token；消费后删除，不通过可导出的 Intent 直接信任任意情境/自动发送文本。日历/日程入口带入生成的 `AssistantUIContext`，精力页仅在服务端存在过载预警时提供减负入口，输入区可清除上下文。已有分享、录音、悬浮窗生命周期及业务回执继续沿用原路径。
+
+验收脚本 `e2e/assistant-stream.pw.ts` 使用本地 HTTP 分段流验证文本在 `done` 前增长、工具/转写、停止断连和错误/截断恢复；`e2e/ai-assistant.pw.ts` 使用固定数据验证提案预览导航、只读幽灵及显式确认。流式截图为 `apps/web/.impeccable/review/assistant-stream-{desktop,mobile}.png`。这些是固定数据和本地流的客户端证据，真实 Provider、Android 真机权限/网络/外观尚未验证。最终实测门禁与文件清单集中在 [SSE 与情境联动交付记录](plans/2026-12-06-assistant-stream-delivery.md)。
+
+## 对话助手与 BYOK 客户端（2026-12-06）
+
+Web 的 `features/assistant/` 使用生成类型与统一 apiClient；右下角 FAB、文案为“打开 AI 调度助手”的命令和 Ctrl/⌘+Shift+A 打开对话助手。`AssistantSurface` 在 `>= 900px` 时使用非模态右侧停靠面板，默认宽 430px，可切换 760px 宽屏；不铺设阻断工作台的全屏遮罩，点击左侧不会关闭助手。`< 900px` 时使用全宽模态底部抽屉，高度为 `min(92dvh, 960px)`。Esc 和关闭按钮仍经过未发送内容的放弃确认。紧凑工具栏合并会话切换、新建和删除，带状态点的模型胶囊直接打开 API 调配；设置页和偏好抽屉提供相同入口。“单次快录”移至“更多”，底部保留手动新建和确认提示。
+
+首屏快捷问题点击即发送。发送立即清空输入框，显示含本地附件的乐观用户消息与“正在查阅日程与精力数据…”状态；失败移除乐观轮次并恢复原文字和附件，提示先核对可能已送达的历史。对话自动滚到底部，减少动态效果时直接滚动。`AssistantMarkdown` 以 React 文本节点支持段落、加粗、行内代码、有序/无序列表和引用，不使用 HTML 注入，不激活模型输出中的链接。图片选择、粘贴和拖放复用快录压缩；输入区显示 48×48px 缩略图、移除按钮和拖拽高亮。语音显示时长与本地 Blob URL 试听，卸载时撤销 URL；录音显示状态与 60 秒倒计时。原始媒体只留当前挂载会话，历史跨端读取文字、转写及附件元数据，不从服务端恢复缩略图或音频。按账户 ID 和 sessionEpoch 隔离缓存、未发输入及请求，过期响应不落入新账户。
+
+提案卡片覆盖五种业务操作，以 3px 左侧语义色条、图标和动作文字共同区分新建、修改、取消、救援和团队会议；精力建议使用服务端 tier 胶囊并保留来源说明。修改与救援用删除线旧时段 → 加粗新时段迁移行展示，救援额外显示原因标签。新建默认折叠“微调日程”，编辑后突出“核对冲突并更新”，必须重新获取服务端冲突/精力建议；超过 5 分钟的旧建议需刷新，硬冲突阻止执行，软重叠需显式勾选。修改/取消比较原版本，事务端再次检查版本。团队会议通过已有 workspace 查询缓存映射工作区名称，缺失时显示“当前团队工作区”，不为显示名称新增 OpenAPI 字段。确认前不写业务数据；确认后刷新日程、精力、团队与会话缓存。回执只保存属主/提案/资源 ID 和状态，不保存正文或密钥。业务已成功但状态标记失败时只允许同步状态；未知结果暂停重复执行并提示核对日历。新建提案跨设备使用同一幂等键。
+
+Android 的 `feature/assistant/AssistantSheetContent.kt` 为主 App、透明 QuickCaptureActivity 和全局悬浮窗共享界面，沿用原截图/分享/录音所有权与生命周期。紧凑两行头部提供模型胶囊直达 API、会话选择及新建/刷新/删除。`AssistantState.pendingTurn` 保存乐观轮次，立即清空输入、失败恢复文字与媒体；快捷问题直发，`LazyColumn` 随消息和 pending 状态滚底。`AssistantMarkdown` 使用 `AnnotatedString` 绘制安全文本子集；本地解码图片为 48dp 缩略图，语音显示时长和移除入口，录音显示剩余秒数。历史只展示服务端附件元数据，Android 当前没有音频试听控件。
+
+`AssistantTimeFormatter` 将原日程、修改、冲突、会议和救援 Diff 按账号时区显示为中文日期、星期与时段；跨日显示两端日期。折叠微调通过 Material 3 日期选择器和 24 小时时间选择器更新内部 `OffsetDateTime`，不存在的夏令时时间明确拒绝，重复时间优先沿用原偏移。提案沿用语义色条、图标、精力分档与时段迁移行；工作区名称来自 `WorkspaceRepository.cachedWorkspaceNames`，无法映射时使用同一文字兜底。普通新建和修改由卡内“确认执行”提交；取消、救援和团队会议增加二次确认，5 分钟重检、硬冲突和软重叠同意仍保留。AssistantApi 来自 OpenAPI 生成并由 Hilt 注入；确认通过现有 ScheduleRepository / WorkspaceRepository，因此 Room 缓存与 ScheduleAlarmScheduler 仍走原路径，`ActionReceiptStore` 继续限制重复执行与仅重试状态同步。
+
+双端 API 调配默认展示已保存配置列表与“添加模型配置”，仅添加/编辑时展开表单，空列表自动展开；加载失败不伪装为空列表。卡片按配置显示图文、语音、ASR 或纯文本能力。API Key 和 ASR Key 各有显隐按钮，只作用于本次输入；保存后只返回掩码，编辑留空保留密钥。Android 的独立 ASR 默认折叠并说明手机 M4A 与服务商容器限制；离开配置调用 `clearProviderSecrets()`，Web 关闭/取消、保存及账户切换清理表单密钥。预设同步使用 DeepSeek `deepseek-chat`、DashScope `qwen-vl-plus` 并默认开启视觉；模板可编辑，不保证账号额度、模型可用性或实际能力。测试、启用和系统默认回退继续使用原接口。
+
+录音容器能力由服务端声明。Web 转为16kHz单声道WAV；Android M4A 需要 Gemini 或支持该容器的独立 ASR，能力不符时明确禁用语音入口。Android14后台麦克风限制继续通过可见 Activity 录音处理，overlay service 只用 specialUse 前台服务，不伪造后台麦克风权限成功。
+
+全局悬浮球使用主题内 `AutoAwesome` 矢量图标；收起且无人触摸时等待 3 秒，再淡至 `alpha=0.65` 并从 8dp 边距贴近屏幕边缘，触摸恢复全亮与可操作位置。拖动松手使用可打断的 `ValueAnimator` 缓动贴边，展开/收起有轻量过渡；拖动时显示独立圆形关闭目标，命中后松手关闭悬浮球、保存停用状态并提示可在设置重新开启。取消手势不会提交关闭。系统禁用动画时直接完成状态变化；销毁和屏幕配置改变清理动画、延迟任务及关闭目标。
+
+此前 P0/P1/P2 纯 UI 升级只修改双端表现层，未修改当时的后端或 OpenAPI；其历史浏览器截图为 `apps/web/.impeccable/review/assistant-ui-*.png` 的固定数据验收材料，不代表真实 Provider 连通或 Android 真机外观、权限与手势结果。该轮门禁、文件清单与真机待验项见 [助手 UI 升级交付记录](plans/2026-12-06-assistant-ui-delivery.md)；后续 SSE 契约增量以上节及其交付记录为准。
+
 > **对应目录**：[apps/web](../apps/web/README.md)、[apps/android](../apps/android/README.md)
 > **目标**：让 React Web 与 Kotlin Compose Android 在工程层级保持对等的严谨度——表现层各自发挥端优势，业务契约与状态流严格收口于后端 OpenAPI。
 
 ---
 
 ## Part A · Web 工作台架构 (`apps/web`)
+
+### AI 快速录入
+
+`features/capture` 提供 capabilities 查询、只读 parse mutation、媒体处理和多草稿确认。全局工作台右下角按钮只在正式登录态显示，命令面板与 `Ctrl / ⌘ + Shift + A` 同步登记；游客通过命令/快捷键打开登录，不请求 AI。面板延迟加载，沿用 tokens、共享 Dialog/DateTimeField、减少动态效果偏好和手机安全区。
+
+图片支持选择、拖拽及 Ctrl+V 截图，缩放至长边 1280px、白底 JPEG 0.8。MediaRecorder 优先 WebM/Opus，回退 MP4；采集请求单声道 16kHz，并在浏览器内解码、重采样为实际 16kHz 单声道 PCM WAV 后上传，避免把浏览器未遵循的采样约束冒充已满足。60 秒自动停止，结束/关闭释放麦克风；媒体仅留内存，转换/权限失败显示原因。
+
+确认卡片可选中、编辑标题/起止/截止/分类/认知负荷/灵活度，展示自动补齐、冲突及真实精力来源。修改后须重新解析；多轮请求排除已保存和结果不明的条目。创建复用日程创建函数并失效 schedule/energy/review 缓存；逐项保存回执保留，网络或 5xx 结果不明时停止剩余批次。`trigger_rescue` 禁止直接创建，通过 calendar rescue 参数预填任务、时长、负荷与截止时间，用户仍需点击生成与应用。账户/会话 epoch 切换清空媒体和草稿，旧响应不能流入新账号。无 AI 时保留手动新建入口。
 
 ### 实际专注与云端偏好（Batch 2）
 
@@ -24,7 +102,8 @@ apps/web/src/
 │   ├── client.ts            # openapi-fetch 实例 + 401 自动 refresh 拦截器
 │   └── ws.ts                # WebSocket 连接与断线重连控制器
 ├── stores/
-│   └── auth-store.ts        # 当前用户会话与主题模式（Zustand，不存业务日程列表）
+│   ├── auth-store.ts        # 当前用户会话与主题模式（Zustand，不存业务日程列表）
+│   └── assistant-bridge-store.ts # 仅内存 UI 情境、只读预览与一次性拉起请求
 ├── features/
 │   ├── auth/                # 登录/注册视图与路由守卫
 │   ├── focus/               # 今日专注计时与实时精力状态条
@@ -41,7 +120,7 @@ apps/web/src/
 ```
 
 ### 2. 状态分层与缓存一致性
-- **服务端状态全归 TanStack Query**：按结构化 Query Key 管理，禁止把后端数据复制到 Zustand（Zustand 仅保留内存态 `accessToken`、`user` 档案与主题状态；Web Refresh Token 交由 `HttpOnly` Cookie 自动托管，`openapi-fetch` 必须启用 `credentials: 'include'` 并实现单飞 `401 -> /auth/refresh` 队列）：
+- **服务端状态全归 TanStack Query**：按结构化 Query Key 管理，禁止把后端业务列表复制到 Zustand（Zustand 保留内存态认证、主题以及助手临时 UI 桥接提示/预览/拉起请求；Web Refresh Token 交由 `HttpOnly` Cookie 自动托管，`openapi-fetch` 必须启用 `credentials: 'include'` 并实现单飞 `401 -> /auth/refresh` 队列）：
   - `['energy', 'today', day]`、`['energy', 'profile']`
   - `['schedule', 'items', from, to]`、`['schedule', 'rescue', 'history']`
   - `['workspaces']`
@@ -70,6 +149,14 @@ apps/web/src/
 ---
 
 ## Part B · Android 客户端架构 (`apps/android`)
+
+### 系统级快捷录入
+
+`feature/capture` 共用 Compose 录入内容、Hilt ViewModel、生成的 ScheduleApi 和既有 ScheduleRepository；创建后沿用今日 Room 快照与 ScheduleAlarmScheduler 更新流程。设置可显式启用全局悬浮球并跳转系统悬浮权限页；WindowManager 收起态不争抢焦点、拖动贴边，展开态支持输入法。ComposeView 绑定 lifecycle、ViewModelStore 与 saved-state owner，销毁释放。
+
+透明 QuickCaptureActivity 接收 ACTION_SEND 图片/文字，代理系统照片选择和麦克风权限；QuickCaptureTileService 提供下拉快捷磁贴兜底。录音通过可见 Activity 执行，16kHz 单声道 AAC/M4A、最长 60 秒，结束/取消/离开前台清理临时文件；长按悬浮球进入该窗口。仅当 supportedAudioMimeTypes 包含 MP4/M4A 时启用手机录音，否则说明需配置独立 ASR。悬浮 Service 只使用 specialUse 前台类型，避免 Android 14+ 后台麦克风的 while-in-use 限制；Manifest 声明 specialUse|microphone 及 subtype，但不从后台启动麦克风类型。悬浮球被系统回收后不假称持续运行，也不承诺国产 ROM 保活。
+
+图片在本机等比压缩至长边 1280px JPEG 80%，处理 EXIF 方向；附件只在活动录入会话内保存。多轮修正、自动补齐、冲突同意、精力来源和 Rescue 预填沿用服务端契约；已保存/结果不明条目保留回执且不再次解析。编辑 AI 草稿后须重新解析。会话切换取消旧操作、清空媒体/草稿，创建和缓存刷新复核账号与 epoch。网络 Call 在排队前绑定会话 generation，禁止旧请求/401 重试采用新账号令牌；刷新失效事件同样绑定 generation，不能清除随后登录的账号。系统选图及录音授权在启动时绑定会话，回调后再次复核；分享/代理的一次性输入状态留在内存 ViewModel，避免屏幕旋转重复导入。无 AI 仍有手动录入，权限拒绝可继续文字输入或系统分享。
 
 ### 1. 模块组织（Clean Architecture + Jetpack Compose）
 

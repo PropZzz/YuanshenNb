@@ -1,0 +1,6 @@
+.assistant-calendar-ghost { position: absolute; z-index: 18; inset-inline: 4px; border: 2px dashed var(--rc-primary); border-radius: 8px; padding: 5px 7px; display: flex; flex-direction: column; gap: 3px; overflow: hidden; color: var(--rc-primary); background: color-mix(in srgb, var(--rc-primary-fixed) 78%, transparent); pointer-events: none; font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.assistant-calendar-ghost strong { font-size: 12px; overflow-wrap: anywhere; }
+.assistant-calendar-ghost span { font-size: 10px; font-weight: 600; }
+.assistant-calendar-ghost[data-variant="move_from"] { color: var(--rc-on-surface-variant); border-color: var(--rc-outline); background: color-mix(in srgb, var(--rc-surface-container) 72%, transparent); text-decoration: line-through; }
+.assistant-calendar-ghost[data-kind="apply_rescue"][data-variant="move_to"] { color: var(--rc-energy-strained); border-color: var(--rc-energy-strained); background: color-mix(in srgb, var(--rc-energy-strained-bg) 78%, transparent); }
+.assistant-calendar-ghost[data-variant="cancel"] { color: var(--rc-error); border-color: var(--rc-error); background: color-mix(in srgb, var(--rc-error-container) 78%, transparent); text-decoration: line-through; }

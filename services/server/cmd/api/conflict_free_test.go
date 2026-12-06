@@ -1,0 +1,149 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/shixu-app/server/internal/api"
+	"github.com/shixu-app/server/internal/config"
+	"github.com/shixu-app/server/internal/testutil"
+)
+
+func TestConflictFreeScheduleHeaderAllowedByCORS(t *testing.T) {
+	cfg := config.Load()
+	cfg.CORSAllowedOrigins = []string{"https://workspace.example"}
+	router := NewRouter(cfg, RouterDeps{})
+	req := httptest.NewRequest("OPTIONS", "/api/v1/schedule/items", nil)
+	req.Header.Set("Origin", "https://workspace.example")
+	req.Header.Set("Access-Control-Request-Method", "POST")
+	req.Header.Set("Access-Control-Request-Headers", "X-Require-Conflict-Free")
+	res := httptest.NewRecorder()
+	router.ServeHTTP(res, req)
+	if res.Code != 204 || !strings.Contains(res.Header().Get("Access-Control-Allow-Headers"), "X-Require-Conflict-Free") {
+		t.Fatalf("strict batch header missing from CORS preflight: %d %+v", res.Code, res.Header())
+	}
+}
+
+func TestPostgresConflictFreeScheduleHTTP(t *testing.T) {
+	pool := testutil.Postgres(t)
+	cfg := config.Load()
+	router := NewRouter(cfg, newRuntimeDeps(cfg, pool))
+	call := func(method, path, token string, body any, headers map[string]string) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		req := httptest.NewRequest(method, "/api/v1"+path, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		out := httptest.NewRecorder()
+		router.ServeHTTP(out, req)
+		return out
+	}
+	expect := func(res *httptest.ResponseRecorder, status int) {
+		t.Helper()
+		if res.Code != status {
+			t.Errorf("expected %d got %d: %s", status, res.Code, res.Body.String())
+		}
+	}
+	register := func(email string) api.AuthTokensResponse {
+		res := call("POST", "/auth/register", "", api.RegisterRequest{Email: email, DisplayName: "strict", Password: "strict-test-password", Timezone: "UTC"}, nil)
+		expect(res, 201)
+		var tokens api.AuthTokensResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &tokens); err != nil {
+			t.Fatal(err)
+		}
+		return tokens
+	}
+	owner, other := register("strict@example.com"), register("other-strict@example.com")
+	start := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	input := func(at time.Time) api.CreateScheduleItemRequest {
+		return api.CreateScheduleItemRequest{Title: "flexible", Category: "routine", CognitiveLoad: "low", Flexibility: "flexible", StartAt: at, EndAt: at.Add(time.Hour)}
+	}
+	decode := func(res *httptest.ResponseRecorder) api.ScheduleItemDTO {
+		var out api.ScheduleMutationResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.Item
+	}
+	strict := map[string]string{"X-Require-Conflict-Free": "true"}
+	first := call("POST", "/schedule/items", owner.AccessToken, input(start), map[string]string{"Idempotency-Key": "first", "X-Require-Conflict-Free": "true"})
+	expect(first, 201)
+	firstItem := decode(first)
+	// Ordinary scheduling retains its existing permission to overlap flexible items.
+	ordinary := call("POST", "/schedule/items", owner.AccessToken, input(start.Add(15*time.Minute)), nil)
+	expect(ordinary, 201)
+	expect(call("POST", "/schedule/items", owner.AccessToken, input(start.Add(30*time.Minute)), strict), 409)
+	forced := input(start.Add(30 * time.Minute))
+	forced.AllowOverlap = true
+	expect(call("POST", "/schedule/items", owner.AccessToken, forced, strict), 409)
+	// A replay resolves before checking newly appeared overlap and keeps its resource.
+	replay := call("POST", "/schedule/items", owner.AccessToken, input(start), map[string]string{"Idempotency-Key": "first", "X-Require-Conflict-Free": "true"})
+	expect(replay, 200)
+	if got := decode(replay); got.ID != firstItem.ID {
+		t.Errorf("replay changed resource: %s != %s", got.ID, firstItem.ID)
+	}
+	changed := input(start)
+	changed.Title = "changed"
+	expect(call("POST", "/schedule/items", owner.AccessToken, changed, map[string]string{"Idempotency-Key": "first", "X-Require-Conflict-Free": "true"}), 409)
+	expect(call("POST", "/schedule/items", other.AccessToken, input(start), strict), 201)
+	// The last ordinary interval ends at10:15; adjacency remains half-open.
+	expect(call("POST", "/schedule/items", owner.AccessToken, input(start.Add(75*time.Minute)), strict), 201)
+	expect(call("POST", "/schedule/items", owner.AccessToken, input(start.Add(8*time.Hour)), map[string]string{"X-Require-Conflict-Free": "invalid"}), 422)
+	free := call("POST", "/schedule/items", owner.AccessToken, input(start.Add(4*time.Hour)), strict)
+	expect(free, 201)
+	freeItem := decode(free)
+	move := start.Add(20 * time.Minute)
+	end := move.Add(time.Hour)
+	allow := true
+	update := api.UpdateScheduleItemRequest{StartAt: &move, EndAt: &end, AllowOverlap: &allow}
+	versioned := map[string]string{"X-Require-Conflict-Free": "true", "X-Expected-Updated-At": freeItem.UpdatedAt.Format(time.RFC3339Nano)}
+	expect(call("PATCH", "/schedule/items/"+freeItem.ID.String(), owner.AccessToken, update, versioned), 409)
+	expect(call("PATCH", "/schedule/items/"+freeItem.ID.String(), other.AccessToken, update, strict), 404)
+	// Failed strict validation must not mutate the resource/version.
+	var stored time.Time
+	if err := pool.QueryRow(t.Context(), "SELECT start_at FROM schedule_items WHERE id=$1", freeItem.ID).Scan(&stored); err != nil || !stored.Equal(freeItem.StartAt) {
+		t.Errorf("rejected update mutated resource %v %v", stored, err)
+	}
+	newTitle := "ordinary update"
+	ordinaryUpdate := call("PATCH", "/schedule/items/"+freeItem.ID.String(), owner.AccessToken, api.UpdateScheduleItemRequest{Title: &newTitle}, nil)
+	expect(ordinaryUpdate, 200)
+	expect(call("PATCH", "/schedule/items/"+freeItem.ID.String(), owner.AccessToken, api.UpdateScheduleItemRequest{Title: &newTitle}, versioned), 409)
+	// The same target can still use the ordinary endpoint's soft overlap behavior.
+	expect(call("PATCH", "/schedule/items/"+freeItem.ID.String(), owner.AccessToken, update, nil), 200)
+	// Concurrent strict creates share the owner lock even on a previously empty interval.
+	var wg sync.WaitGroup
+	statuses := make(chan int, 2)
+	for i := range 2 {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			res := call("POST", "/schedule/items", owner.AccessToken, input(start.Add(24*time.Hour)), map[string]string{"X-Require-Conflict-Free": "true", "Idempotency-Key": fmt.Sprintf("concurrent-%d", i)})
+			statuses <- res.Code
+		}(i)
+	}
+	wg.Wait()
+	close(statuses)
+	created, conflicts := 0, 0
+	for status := range statuses {
+		if status == 201 {
+			created++
+		} else if status == 409 {
+			conflicts++
+		} else {
+			t.Errorf("concurrent strict status %d", status)
+		}
+	}
+	if created != 1 || conflicts != 1 {
+		t.Errorf("strict creates did not serialize: created%d conflicts%d", created, conflicts)
+	}
+}

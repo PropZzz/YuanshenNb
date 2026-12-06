@@ -134,7 +134,7 @@ export function createApiClient(clientOptions: CreateApiClientOptions = {}) {
 
       const currentToken = useAuthStore.getState().accessToken;
       const newToken = currentToken && currentToken !== saved.accessToken ? currentToken : await refreshSessionSingleFlight(options.fetch, saved);
-      if (!newToken || !isCurrentSession(saved) || useAuthStore.getState().accessToken !== newToken) {
+      if (!newToken || saved.request.signal.aborted || !isCurrentSession(saved) || useAuthStore.getState().accessToken !== newToken) {
         return response;
       }
 
