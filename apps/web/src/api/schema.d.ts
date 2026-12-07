@@ -583,6 +583,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 查询生理数据保留策略与待清理规模 */
+        get: operations["getRetention"];
+        /** 设置生理数据保留期限 */
+        put: operations["updateRetention"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review/summary": {
         parameters: {
             query?: never;
@@ -1918,6 +1936,25 @@ export interface components {
             /** Format: uuid */
             userId: string;
         };
+        RetentionPolicyDTO: {
+            /**
+             * Format: date-time
+             * @description 早于该时刻的原始样本将被清理
+             */
+            cutoffAt?: string;
+            /** @description 是否启用自动清理；false 表示永久保留 */
+            enabled: boolean;
+            /**
+             * Format: int64
+             * @description 按当前策略下一次清理将删除的原始样本条数；日程、目标与专注记录不计入
+             */
+            pendingSamples: number;
+            /**
+             * Format: int64
+             * @description 0 表示永久保留，非零需在 30-3650 天
+             */
+            retentionDays: number;
+        };
         ReviewEnergyDailyPoint: {
             /**
              * Format: date-time
@@ -2249,6 +2286,13 @@ export interface components {
             priority?: components["schemas"]["Priority"];
             tags?: string[];
             title?: string;
+        };
+        UpdateRetentionRequest: {
+            /**
+             * Format: int64
+             * @description 0 表示永久保留；非零需在 30-3650 天之间
+             */
+            retentionDays: number;
         };
         UpdateScheduleItemRequest: {
             allowOverlap?: boolean;
@@ -5826,6 +5870,104 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    getRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    updateRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRetentionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetentionPolicyDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
