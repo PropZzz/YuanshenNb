@@ -3537,6 +3537,39 @@
         ],
         "type": "object"
       },
+      "RetentionPolicyDTO": {
+        "additionalProperties": false,
+        "properties": {
+          "cutoffAt": {
+            "description": "早于该时刻的原始样本将被清理",
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "description": "是否启用自动清理；false 表示永久保留",
+            "type": "boolean"
+          },
+          "pendingSamples": {
+            "description": "按当前策略下一次清理将删除的原始样本条数；日程、目标与专注记录不计入",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retentionDays": {
+            "description": "0 表示永久保留，非零需在 30-3650 天",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "retentionDays",
+          "pendingSamples"
+        ],
+        "type": "object"
+      },
       "ReviewEnergyDailyPoint": {
         "additionalProperties": false,
         "properties": {
@@ -4509,6 +4542,22 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "UpdateRetentionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "retentionDays": {
+            "description": "0 表示永久保留；非零需在 30-3650 天之间",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "retentionDays"
+        ],
         "type": "object"
       },
       "UpdateScheduleItemRequest": {
@@ -9547,6 +9596,126 @@
         "summary": "删除个人心境记录",
         "tags": [
           "Planning"
+        ]
+      }
+    },
+    "/api/v1/retention": {
+      "get": {
+        "operationId": "getRetention",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "查询生理数据保留策略与待清理规模",
+        "tags": [
+          "Retention"
+        ]
+      },
+      "put": {
+        "operationId": "updateRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetentionPolicyDTO"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "设置生理数据保留期限",
+        "tags": [
+          "Retention"
         ]
       }
     },

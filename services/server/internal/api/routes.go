@@ -361,6 +361,7 @@ type RouteHandlers struct {
 	Energy     EnergyHandlers
 	Review     ReviewHandlers
 	Planning   PlanningHandlers
+	Retention  RetentionHandlers
 	Focus      FocusHandlers
 	Schedule   ScheduleHandlers
 	Capture    CaptureHandlers
@@ -441,6 +442,9 @@ func RegisterContractRoutes(humaAPI huma.API, h RouteHandlers, opts RouteOptions
 	}
 	if h.Workspaces != nil || opts.AllowUnimplementedStubs {
 		registerWorkspacesRoutes(protectedGroup, h.Workspaces)
+	}
+	if h.Retention != nil || opts.AllowUnimplementedStubs {
+		registerRetentionRoutes(protectedGroup, h.Retention)
 	}
 }
 
