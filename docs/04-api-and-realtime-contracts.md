@@ -1,5 +1,11 @@
 # 04 · REST API、SSE / WebSocket 实时推送与 OpenAPI 契约规范
 
+## 助手工具核验与真实性纠正（2026-12-07）
+
+JSON 与 SSE 共用最多六轮工具调用及一次禁用工具的最终总结请求，纠正重试也占用该请求预算，总耗时仍受 `AI_TIMEOUT` 约束。模型可在同一响应中返回多个工具调用，服务端仍逐项执行；待确认卡片只来自真实的 `propose_actions` 结果，实际业务变更继续要求用户显式确认。
+
+本轮记录成功执行的工具，并对部分中文卡片、直接写入、具体精力分数和团队空闲措辞做启发式检测；缺少提案或对应查询时，最多追加一次共享纠正提示。仍声称存在卡片而无提案时，最终回复补充“未生成卡片、尚未写入”说明；有提案却声称已写入时补充确认要求。该检测不保证覆盖全部措辞或验证数值准确性，纠正机会耗尽后也不保证模型遵从。SSE 增量是临时文本，纠正前文字可能已经发出；以 `done` 的完整响应或刷新后的持久化历史为准。
+
 ## 助手偏好与会话重命名（2026-12-06）
 
 新增接口均为 `Assistant` Tag，沿用认证与 RFC 9457 错误响应，唯一契约来自 Huma v2：
@@ -67,7 +73,7 @@ SSE 工具标签分别为“读取目标与微任务”和“读取复盘统计�
 
 ## SSE 对话与 UI 情境增量契约（2026-12-06）
 
-新增 `POST /api/v1/assistant/sessions/{id}/messages/stream`；原 `POST /api/v1/assistant/sessions/{id}/messages` 保持 JSON 请求/响应兼容。两者共用 `AssistantSendMessageRequest`、属主检查、限流、附件/能力校验、最多四轮只读工具调用和最终完整轮次事务。类型唯一来源是 Huma 的 `assistant.go` 与 `RegisterExtraSchemas`，导出 `contracts/openapi.json` 后生成 Web `schema.d.ts` 和 Android Kotlin 模型，客户端不手写替代 DTO。
+新增 `POST /api/v1/assistant/sessions/{id}/messages/stream`；原 `POST /api/v1/assistant/sessions/{id}/messages` 保持 JSON 请求/响应兼容。两者共用 `AssistantSendMessageRequest`、属主检查、限流、附件/能力校验、最多六轮工具调用和最终完整轮次事务。类型唯一来源是 Huma 的 `assistant.go` 与 `RegisterExtraSchemas`，导出 `contracts/openapi.json` 后生成 Web `schema.d.ts` 和 Android Kotlin 模型，客户端不手写替代 DTO。
 
 请求新增可选 `uiContext?: AssistantUIContext`，内部五个字段均可省略：
 
@@ -104,7 +110,7 @@ Huma 定义见 [assistant.go](../services/server/internal/api/assistant.go)，�
 
 Provider LIST/GET 返回掩码，永不返回密钥。编辑表单省略或留空 apiKey/asrApiKey 保留原密文。测试支持 providerId、config，或两者同时传入以在保留旧密钥时测试修改后的表单；测试不会保存或启用。生效顺序为个人激活配置、系统默认、禁用；原 capture capabilities 增加 configSource、activeProfileId/name、systemDefaultAvailable，原 parse 保持兼容并走同一路由。
 
-消息输入为 text、最多三个图片/音频附件、clientNow 和 timezone；输出持久化的 userMessage、assistantMessage、toolTraces 和 actionProposals。工具最多四轮，总耗时受 AI_TIMEOUT 约束；日程查询跨度最多31天。精力工具只读取已保存快照，缺失时 available=false，不凭空生成分数。团队推荐复用隐私投影与只读求解路径。会话轮次用独立 PostgreSQL 连接的 advisory lock 串行化，网络调用不持有事务或耗尽业务连接池。
+消息输入为 text、最多三个图片/音频附件、clientNow 和 timezone；输出持久化的 userMessage、assistantMessage、toolTraces 和 actionProposals。工具最多六轮，总耗时受 AI_TIMEOUT 约束；日程查询跨度最多31天。精力工具只读取已保存快照，缺失时 available=false，不凭空生成分数。团队推荐复用隐私投影与只读求解路径。会话轮次用独立 PostgreSQL 连接的 advisory lock 串行化，网络调用不持有事务或耗尽业务连接池。
 
 提案种类为 create_schedule、update_schedule、cancel_schedule、apply_rescue、confirm_meeting，初始 pending，可确认 applied 或忽略 dismissed；本轮新增 applied 转 reverted，详细规则见上节。同状态同资源重复标记幂等，非法状态转换返回409。执行必须由用户点击后调用既有业务端点。新建发送 `Idempotency-Key: proposal.id`；修改/取消发送 `X-Expected-Updated-At: item.updatedAt`（RFC3339Nano 精确版本）；救援和会议使用原有幂等键/基线/冲突校验。业务成功后单独标记提案，标记失败只重试标记。
 

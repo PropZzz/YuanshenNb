@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"github.com/google/uuid"
 	"github.com/shixu-app/server/internal/aicapture"
 	"github.com/shixu-app/server/internal/api"
 	"github.com/shixu-app/server/internal/config"
@@ -104,7 +105,7 @@ func TestNativeToolLoopBoundedAndTimeout(t *testing.T) {
 	defer server.Close()
 	tools := &fakeTools{}
 	_, err := runAgent(context.Background(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "key", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "x"}, tools)
-	if err == nil || count != 5 || tools.calls != 4 {
+	if err == nil || count != maxToolRounds+1 || tools.calls != maxToolRounds {
 		t.Fatalf("unbounded calls=%d tools=%d err=%v", count, tools.calls, err)
 	}
 }
@@ -268,6 +269,80 @@ func TestAgentReturnsActionableHintForToolInputErrorAndRedactsInternalError(t *t
 		_, err := runAgent(t.Context(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "查日程", ClientNow: time.Now(), Timezone: "Asia/Shanghai"}, tools)
 		if err != nil || leaked || !sawRedacted {
 			t.Fatalf("redaction failed: err=%v leaked=%v sawRedacted=%v", err, leaked, sawRedacted)
+		}
+	})
+}
+
+type hallucinationGuardTools struct {
+	called []string
+}
+
+func (h *hallucinationGuardTools) Execute(_ context.Context, name string, _ json.RawMessage) (any, []api.AssistantActionProposal, error) {
+	h.called = append(h.called, name)
+	if name == "propose_actions" {
+		p := api.AssistantActionProposal{ID: uuid.New(), Kind: "create_schedule", Status: "pending", Summary: "新建日程：六级训练"}
+		return map[string]any{"proposals": []any{p}}, []api.AssistantActionProposal{p}, nil
+	}
+	return map[string]any{"available": true, "score": 68}, nil, nil
+}
+
+func TestAgentAntiHallucinationGuardrails(t *testing.T) {
+	t.Run("nudges_missing_propose_actions_card_claim", func(t *testing.T) {
+		round := 0
+		sawNudge := false
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			round++
+			raw, _ := io.ReadAll(r.Body)
+			switch round {
+			case 1:
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "卡片已经生成，请查看下面的方案卡片。"}}}})
+			case 2:
+				sawNudge = strings.Contains(string(raw), "尚未成功调用 propose_actions")
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "p1", "type": "function", "function": map[string]any{"name": "propose_actions", "arguments": `{"actions":[{"kind":"create_schedule"}]}`}}}}}}})
+			default:
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "**明天上午 9:00 安排六级训练**，方案在下面卡片里，确认后生效。"}}}})
+			}
+		}))
+		defer server.Close()
+		tools := &hallucinationGuardTools{}
+		out, err := runAgent(t.Context(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "帮我排一下六级", ClientNow: time.Now(), Timezone: "Asia/Shanghai"}, tools)
+		if err != nil || !sawNudge || len(out.Proposals) != 1 {
+			t.Fatalf("missing card claim not recovered: err=%v sawNudge=%v proposals=%+v", err, sawNudge, out.Proposals)
+		}
+	})
+
+	t.Run("discloses_when_still_no_card_after_nudge", func(t *testing.T) {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "卡片已经生成，请查看下面的方案卡片。"}}}})
+		}))
+		defer server.Close()
+		out, err := runAgent(t.Context(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "帮我排日程", ClientNow: time.Now(), Timezone: "Asia/Shanghai"}, &hallucinationGuardTools{})
+		if err != nil || len(out.Proposals) != 0 || !strings.Contains(out.Content, "未能生成可点击的日程提案卡片") {
+			t.Fatalf("stubborn card hallucination not disclosed: err=%v content=%q", err, out.Content)
+		}
+	})
+
+	t.Run("nudges_unverified_energy_score_claim", func(t *testing.T) {
+		round := 0
+		sawNudge := false
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			round++
+			raw, _ := io.ReadAll(r.Body)
+			switch round {
+			case 1:
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "你现在精力 85 分，状态很好。"}}}})
+			case 2:
+				sawNudge = strings.Contains(string(raw), "get_energy_context")
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "tool_calls": []any{map[string]any{"id": "e1", "type": "function", "function": map[string]any{"name": "get_energy_context", "arguments": `{"day":"2026-12-07"}`}}}}}}})
+			default:
+				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"message": map[string]any{"role": "assistant", "content": "**当前精力 68 分**，整体状态比较稳。"}}}})
+			}
+		}))
+		defer server.Close()
+		tools := &hallucinationGuardTools{}
+		out, err := runAgent(t.Context(), aicapture.ResolvedProvider{Config: config.Config{AIProvider: "openai_compat", AIOpenAIBaseURL: server.URL, AIOpenAIAPIKey: "k", AIOpenAIModel: "m"}, Client: server.Client()}, nil, api.AssistantSendMessageRequest{Text: "我现在精力怎么样", ClientNow: time.Now(), Timezone: "Asia/Shanghai"}, tools)
+		if err != nil || !sawNudge || len(tools.called) != 1 || tools.called[0] != "get_energy_context" || !strings.Contains(out.Content, "68 分") {
+			t.Fatalf("unverified energy claim not caught: err=%v sawNudge=%v called=%v out=%+v", err, sawNudge, tools.called, out)
 		}
 	})
 }
