@@ -9,15 +9,24 @@ import (
 	"testing"
 )
 
-func TestPostgresMigrations0001Through0007AndFocusDownUp(t *testing.T) {
+func TestPostgresMigrationsReapplyFocusGeneration(t *testing.T) {
 	_, file, _, _ := runtime.Caller(0)
 	dir := filepath.Join(filepath.Dir(file), "..", "..", "migrations")
-	files, err := filepath.Glob(filepath.Join(dir, "*.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(files) != 7 {
-		t.Fatalf("expected migrations 0001–0007, found %d", len(files))
+
+	// 迁移会随迭代持续增加，这里只断言关键世代存在，不锁定总数，
+	// 避免新增迁移（如 0008 数据保留策略）时产生与本次改动无关的失败。
+	for _, name := range []string{
+		"0001_init.sql",
+		"0002_ws_tickets.sql",
+		"0003_schedule_presentation.sql",
+		"0004_personal_planning_and_mood.sql",
+		"0005_focus_sessions_and_preferences.sql",
+		"0006_ai_assistant_and_provider_configs.sql",
+		"0007_assistant_preferences.sql",
+	} {
+		if _, statErr := os.Stat(filepath.Join(dir, name)); statErr != nil {
+			t.Fatalf("缺少迁移 %s: %v", name, statErr)
+		}
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, "0005_focus_sessions_and_preferences.sql"))
 	if err != nil {
