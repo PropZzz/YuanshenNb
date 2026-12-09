@@ -19,24 +19,30 @@ function presetNote(days: number) {
   if (days === 180) return "半年";
   return "一年";
 }
-function formatDays(days: number) {
+export function formatRetentionDays(days: number) {
   if (days % 365 === 0) return `${days / 365} 年`;
   if (days % 30 === 0) return `${days / 30} 个月`;
   return `${days} 天`;
 }
 
-/**
- * 生理数据保留策略设置。
- * 默认关闭（永久保留）；启用后只清理超期的原始样本，
- * 日程、目标、专注记录与精力快照由后端保证不被触碰。
- */
-export function RetentionSettings() {
-  const cache = useQueryClient();
-  const policy = useQuery({
+/** 供抽屉入口显示当前状态，与卡片共用同一份缓存。
+ *  enabled=false 时只在抽屉关闭期间跳过请求，打开后自动拉取。 */
+export function useRetentionPolicy(enabled = true) {
+  return useQuery({
     queryKey: queryKeys.retention.policy,
     queryFn: async () => unwrap(await apiClient.GET("/api/v1/retention")),
     staleTime: 30_000,
+    enabled,
   });
+}
+
+/**
+ * 保留策略编辑器本体（不含外壳）。
+ * 卡片版与弹窗版共用，避免两处维护同一套交互。
+ */
+function RetentionEditor({ onSaved }: { onSaved?: () => void }) {
+  const cache = useQueryClient();
+  const policy = useRetentionPolicy();
   const [draft, setDraft] = useState<number | null>(null);
   const [custom, setCustom] = useState(false);
   const [customText, setCustomText] = useState("45");
@@ -49,6 +55,7 @@ export function RetentionSettings() {
       setDraft(null);
       setPurged(null);
       void cache.invalidateQueries({ queryKey: queryKeys.retention.policy });
+      onSaved?.();
     },
   });
   const purge = useMutation({
@@ -60,7 +67,7 @@ export function RetentionSettings() {
     },
   });
 
-  if (policy.isPending) return <article className="settings-retention-card surface-card"><LoadingState label="正在读取数据保留策略" /></article>;
+  if (policy.isPending) return <LoadingState label="正在读取数据保留策略" />;
 
   // 用 ?? 兜底：接口异常或字段缺失时退化为"未启用 + 0 条"，
   // 而不是让 undefined 传到 toLocaleString 上直接崩掉整页。
@@ -83,16 +90,11 @@ export function RetentionSettings() {
     if (customValid) setDraft(customNumber);
   }
 
-  return <article className="settings-retention-card surface-card">
-    <div className="settings-section-heading">
-      <span className="settings-section-icon"><Database size={19} /></span>
-      <div><h2>数据保留与清理</h2><p>原始生理数据到期自动清理；日程、目标与专注记录永久保留。</p></div>
-    </div>
-
+  return <>
     <div className="settings-retention-options" role="radiogroup" aria-label="原始生理数据保留期限">
       {PRESETS.map(days => <label key={days} className={!custom && current === days ? "selected" : ""}>
         <input type="radio" name="retention-days" checked={!custom && current === days} disabled={disabled} onChange={() => pick(days)} />
-        <strong>{days === 0 ? "永久保留" : formatDays(days)}</strong>
+        <strong>{days === 0 ? "永久保留" : formatRetentionDays(days)}</strong>
         <small>{presetNote(days)}</small>
       </label>)}
       <label className={custom ? "selected" : ""}>
@@ -116,7 +118,7 @@ export function RetentionSettings() {
     <div className="settings-retention-summary">
       <span>{current === 0
         ? "当前为永久保留，不会自动清理任何原始样本。"
-        : <>按当前设置，下一次清理将删除 <b>{pending.toLocaleString("zh-CN")}</b> 条原始样本（早于 {formatDays(current)}）。</>}</span>
+        : <>按当前设置，下一次清理将删除 <b>{pending.toLocaleString("zh-CN")}</b> 条原始样本（早于 {formatRetentionDays(current)}）。</>}</span>
     </div>
 
     <InlineError error={policy.error ?? save.error ?? purge.error} />
@@ -136,7 +138,7 @@ export function RetentionSettings() {
 
     <Dialog open={confirmOpen} onOpenChange={next => { if (!purge.isPending) setConfirmOpen(next); }} width={400}
       title="立即清理原始生理样本？"
-      description={`将删除 ${pending.toLocaleString("zh-CN")} 条早于 ${current === 0 ? "—" : formatDays(current)} 的原始样本，清理后无法恢复。`}
+      description={`将删除 ${pending.toLocaleString("zh-CN")} 条早于 ${current === 0 ? "—" : formatRetentionDays(current)} 的原始样本，清理后无法恢复。`}
       footer={<>
         <Button variant="ghost" disabled={purge.isPending} onClick={() => setConfirmOpen(false)}>取消</Button>
         <Button variant="danger" pending={purge.isPending} onClick={() => purge.mutate()}>确认清理</Button>
@@ -145,5 +147,24 @@ export function RetentionSettings() {
         <AlertTriangle size={15} />日程、目标、专注记录与精力曲线不受影响。
       </p>
     </Dialog>
+  </>;
+}
+
+/** 卡片形态：用于 /settings 的账户设置页。 */
+export function RetentionSettings() {
+  return <article className="settings-retention-card surface-card">
+    <div className="settings-section-heading">
+      <span className="settings-section-icon"><Database size={19} /></span>
+      <div><h2>数据保留与清理</h2><p>原始生理数据到期自动清理；日程、目标与专注记录永久保留。</p></div>
+    </div>
+    <RetentionEditor />
   </article>;
+}
+
+/** 弹窗形态：用于「我的」页右侧的偏好抽屉入口。 */
+export function RetentionDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }} width={460} className="retention-dialog"
+    title="数据保留与清理" description="原始生理数据到期自动清理；日程、目标与专注记录永久保留。">
+    <RetentionEditor onSaved={onClose} />
+  </Dialog>;
 }
