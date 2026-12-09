@@ -5,8 +5,13 @@ import androidx.lifecycle.viewModelScope
 import app.shixu.core.data.AppSessionState
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.data.EnergyRepository
+import app.shixu.core.data.LocalScheduleRecord
+import app.shixu.core.data.ScheduleFlushResult
 import app.shixu.core.data.ScheduleRepository
+import app.shixu.core.data.ScheduleWriteResult
+import app.shixu.core.database.PendingScheduleMutationEntity
 import app.shixu.core.network.ApiResult
+import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.ErrorMessageMapper
 import app.shixu.core.network.ShixuWebSocketManager
 import app.shixu.core.network.WsEvent
@@ -25,7 +30,9 @@ import app.shixu.core.network.generated.models.SchedulePresentation
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.UpdateScheduleItemRequest
 import app.shixu.core.network.generated.models.UrgentTaskDTO
+import app.shixu.core.ui.components.ShixuFormatters
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +41,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -101,11 +110,15 @@ data class CalendarUiState(
     val showEnergyOverlay: Boolean = true,
     val dayItems: List<ScheduleItemDTO> = emptyList(),
     val rangeItems: List<ScheduleItemDTO> = emptyList(),
+    val syncStatesByItemId: Map<UUID, String> = emptyMap(),
     val energy: EnergyTodayResponse? = null,
     val isLoading: Boolean = false,
     val hasCompleteRange: Boolean = false,
     val rangeError: String? = null,
-    val isOfflineReadOnly: Boolean = false,
+    val isOffline: Boolean = false,
+    val pendingSyncCount: Int = 0,
+    val conflictMutations: List<PendingScheduleMutationEntity> = emptyList(),
+    val isSyncingQueue: Boolean = false,
     val baselineVersion: String? = null,
     val userZoneId: ZoneId = ZoneId.systemDefault(),
     val feedback: CalendarFeedback? = null,
@@ -113,12 +126,14 @@ data class CalendarUiState(
     val rescue: RescueSheetState = RescueSheetState(),
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ScheduleViewModel @Inject constructor(
     private val scheduleRepository: ScheduleRepository,
     private val energyRepository: EnergyRepository,
     private val authRepository: AuthRepository,
     private val wsManager: ShixuWebSocketManager,
+    private val connectivityObserver: ConnectivityObserver,
     private val clock: () -> Instant,
 ) : ViewModel() {
 
@@ -132,13 +147,21 @@ class ScheduleViewModel @Inject constructor(
 
     private data class Window(
         val key: WindowKey,
-        val items: List<ScheduleItemDTO>? = null,
+        val hasFetched: Boolean = false,
         val isLoading: Boolean = false,
         val error: String? = null,
         val isOffline: Boolean = false,
     )
 
     private data class DatedEnergy(val accountId: UUID, val response: EnergyTodayResponse)
+
+    private data class SyncStatusSnapshot(
+        val repoOffline: Boolean,
+        val baseline: String?,
+        val isOnline: Boolean,
+        val pendingCount: Int,
+        val conflicts: List<PendingScheduleMutationEntity>,
+    )
 
     private val selectionFlow = MutableStateFlow(Selection())
     private val showEnergyOverlayFlow = MutableStateFlow(true)
@@ -147,23 +170,41 @@ class ScheduleViewModel @Inject constructor(
     private val rescueFlow = MutableStateFlow(RescueSheetState())
     private val windowFlow = MutableStateFlow<Window?>(null)
     private val datedEnergyFlow = MutableStateFlow<DatedEnergy?>(null)
+    private val syncingQueueFlow = MutableStateFlow(false)
     private var refreshJob: Job? = null
     private var energyRefreshJob: Job? = null
+
+    private val userIdFlow = authRepository.sessionState
+        .map { (it as? AppSessionState.Authenticated)?.user?.id }
+        .distinctUntilChanged()
+
+    private val cachedRecordsFlow = userIdFlow.flatMapLatest { userId ->
+        if (userId == null) flowOf(emptyList()) else scheduleRepository.observeCachedRecordsForUser(userId)
+    }
+
+    private val pendingSyncCountFlow = userIdFlow.flatMapLatest { userId ->
+        if (userId == null) flowOf(0) else scheduleRepository.observePendingMutationCount(userId)
+    }
+
+    private val conflictMutationsFlow = userIdFlow.flatMapLatest { userId ->
+        if (userId == null) flowOf(emptyList()) else scheduleRepository.observeConflictMutations(userId)
+    }
 
     private val calendarContent = combine(
         selectionFlow,
         windowFlow,
         datedEnergyFlow,
         authRepository.sessionState,
-        scheduleRepository.observeCachedItems(),
-    ) { selection, window, datedEnergy, session, cached ->
+        cachedRecordsFlow,
+    ) { selection, window, datedEnergy, session, cachedRecords ->
         val zone = zoneFor(session)
         val today = clock().atZone(zone).toLocalDate()
         val day = selection.day ?: today
         val range = selection.view.range(day, selection.scale)
         val accountId = (session as? AppSessionState.Authenticated)?.user?.id
         val activeWindow = window?.takeIf { it.key == accountId?.let { id -> WindowKey(id, zone, range) } }
-        val rangeItems = range.itemsInRange((activeWindow?.items ?: cached).filter { it.userId == accountId }, zone)
+        val rangeItems = range.itemsInRange(cachedRecords.map { it.item }, zone)
+        val syncStatesByItemId = cachedRecords.associate { it.item.id to it.syncState }
 
         CalendarUiState(
             selectedDay = day,
@@ -173,28 +214,52 @@ class ScheduleViewModel @Inject constructor(
             range = range,
             dayItems = CalendarRange.day(day).itemsInRange(rangeItems, zone),
             rangeItems = rangeItems,
+            syncStatesByItemId = syncStatesByItemId,
             energy = datedEnergy?.takeIf {
                 it.accountId == accountId && it.response.localDay == day && day != today && it.response.timezone == zone.id
             }?.response,
             isLoading = accountId != null && (activeWindow == null || activeWindow.isLoading),
-            hasCompleteRange = activeWindow?.items != null && activeWindow.error == null,
+            hasCompleteRange = activeWindow?.hasFetched == true && activeWindow.error == null,
             rangeError = activeWindow?.error,
-            isOfflineReadOnly = activeWindow?.isOffline == true,
+            isOffline = activeWindow?.isOffline == true,
             userZoneId = zone,
         )
     }
 
+    private val syncStatusFlow = combine(
+        scheduleRepository.isOfflineReadOnly,
+        scheduleRepository.baselineVersion,
+        connectivityObserver.isOnline,
+        pendingSyncCountFlow,
+        conflictMutationsFlow,
+    ) { repoOffline, baseline, isOnline, pendingCount, conflicts ->
+        SyncStatusSnapshot(
+            repoOffline = repoOffline,
+            baseline = baseline,
+            isOnline = isOnline,
+            pendingCount = pendingCount,
+            conflicts = conflicts,
+        )
+    }
+
     private val calendarStatus = combine(
-        calendarContent, showEnergyOverlayFlow, energyRepository.todayEnergy,
-        scheduleRepository.isOfflineReadOnly, scheduleRepository.baselineVersion,
-    ) { calendar, showEnergy, todayEnergy, offline, baseline ->
+        calendarContent,
+        showEnergyOverlayFlow,
+        energyRepository.todayEnergy,
+        syncStatusFlow,
+        syncingQueueFlow,
+    ) { calendar, showEnergy, todayEnergy, syncStatus, isSyncingQueue ->
+        val effectiveOffline = !syncStatus.isOnline || calendar.isOffline || syncStatus.repoOffline
         calendar.copy(
             showEnergyOverlay = showEnergy,
             energy = calendar.energy ?: todayEnergy?.takeIf {
                 calendar.selectedDay == calendar.today && it.localDay == calendar.today && it.timezone == calendar.userZoneId.id
             },
-            isOfflineReadOnly = calendar.isOfflineReadOnly || offline,
-            baselineVersion = baseline,
+            isOffline = effectiveOffline,
+            pendingSyncCount = syncStatus.pendingCount,
+            conflictMutations = syncStatus.conflicts,
+            isSyncingQueue = isSyncingQueue,
+            baselineVersion = syncStatus.baseline,
         )
     }
 
@@ -254,7 +319,86 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun refresh() {
-        refreshWindow(forceSchedule = true)
+        refreshWindow(forceSchedule = true, syncPendingFirst = true)
+    }
+
+    fun syncPendingNow() {
+        if (syncingQueueFlow.value) return
+        viewModelScope.launch {
+            syncingQueueFlow.value = true
+            try {
+                if ((authRepository.sessionState.value as? AppSessionState.Authenticated)?.isOfflineMode == true) {
+                    authRepository.refreshProfile()
+                }
+                when (val result = scheduleRepository.flushPendingMutations()) {
+                    ScheduleFlushResult.Empty -> {
+                        feedbackFlow.value = CalendarFeedback("当前没有待同步的本地日程")
+                    }
+
+                    ScheduleFlushResult.Unauthenticated -> {
+                        feedbackFlow.value = CalendarFeedback("请先登录后再同步", isError = true)
+                    }
+
+                    is ScheduleFlushResult.Completed -> {
+                        refreshWindow(forceSchedule = true)
+                        feedbackFlow.value = if (result.conflictCount > 0) {
+                            CalendarFeedback(
+                                "已同步 ${result.syncedCount} 项，${result.conflictCount} 项存在同步冲突需处理",
+                                isError = true,
+                            )
+                        } else {
+                            CalendarFeedback("已同步 ${result.syncedCount} 项本地日程")
+                        }
+                    }
+
+                    is ScheduleFlushResult.RetryableFailure -> {
+                        feedbackFlow.value = CalendarFeedback("同步暂缓：${result.reason}", isError = true)
+                    }
+                }
+            } finally {
+                syncingQueueFlow.value = false
+            }
+        }
+    }
+
+    fun retryConflict(mutationId: Long, forceAllowOverlap: Boolean = false) {
+        if (syncingQueueFlow.value) return
+        viewModelScope.launch {
+            syncingQueueFlow.value = true
+            try {
+                when (val result = scheduleRepository.retryConflictMutation(mutationId, forceAllowOverlap)) {
+                    ScheduleFlushResult.Empty -> {
+                        feedbackFlow.value = CalendarFeedback("冲突项已不存在")
+                    }
+
+                    ScheduleFlushResult.Unauthenticated -> {
+                        feedbackFlow.value = CalendarFeedback("请先登录后再重试", isError = true)
+                    }
+
+                    is ScheduleFlushResult.Completed -> {
+                        refreshWindow(forceSchedule = true)
+                        feedbackFlow.value = if (result.conflictCount > 0) {
+                            CalendarFeedback("仍有 ${result.conflictCount} 项冲突，请检查冲突说明", isError = true)
+                        } else {
+                            CalendarFeedback("冲突日程已同步")
+                        }
+                    }
+
+                    is ScheduleFlushResult.RetryableFailure -> {
+                        feedbackFlow.value = CalendarFeedback("同步暂缓：${result.reason}", isError = true)
+                    }
+                }
+            } finally {
+                syncingQueueFlow.value = false
+            }
+        }
+    }
+
+    fun discardConflict(mutationId: Long) {
+        viewModelScope.launch {
+            scheduleRepository.discardConflictMutation(mutationId)
+            feedbackFlow.value = CalendarFeedback("已放弃该本地冲突修改")
+        }
     }
 
     suspend fun observeRealtimeUpdates() = coroutineScope {
@@ -271,7 +415,7 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
-    private fun refreshWindow(forceSchedule: Boolean) {
+    private fun refreshWindow(forceSchedule: Boolean, syncPendingFirst: Boolean = false) {
         val account = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
         val zone = zoneFor(account)
         val today = clock().atZone(zone).toLocalDate()
@@ -280,14 +424,41 @@ class ScheduleViewModel @Inject constructor(
         val range = selection.view.range(day, selection.scale)
         val key = WindowKey(account.user.id, zone, range)
         val previous = windowFlow.value?.takeIf { it.key == key }
-        if (forceSchedule || previous?.isLoading != true && (previous?.items == null || previous.error != null)) {
+        if (forceSchedule || previous?.isLoading != true && (previous?.hasFetched != true || previous.error != null)) {
             refreshJob?.cancel()
-            windowFlow.value = Window(key, items = previous?.items, isLoading = true, isOffline = previous?.isOffline == true)
+            windowFlow.value = Window(
+                key = key,
+                hasFetched = previous?.hasFetched == true,
+                isLoading = true,
+                isOffline = previous?.isOffline == true,
+            )
             refreshJob = viewModelScope.launch {
-                windowFlow.value = when (val result = scheduleRepository.listCalendarItems(range.startAt(zone), range.endAt(zone))) {
-                    is ApiResult.Success -> Window(key, items = result.data.items)
-                    is ApiResult.HttpError -> Window(key, items = previous?.items, error = ErrorMessageMapper.messageFor(result))
-                    is ApiResult.NetworkError -> Window(key, items = previous?.items, error = ErrorMessageMapper.messageFor(result), isOffline = result.isOffline)
+                if (syncPendingFirst) {
+                    if (account.isOfflineMode) {
+                        authRepository.refreshProfile()
+                    }
+                    scheduleRepository.flushPendingMutations()
+                }
+                val result = scheduleRepository.listCalendarItems(range.startAt(zone), range.endAt(zone))
+                windowFlow.value = when (result) {
+                    is ApiResult.Success -> Window(key = key, hasFetched = true, isLoading = false, error = null, isOffline = false)
+                    is ApiResult.HttpError -> Window(
+                        key = key,
+                        hasFetched = previous?.hasFetched == true,
+                        isLoading = false,
+                        error = ErrorMessageMapper.messageFor(result),
+                        isOffline = false,
+                    )
+                    is ApiResult.NetworkError -> Window(
+                        key = key,
+                        hasFetched = previous?.hasFetched == true,
+                        isLoading = false,
+                        error = ErrorMessageMapper.messageFor(result),
+                        isOffline = result.isOffline,
+                    )
+                }
+                if (syncPendingFirst && result is ApiResult.Success) {
+                    scheduleRepository.refreshRollingWindow(zone)
                 }
             }
         }
@@ -296,7 +467,7 @@ class ScheduleViewModel @Inject constructor(
             if (day != today && (selection.view == CalendarView.DAY || selection.view == CalendarView.WEEK || selection.view == CalendarView.LIST)) {
                 val response = energyRepository.fetchEnergyForDay(day)
                 if (response is ApiResult.Success) datedEnergyFlow.value = DatedEnergy(account.user.id, response.data)
-            } else if (day == today && energyRepository.todayEnergy.value?.localDay != day) {
+            } else if (day == today && (syncPendingFirst || energyRepository.todayEnergy.value?.localDay != day)) {
                 energyRepository.fetchTodayEnergy()
             }
         }
@@ -317,6 +488,10 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun openEditEditor(item: ScheduleItemDTO) {
+        if (item.meetingProposalId != null && uiState.value.isOffline) {
+            feedbackFlow.value = CalendarFeedback("团队会议需联网同步", isError = true)
+            return
+        }
         val zone = uiState.value.userZoneId
         val localStart = item.startAt.atZoneSameInstant(zone).toLocalTime()
         val startMin = localStart.hour * 60 + localStart.minute
@@ -386,8 +561,8 @@ class ScheduleViewModel @Inject constructor(
 
         viewModelScope.launch {
             editorFlow.update { it?.copy(isSaving = true, errorMessage = null, overlapConflictDetail = null) }
-            val result = if (existing == null) {
-                scheduleRepository.createItem(
+            if (existing == null) {
+                val writeResult = scheduleRepository.createItemOfflineFirst(
                     CreateScheduleItemRequest(
                         title = current.title.trim(),
                         notes = current.notes.trim().ifEmpty { null },
@@ -402,9 +577,14 @@ class ScheduleViewModel @Inject constructor(
                         allowOverlap = allowOverlap,
                     ),
                 )
+                handleWriteResult(writeResult, syncedMsg = "已创建并同步", queuedMsg = "已保存到本地，联网后自动同步")
             } else if (current.isTeamManagedMeeting) {
+                if (uiState.value.isOffline) {
+                    editorFlow.update { it?.copy(isSaving = false, errorMessage = "团队会议需联网同步") }
+                    return@launch
+                }
                 // 团队关联会议仅允许更新备注、提前提醒或标为已完成
-                scheduleRepository.updateItem(
+                val result = scheduleRepository.updateItem(
                     existing.id,
                     UpdateScheduleItemRequest(
                         notes = current.notes.trim(),
@@ -412,10 +592,23 @@ class ScheduleViewModel @Inject constructor(
                         status = if (current.status == ScheduleStatus.completed) ScheduleStatus.completed else null,
                     ),
                 )
+                when (result) {
+                    is ApiResult.Success -> {
+                        editorFlow.value = null
+                        feedbackFlow.value = CalendarFeedback("日程已更新并同步")
+                        refreshAfterMutation()
+                    }
+                    is ApiResult.HttpError -> {
+                        editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(result)) }
+                    }
+                    is ApiResult.NetworkError -> {
+                        editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(result)) }
+                    }
+                }
             } else {
-                scheduleRepository.updateItem(
-                    existing.id,
-                    UpdateScheduleItemRequest(
+                val writeResult = scheduleRepository.updateItemOfflineFirst(
+                    existing = existing,
+                    request = UpdateScheduleItemRequest(
                         title = current.title.trim(),
                         notes = current.notes.trim(),
                         category = current.category,
@@ -433,49 +626,70 @@ class ScheduleViewModel @Inject constructor(
                         allowOverlap = allowOverlap,
                     ),
                 )
+                handleWriteResult(writeResult, syncedMsg = "日程已更新并同步", queuedMsg = "已保存到本地，联网后自动同步")
+            }
+        }
+    }
+
+    private suspend fun handleWriteResult(
+        result: ScheduleWriteResult,
+        syncedMsg: String,
+        queuedMsg: String,
+    ) {
+        when (result) {
+            is ScheduleWriteResult.Synced -> {
+                editorFlow.value = null
+                feedbackFlow.value = CalendarFeedback(syncedMsg)
+                energyRepository.fetchTodayEnergy()
             }
 
-            when (result) {
-                is ApiResult.Success -> {
-                    editorFlow.value = null
-                    feedbackFlow.value = CalendarFeedback(if (existing == null) "已创建日程" else "日程已更新")
-                    refreshAfterMutation()
-                }
+            is ScheduleWriteResult.QueuedOffline -> {
+                editorFlow.value = null
+                feedbackFlow.value = CalendarFeedback(queuedMsg)
+            }
 
-                is ApiResult.HttpError -> {
-                    val code = result.problem?.code
-                    val msg = ErrorMessageMapper.messageFor(result)
-                    if (code == ErrorCode.CONFLICT_SCHEDULE_OVERLAP) {
-                        editorFlow.update { it?.copy(isSaving = false, overlapConflictDetail = msg, errorMessage = null) }
-                    } else {
-                        editorFlow.update { it?.copy(isSaving = false, errorMessage = msg) }
-                    }
+            is ScheduleWriteResult.HttpFailure -> {
+                val code = result.error.problem?.code
+                val msg = ErrorMessageMapper.messageFor(result.error)
+                if (code == ErrorCode.CONFLICT_SCHEDULE_OVERLAP) {
+                    editorFlow.update { it?.copy(isSaving = false, overlapConflictDetail = msg, errorMessage = null) }
+                } else {
+                    editorFlow.update { it?.copy(isSaving = false, errorMessage = msg) }
                 }
+            }
 
-                is ApiResult.NetworkError -> {
-                    editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(result)) }
-                }
+            is ScheduleWriteResult.UnexpectedFailure -> {
+                editorFlow.update { it?.copy(isSaving = false, errorMessage = result.message) }
             }
         }
     }
 
     fun deleteEditingItem() {
         val existing = editorFlow.value?.takeUnless { it.isSaving }?.editingItem ?: return
+        if (existing.meetingProposalId != null) {
+            editorFlow.update { it?.copy(errorMessage = "团队会议需在「团队」页取消或拒绝") }
+            return
+        }
         viewModelScope.launch {
             editorFlow.update { it?.copy(isSaving = true, errorMessage = null) }
-            when (val res = scheduleRepository.deleteItem(existing.id)) {
-                is ApiResult.Success -> {
+            when (val res = scheduleRepository.deleteItemOfflineFirst(existing)) {
+                is ScheduleWriteResult.Synced -> {
                     editorFlow.value = null
-                    feedbackFlow.value = CalendarFeedback("已取消日程并释放时段")
-                    refreshAfterMutation()
+                    feedbackFlow.value = CalendarFeedback("已取消日程并同步")
+                    energyRepository.fetchTodayEnergy()
                 }
 
-                is ApiResult.HttpError -> {
-                    editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
+                is ScheduleWriteResult.QueuedOffline -> {
+                    editorFlow.value = null
+                    feedbackFlow.value = CalendarFeedback("已本地取消，联网后自动同步")
                 }
 
-                is ApiResult.NetworkError -> {
-                    editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
+                is ScheduleWriteResult.HttpFailure -> {
+                    editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(res.error)) }
+                }
+
+                is ScheduleWriteResult.UnexpectedFailure -> {
+                    editorFlow.update { it?.copy(isSaving = false, errorMessage = res.message) }
                 }
             }
         }
@@ -487,6 +701,10 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun openRescueSheet(reason: RescueTriggerReason? = null) {
+        if (uiState.value.isOffline) {
+            feedbackFlow.value = CalendarFeedback("紧急救援需要联网分析并同步日程", isError = true)
+            return
+        }
         val defaultReason = reason ?: RescueTriggerReason.urgent_task
         if (defaultReason != RescueTriggerReason.urgent_task) {
             val zone = zoneFor(authRepository.sessionState.value)
@@ -609,10 +827,10 @@ class ScheduleViewModel @Inject constructor(
                         it.copy(
                             isApplying = false,
                             options = emptyList(),
-                            successMessage = "已应用「${selectedPlan.strategy.value}」救援方案并记录快照，可随时撤销",
+                            successMessage = "已采用「${ShixuFormatters.rescueStrategyLabel(selectedPlan.strategy)}」方案，可随时撤销",
                         )
                     }
-                    feedbackFlow.value = CalendarFeedback("已应用救援方案")
+                    feedbackFlow.value = CalendarFeedback("已采用调整方案")
                     refreshAfterMutation()
                     loadRescueHistory()
                 }
@@ -669,7 +887,7 @@ class ScheduleViewModel @Inject constructor(
                     rescueFlow.update {
                         it.copy(
                             undoingSnapshotId = null,
-                            successMessage = "已原子撤销该救援方案并还原受影响日程",
+                            successMessage = "已撤销此次调整并恢复原日程",
                         )
                     }
                     refreshAfterMutation()

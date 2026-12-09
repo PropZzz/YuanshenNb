@@ -1,7 +1,8 @@
 package app.shixu.core.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BatteryAlert
@@ -19,25 +21,23 @@ import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Watch
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.shixu.core.network.generated.models.Chronotype
@@ -72,33 +72,25 @@ fun rememberFreshnessBadgeSpec(
 ): FreshnessBadgeSpec {
     val semantic = LocalShixuSemanticColors.current
     val base = when (freshness) {
-        DataFreshness.live_wearable -> FreshnessBadgeSpec(
-            label = "穿戴实时同步中",
-            shortLabel = "穿戴实时",
+        DataFreshness.live_wearable, DataFreshness.recent_wearable -> FreshnessBadgeSpec(
+            label = "已同步穿戴数据",
+            shortLabel = "穿戴同步",
             icon = Icons.Outlined.Watch,
-            containerColor = semantic.positiveContainer,
-            contentColor = semantic.positive,
-        )
-
-        DataFreshness.recent_wearable -> FreshnessBadgeSpec(
-            label = "今日穿戴基线已加载",
-            shortLabel = "最近同步",
-            icon = Icons.Outlined.Watch,
-            containerColor = semantic.steadyContainer,
-            contentColor = semantic.steady,
+            containerColor = if (freshness == DataFreshness.live_wearable) semantic.positiveContainer else semantic.steadyContainer,
+            contentColor = if (freshness == DataFreshness.live_wearable) semantic.positive else semantic.steady,
         )
 
         DataFreshness.replay_demo -> FreshnessBadgeSpec(
-            label = "回放测试源（仅供演示）",
-            shortLabel = "回放测试源",
+            label = "示例数据",
+            shortLabel = "示例",
             icon = Icons.Outlined.Science,
             containerColor = semantic.warningContainer,
             contentColor = semantic.warning,
         )
 
         DataFreshness.baseline_only, null -> FreshnessBadgeSpec(
-            label = "未连接穿戴，当前为节律基线估算",
-            shortLabel = "节律基线估算",
+            label = "根据作息估算",
+            shortLabel = "作息估算",
             icon = Icons.Outlined.Timeline,
             containerColor = semantic.neutralContainer,
             contentColor = semantic.neutral,
@@ -106,7 +98,7 @@ fun rememberFreshnessBadgeSpec(
     }
     return if (isOffline) {
         base.copy(
-            label = "${base.label} · 离线缓存",
+            label = "${base.label} · 离线",
             shortLabel = "${base.shortLabel} · 离线",
         )
     } else {
@@ -123,31 +115,49 @@ fun DataFreshnessChip(
     compact: Boolean = false,
 ) {
     val spec = rememberFreshnessBadgeSpec(freshness = freshness, isOffline = isOffline)
-    AssistChip(
-        onClick = onClick,
-        modifier = modifier,
-        leadingIcon = {
+    val interactionSource = remember { MutableInteractionSource() }
+    LiquidGlassSurface(
+        modifier = modifier
+            .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.96f)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ),
+        shape = CircleShape,
+        strong = false,
+        elevation = 1.dp,
+        containerColor = spec.containerColor.copy(alpha = 0.78f),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(spec.contentColor),
+            )
             Icon(
                 imageVector = spec.icon,
                 contentDescription = spec.label,
                 tint = spec.contentColor,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(14.dp),
             )
-        },
-        label = {
             Text(
                 text = if (compact) spec.shortLabel else spec.label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = spec.contentColor,
             )
-        },
-        colors = AssistChipDefaults.assistChipColors(
-            containerColor = spec.containerColor,
-            labelColor = spec.contentColor,
-        ),
-        border = BorderStroke(1.dp, spec.contentColor.copy(alpha = 0.25f)),
-    )
+        }
+    }
 }
 
 @Composable
@@ -157,24 +167,31 @@ fun EnergyTierBadge(
 ) {
     val semantic = LocalShixuSemanticColors.current
     val (label, icon, bg, fg) = when (tier) {
-        EnergyTier.peak -> Quad("峰值专注 · Peak", Icons.Outlined.BatteryChargingFull, semantic.peakContainer, semantic.peak)
-        EnergyTier.steady -> Quad("平稳协作 · Steady", Icons.Outlined.CheckCircleOutline, semantic.steadyContainer, semantic.steady)
-        EnergyTier.strained -> Quad("精力偏紧 · Strained", Icons.Outlined.WarningAmber, semantic.strainedContainer, semantic.strained)
-        EnergyTier.depleted -> Quad("能量告急 · Depleted", Icons.Outlined.BatteryAlert, semantic.depletedContainer, semantic.depleted)
+        EnergyTier.peak -> Quad("状态极佳", Icons.Outlined.BatteryChargingFull, semantic.peakContainer, semantic.peak)
+        EnergyTier.steady -> Quad("状态平稳", Icons.Outlined.CheckCircleOutline, semantic.steadyContainer, semantic.steady)
+        EnergyTier.strained -> Quad("略感疲惫", Icons.Outlined.WarningAmber, semantic.strainedContainer, semantic.strained)
+        EnergyTier.depleted -> Quad("需要休息", Icons.Outlined.BatteryAlert, semantic.depletedContainer, semantic.depleted)
     }
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier,
-        color = bg,
-        contentColor = fg,
-        shape = RoundedCornerShape(999.dp),
+        shape = CircleShape,
+        strong = false,
+        elevation = 1.dp,
+        containerColor = bg.copy(alpha = 0.78f),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(14.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(fg),
+            )
+            Icon(icon, contentDescription = label, tint = fg, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = fg)
         }
     }
 }
@@ -190,27 +207,43 @@ fun StateBanner(
     onAction: (() -> Unit)? = null,
 ) {
     val semantic = LocalShixuSemanticColors.current
+    val colors = MaterialTheme.colorScheme
     val (bg, fg) = when (tone) {
         TagTone.positive -> semantic.positiveContainer to semantic.positive
         TagTone.warning -> semantic.warningContainer to semantic.warning
         TagTone.neutral -> semantic.neutralContainer to semantic.neutral
     }
-    Surface(
+    LiquidGlassSurface(
         modifier = modifier.fillMaxWidth(),
-        color = bg,
-        contentColor = fg,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, fg.copy(alpha = 0.25f)),
+        shape = MaterialTheme.shapes.medium,
+        strong = false,
+        elevation = 2.dp,
+        containerColor = bg.copy(alpha = 0.78f),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(icon, contentDescription = title, modifier = Modifier.size(20.dp))
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(fg),
+            )
+            Icon(icon, contentDescription = title, tint = fg, modifier = Modifier.size(19.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                Text(message, style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = fg,
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurface,
+                )
             }
             if (actionLabel != null && onAction != null) {
                 TextButton(onClick = onAction) {
@@ -227,41 +260,60 @@ fun OverloadAlertCard(
     onOpenRescue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Card(
+    val semantic = LocalShixuSemanticColors.current
+    val colors = MaterialTheme.colorScheme
+    LiquidGlassSurface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.errorContainer,
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
+        shape = MaterialTheme.shapes.large,
+        strong = true,
+        elevation = 4.dp,
+        containerColor = semantic.depletedContainer.copy(alpha = 0.82f),
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(Icons.Outlined.BatteryAlert, contentDescription = "精力过载预警")
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(semantic.depleted),
+                )
+                Icon(
+                    imageVector = Icons.Outlined.BatteryAlert,
+                    contentDescription = "精力提醒",
+                    tint = semantic.depleted,
+                    modifier = Modifier.size(19.dp),
+                )
                 Text(
-                    text = "精力保护建议 · 推荐 ${rescueStrategyLabel(alert.recommendedStrategy)}",
+                    text = "精力提醒 · 建议${rescueStrategyLabel(alert.recommendedStrategy)}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    color = semantic.depleted,
                 )
             }
-            Text(alert.message, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = alert.message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurface,
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
             ) {
                 Button(
                     onClick = onOpenRescue,
+                    shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError,
+                        containerColor = colors.error,
+                        contentColor = colors.onError,
                     ),
                 ) {
-                    Text("预览 3 套救援方案")
+                    Text("查看调整方案")
                 }
             }
         }
@@ -277,31 +329,42 @@ fun EmptyStateCard(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
 ) {
-    Card(
+    LiquidGlassSurface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = MaterialTheme.shapes.large,
+        strong = false,
+        elevation = 2.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
+                .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(32.dp),
-            )
-            Text(title, style = MaterialTheme.typography.titleMedium)
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = MaterialTheme.colorScheme.secondary,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             Text(
                 text = description,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                OutlinedButton(onClick = onAction) {
+                OutlinedButton(onClick = onAction, shape = CircleShape) {
                     Text(actionLabel)
                 }
             }
@@ -314,12 +377,14 @@ fun LoadingSkeletonCard(
     modifier: Modifier = Modifier,
     lines: Int = 3,
 ) {
-    Card(
+    LiquidGlassSurface(
         modifier = modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        shape = MaterialTheme.shapes.large,
+        strong = false,
+        elevation = 2.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             repeat(lines) { idx ->
@@ -328,8 +393,8 @@ fun LoadingSkeletonCard(
                     modifier = Modifier
                         .fillMaxWidth(widthFraction)
                         .height(14.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.75f)),
                 )
             }
         }
@@ -369,15 +434,15 @@ object ShixuFormatters {
     }
 
     fun cognitiveLoadLabel(load: CognitiveLoad): String = when (load) {
-        CognitiveLoad.high -> "高认知负荷"
-        CognitiveLoad.medium -> "中认知负荷"
-        CognitiveLoad.low -> "低认知负荷"
+        CognitiveLoad.high -> "高投入"
+        CognitiveLoad.medium -> "适中"
+        CognitiveLoad.low -> "轻松"
     }
 
     fun flexibilityLabel(flexibility: Flexibility): String = when (flexibility) {
-        Flexibility.hard_locked -> "硬锁定"
-        Flexibility.flexible -> "弹性可调"
-        Flexibility.focus_shield -> "专注保护盾"
+        Flexibility.hard_locked -> "固定时间"
+        Flexibility.flexible -> "可灵活调整"
+        Flexibility.focus_shield -> "专注勿打扰"
     }
 
     fun scheduleStatusLabel(status: ScheduleStatus): String = when (status) {
@@ -388,28 +453,28 @@ object ShixuFormatters {
     }
 
     fun rescueStrategyLabel(strategy: RescueStrategy): String = when (strategy) {
-        RescueStrategy.protect_deadline -> "保住截止期"
-        RescueStrategy.protect_recovery -> "保留恢复精力"
-        RescueStrategy.minimize_changes -> "最少改动原计划"
+        RescueStrategy.protect_deadline -> "保护截止时间"
+        RescueStrategy.protect_recovery -> "优先留出休息"
+        RescueStrategy.minimize_changes -> "尽量少改动"
     }
 
     fun privacyLevelLabel(privacy: PrivacyLevel): String = when (privacy) {
-        PrivacyLevel.busy_only -> "仅忙闲"
-        PrivacyLevel.energy_tier -> "忙闲与精力等级"
-        PrivacyLevel.full_title -> "共享日程标题"
+        PrivacyLevel.busy_only -> "仅显示忙闲"
+        PrivacyLevel.energy_tier -> "显示类别"
+        PrivacyLevel.full_title -> "显示详情"
     }
 
     fun chronotypeLabel(chronotype: Chronotype): String = when (chronotype) {
-        Chronotype.morning_lark -> "晨型人 (上午高峰)"
-        Chronotype.balanced -> "均衡型 (双峰节律)"
-        Chronotype.night_owl -> "夜型人 (午后晚峰)"
+        Chronotype.morning_lark -> "晨型（上午精力佳）"
+        Chronotype.balanced -> "均衡（全天平稳）"
+        Chronotype.night_owl -> "夜型（午后晚间佳）"
     }
 
     fun tierShortLabel(tier: EnergyTier): String = when (tier) {
-        EnergyTier.peak -> "峰值"
+        EnergyTier.peak -> "极佳"
         EnergyTier.steady -> "平稳"
-        EnergyTier.strained -> "偏紧"
-        EnergyTier.depleted -> "透支"
+        EnergyTier.strained -> "疲惫"
+        EnergyTier.depleted -> "需休息"
     }
 }
 

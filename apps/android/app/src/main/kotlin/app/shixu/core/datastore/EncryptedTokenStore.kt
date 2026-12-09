@@ -43,7 +43,7 @@ class EncryptedTokenStore @Inject constructor(
     private val _hasSessionFlow = MutableStateFlow(false)
     val hasSessionFlow: StateFlow<Boolean> = _hasSessionFlow.asStateFlow()
 
-    suspend fun warmUp() {
+    override suspend fun warmUp() {
         if (initialized) return
         withContext(Dispatchers.IO) {
             ensureLoaded()

@@ -1,13 +1,14 @@
 package app.shixu.core.data
 
 import android.os.Build
-import app.shixu.core.datastore.EncryptedTokenStore
 import app.shixu.core.datastore.SyncPreferencesStore
 import app.shixu.core.network.ApiResult
+import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.ErrorMessageMapper
 import app.shixu.core.network.SessionEvent
 import app.shixu.core.network.SessionEventBus
 import app.shixu.core.network.ShixuJson
+import app.shixu.core.network.TokenStore
 import app.shixu.core.network.generated.apis.AuthApi
 import app.shixu.core.network.generated.apis.SystemApi
 import app.shixu.core.network.generated.models.HealthResponse
@@ -44,9 +45,10 @@ sealed interface AppSessionState {
 class AuthRepository @Inject constructor(
     private val authApi: AuthApi,
     private val systemApi: SystemApi,
-    private val tokenStore: EncryptedTokenStore,
+    private val tokenStore: TokenStore,
     private val syncPreferencesStore: SyncPreferencesStore,
     private val sessionEventBus: SessionEventBus,
+    private val connectivityObserver: ConnectivityObserver,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -80,6 +82,11 @@ class AuthRepository @Inject constructor(
             runCatching { ShixuJson.json.decodeFromString<UserProfile>(raw) }.getOrNull()
         }
 
+        if (!connectivityObserver.isOnline.value && cachedUser != null) {
+            _sessionState.value = AppSessionState.Authenticated(user = cachedUser, isOfflineMode = true)
+            return
+        }
+
         when (val meResult = safeApiCall { authApi.getCurrentUser() }) {
             is ApiResult.Success -> {
                 syncPreferencesStore.saveCachedUserJson(ShixuJson.json.encodeToString(meResult.data))
@@ -88,14 +95,19 @@ class AuthRepository @Inject constructor(
 
             is ApiResult.HttpError -> {
                 if (meResult.httpCode == 401) {
-                    tokenStore.clear()
-                    syncPreferencesStore.clearUserScopedData()
-                    val msg = if (_sessionState.value is AppSessionState.Unauthenticated) {
-                        (_sessionState.value as AppSessionState.Unauthenticated).alertMessage
+                    val refreshStillPresent = !tokenStore.refreshToken().isNullOrBlank()
+                    if (refreshStillPresent && cachedUser != null) {
+                        _sessionState.value = AppSessionState.Authenticated(user = cachedUser, isOfflineMode = true)
                     } else {
-                        ErrorMessageMapper.messageFor(meResult)
+                        tokenStore.clear()
+                        syncPreferencesStore.clearUserScopedData()
+                        val msg = if (_sessionState.value is AppSessionState.Unauthenticated) {
+                            (_sessionState.value as AppSessionState.Unauthenticated).alertMessage
+                        } else {
+                            ErrorMessageMapper.messageFor(meResult)
+                        }
+                        _sessionState.value = AppSessionState.Unauthenticated(alertMessage = msg)
                     }
-                    _sessionState.value = AppSessionState.Unauthenticated(alertMessage = msg)
                 } else if (cachedUser != null) {
                     _sessionState.value = AppSessionState.Authenticated(user = cachedUser, isOfflineMode = true)
                 } else {
@@ -107,7 +119,7 @@ class AuthRepository @Inject constructor(
                 if (cachedUser != null) {
                     _sessionState.value = AppSessionState.Authenticated(user = cachedUser, isOfflineMode = true)
                 } else {
-                    _sessionState.value = AppSessionState.Unauthenticated("当前离线且尚无本地账号快照，请联网后登录")
+                    _sessionState.value = AppSessionState.Unauthenticated("当前未联网，首次登录需要连接网络")
                 }
             }
         }
@@ -183,13 +195,13 @@ class AuthRepository @Inject constructor(
         val logoutEpoch = _sessionEpoch.value
         _sessionState.value = AppSessionState.Unauthenticated()
         val refresh = tokenStore.refreshToken()
-        runCatching {
-            safeUnitApiCall { authApi.logoutUser(LogoutRequest(refreshToken = refresh)) }
-        }
-        if (_sessionEpoch.value != logoutEpoch) return
         tokenStore.clear()
-        syncPreferencesStore.clearUserScopedData()
-        if (_sessionEpoch.value == logoutEpoch) _sessionState.value = AppSessionState.Unauthenticated()
+        syncPreferencesStore.clearUserScopedData { _sessionEpoch.value == logoutEpoch }
+        scope.launch {
+            runCatching {
+                safeUnitApiCall { authApi.logoutUser(LogoutRequest(refreshToken = refresh)) }
+            }
+        }
     }
 
     suspend fun checkHealth(): ApiResult<HealthResponse> = safeApiCall { systemApi.getHealth() }

@@ -11,16 +11,17 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -44,9 +45,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shixu.core.network.generated.models.TagTone
+import app.shixu.core.ui.components.GlacierAlertDialog
+import app.shixu.core.ui.components.GlacierSheetHeader
+import app.shixu.core.ui.components.HairlineDivider
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
+import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
+import app.shixu.core.ui.theme.TabularNumeralStyle
 import app.shixu.feature.schedule.appearance
 import java.time.ZoneId
 
@@ -60,6 +66,8 @@ internal fun ScheduleImportSheet(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val submitting by rememberUpdatedState(state.submitting)
+    val glass = LocalShixuGlassTokens.current
+    val colors = MaterialTheme.colorScheme
     val sheet = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { it != SheetValue.Hidden || !submitting },
@@ -82,23 +90,28 @@ internal fun ScheduleImportSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = ::close, sheetState = sheet) {
+    ModalBottomSheet(
+        onDismissRequest = ::close,
+        sheetState = sheet,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = glass.sheetBackground,
+    ) {
         Column(
-            Modifier.fillMaxWidth().fillMaxHeight(0.88f).padding(horizontal = 18.dp).padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            Modifier.fillMaxWidth().fillMaxHeight(0.88f).padding(horizontal = 20.dp).padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("导入日程", style = MaterialTheme.typography.headlineSmall)
+            GlacierSheetHeader(title = "导入日程", onDismiss = ::close)
             if (state.fileName == null) {
                 Text(
-                    "支持 XLSX、CSV、TSV、TXT、ICS 和 JSON（最多 5 MB）。",
+                    "支持表格、日历或文本文件。",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
             }
             OutlinedButton(
                 onClick = { picker.launch(arrayOf("*/*")) },
                 enabled = !busy,
-                shape = MaterialTheme.shapes.small,
+                shape = CircleShape,
             ) {
                 Icon(Icons.Outlined.FileUpload, contentDescription = null, modifier = Modifier.padding(end = 6.dp))
                 Text(if (state.fileName == null) "选择文件" else "更换文件")
@@ -143,12 +156,12 @@ internal fun ScheduleImportSheet(
                     }
                 }
                 if (offline) {
-                    item { Text("离线可查看预览，保存需要联网。", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+                    item { Text("离线可查看预览，保存需要联网。", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
                 }
                 state.fileName?.let { name ->
                     item {
                         Text(name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${state.rows.size} 条 · 已选 $selectedCount 条", style = MaterialTheme.typography.bodySmall)
+                        Text("${state.rows.size} 条 · 已选 $selectedCount 条", style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle))
                         val resultSummary = listOfNotNull(
                             "已导入 $saved".takeIf { saved > 0 },
                             "重复 $duplicate".takeIf { duplicate > 0 },
@@ -157,8 +170,8 @@ internal fun ScheduleImportSheet(
                         ).joinToString(" · ")
                         if (resultSummary.isNotEmpty()) Text(resultSummary, style = MaterialTheme.typography.labelMedium)
                         Text(
-                            "本地时间按 ${state.zone.id} 读取。表格缺少结束时间和时长时按 60 分钟处理。",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            "表格缺少结束时间和时长时默认按 60 分钟处理。",
+                            color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -173,7 +186,7 @@ internal fun ScheduleImportSheet(
                             Checkbox(checked = allSelected, onCheckedChange = null, enabled = !busy, modifier = Modifier.padding(horizontal = 12.dp))
                             Text("全选", modifier = Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.labelLarge)
                         }
-                        HorizontalDivider()
+                        HairlineDivider()
                     }
                 }
                 items(state.rows, key = { it.entry.id }) { row ->
@@ -182,7 +195,7 @@ internal fun ScheduleImportSheet(
                         enabled = !busy && row.canSelect,
                         onSelect = { viewModel.select(row.entry.id, it) },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    HairlineDivider()
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -191,13 +204,14 @@ internal fun ScheduleImportSheet(
                     onClick = { viewModel.confirm(onChanged) },
                     enabled = !busy && !offline && selectedCount > 0,
                     modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.small,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
                 ) { Text("确认导入 $selectedCount 条") }
             }
         }
     }
     if (choosingSheet && state.sheetNames.isNotEmpty()) {
-        AlertDialog(
+        GlacierAlertDialog(
             onDismissRequest = { choosingSheet = false },
             title = { Text("选择工作表") },
             text = {
@@ -242,8 +256,8 @@ private fun ImportPreviewRow(
             row.entry.request?.let { request ->
                 val start = ShixuFormatters.formatDateTime(request.startAt, zone)
                 val end = ShixuFormatters.formatDateTime(request.endAt, zone)
-                Text("$start 至 $end", style = MaterialTheme.typography.bodySmall)
-                request.presentation?.attributeTag?.let { Text(it.appearance.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary) }
+                Text("$start 至 $end", style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle))
+                request.presentation?.attributeTag?.let { Text(it.appearance.label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary) }
                 request.notes?.takeIf { it.isNotBlank() }?.let {
                     Text(it, maxLines = 3, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

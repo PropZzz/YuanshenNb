@@ -31,7 +31,7 @@ suspend fun <T> safeApiCall(call: suspend () -> Response<T>): ApiResult<T> {
                 ApiResult.HttpError(
                     httpCode = response.code(),
                     problem = null,
-                    rawMessage = "服务端返回空响应体 (${response.code()})",
+                    rawMessage = "暂时没有获取到内容，请重试",
                 )
             }
         } else {
@@ -39,7 +39,7 @@ suspend fun <T> safeApiCall(call: suspend () -> Response<T>): ApiResult<T> {
             ApiResult.HttpError(
                 httpCode = response.code(),
                 problem = problem,
-                rawMessage = problem?.detail ?: response.message().ifBlank { "HTTP ${response.code()}" },
+                rawMessage = problem?.detail ?: response.message().ifBlank { "请求暂时失败，请稍后重试" },
             )
         }
     } catch (ce: CancellationException) {
@@ -61,7 +61,7 @@ suspend fun safeUnitApiCall(call: suspend () -> Response<Unit>): ApiResult<Unit>
             ApiResult.HttpError(
                 httpCode = response.code(),
                 problem = problem,
-                rawMessage = problem?.detail ?: response.message().ifBlank { "HTTP ${response.code()}" },
+                rawMessage = problem?.detail ?: response.message().ifBlank { "请求暂时失败，请稍后重试" },
             )
         }
     } catch (ce: CancellationException) {
@@ -79,53 +79,53 @@ object ErrorMessageMapper {
 
     fun messageFor(result: ApiResult.NetworkError): String =
         if (result.isOffline) {
-            "网络连接不可用，已切换或保留本地离线模式"
+            "当前未联网，已保留本地内容"
         } else {
-            result.cause.localizedMessage ?: "请求发生意外异常"
+            "网络连接异常，请检查网络后重试"
         }
 
     fun messageFor(code: ErrorCode?, fallbackDetail: String?): String {
         val detail = fallbackDetail?.takeIf { it.isNotBlank() }
         return when (code) {
-            ErrorCode.BAD_REQUEST -> detail ?: "请求格式有误，请检查输入参数"
-            ErrorCode.UNAUTHORIZED -> "登录凭证已失效，正在尝试刷新会话"
-            ErrorCode.INVALID_CREDENTIALS -> "账号或密码错误，请核对后重试"
+            ErrorCode.BAD_REQUEST -> detail ?: "输入内容格式有误，请检查后重试"
+            ErrorCode.UNAUTHORIZED -> "登录状态已失效，正在重新连接"
+            ErrorCode.INVALID_CREDENTIALS -> "邮箱或密码不正确，请核对后重试"
             ErrorCode.INVALID_REFRESH_TOKEN -> "登录状态已过期，请重新登录"
-            ErrorCode.TOKEN_REUSE_DETECTED -> "检测到会话异常（令牌重放），为保障安全已吊销全部会话，请重新登录"
-            ErrorCode.INVALID_WS_TICKET -> "实时推送握手票据已过期，正在重连"
-            ErrorCode.FORBIDDEN -> detail ?: "您无权执行当前操作"
-            ErrorCode.FORBIDDEN_NOT_WORKSPACE_MEMBER -> "您已不是该团队工作区成员"
-            ErrorCode.FORBIDDEN_INSUFFICIENT_ROLE -> "仅会议发起人或工作区管理员可执行此操作"
-            ErrorCode.FORBIDDEN_NOT_MEETING_PARTICIPANT -> "您不在该团队会议受邀名单中"
-            ErrorCode.NOT_FOUND -> detail ?: "目标记录不存在或已被移除"
-            ErrorCode.INVITE_CODE_NOT_FOUND -> "团队邀请码无效或已失效，请核对后重试"
-            ErrorCode.MEETING_PROPOSAL_NOT_FOUND -> "该团队会议提案不存在或已被删除"
-            ErrorCode.SNAPSHOT_NOT_FOUND -> "该救援快照记录不存在"
-            ErrorCode.METHOD_NOT_ALLOWED -> "客户端接口方法与服务端不匹配"
-            ErrorCode.CONFLICT -> detail ?: "数据状态发生冲突，请刷新后重试"
+            ErrorCode.TOKEN_REUSE_DETECTED -> "登录状态已失效，请重新登录"
+            ErrorCode.INVALID_WS_TICKET -> "正在重新连接..."
+            ErrorCode.FORBIDDEN -> detail ?: "您没有权限执行此操作"
+            ErrorCode.FORBIDDEN_NOT_WORKSPACE_MEMBER -> "您已不在该团队中"
+            ErrorCode.FORBIDDEN_INSUFFICIENT_ROLE -> "仅发起人或管理员可执行此操作"
+            ErrorCode.FORBIDDEN_NOT_MEETING_PARTICIPANT -> "您不在该会议受邀名单中"
+            ErrorCode.NOT_FOUND -> detail ?: "内容不存在或已被移除"
+            ErrorCode.INVITE_CODE_NOT_FOUND -> "团队邀请码无效或已过期，请核对后重试"
+            ErrorCode.MEETING_PROPOSAL_NOT_FOUND -> "该会议邀请不存在或已被删除"
+            ErrorCode.SNAPSHOT_NOT_FOUND -> "该调整记录不存在"
+            ErrorCode.METHOD_NOT_ALLOWED -> "操作暂不支持，请更新应用后重试"
+            ErrorCode.CONFLICT -> detail ?: "内容已更新，请刷新后重试"
             ErrorCode.EMAIL_ALREADY_EXISTS -> "该邮箱已注册，请直接登录"
-            ErrorCode.ALREADY_WORKSPACE_MEMBER -> "您已经加入该团队工作区"
-            ErrorCode.CONFLICT_SCHEDULE_OVERLAP -> detail ?: "当前时段与既有硬锁定日程或团队会议重叠"
-            ErrorCode.CONFLICT_MEMBER_BUSY -> detail ?: "部分必选成员该时段已被占用，正在为您刷新候选黄金窗口"
-            ErrorCode.MEETING_MANAGED_BY_PROPOSAL -> "团队会议不可在个人日历直接改期或删除，请通过会议回执或由组织者取消"
+            ErrorCode.ALREADY_WORKSPACE_MEMBER -> "您已经加入该团队"
+            ErrorCode.CONFLICT_SCHEDULE_OVERLAP -> detail ?: "当前时段与既有固定日程或团队会议重叠"
+            ErrorCode.CONFLICT_MEMBER_BUSY -> detail ?: "部分参会成员该时段已有安排，正在刷新推荐时间"
+            ErrorCode.MEETING_MANAGED_BY_PROPOSAL -> "团队会议不可直接修改或删除，请通过会议详情处理或由组织者取消"
             ErrorCode.MEETING_ALREADY_CANCELLED -> "该团队会议已被取消"
-            ErrorCode.STALE_BASELINE_VERSION -> "您的日程刚刚发生变更，正在重新加载最新救援方案"
-            ErrorCode.ALREADY_REVERTED -> "该救援方案此前已撤销"
-            ErrorCode.SNAPSHOT_RESTORE_CONFLICT -> detail ?: "原时段已被之后新增的硬锁定日程或团队会议占用，无法静默还原"
-            ErrorCode.VALIDATION_FAILED -> detail ?: "提交字段校验未通过，请检查表单内容"
-            ErrorCode.RANGE_TOO_LARGE -> "单次查询时间跨度超出服务端限制，已自动收敛查询范围"
+            ErrorCode.STALE_BASELINE_VERSION -> "日程刚刚有更新，正在重新获取最新方案"
+            ErrorCode.ALREADY_REVERTED -> "该调整方案此前已撤销"
+            ErrorCode.SNAPSHOT_RESTORE_CONFLICT -> detail ?: "原时段已被新增的固定日程或团队会议占用，无法自动覆盖"
+            ErrorCode.VALIDATION_FAILED -> detail ?: "请检查填写内容是否完整正确"
+            ErrorCode.RANGE_TOO_LARGE -> "单次查看时间范围较长，已自动调整"
             ErrorCode.INVALID_TIME_RANGE -> "结束时间必须晚于开始时间"
-            ErrorCode.DEADLINE_IN_PAST -> "紧急任务截止时间必须晚于当前时间"
-            ErrorCode.INVALID_BIOMETRIC_SAMPLE -> "存在超出合理生理范围的样本，系统已自动隔离异常点"
-            ErrorCode.INVALID_WORK_HOURS -> "工作日结束时间必须晚于开始时间，且专注窗口不可越界"
-            ErrorCode.PARTICIPANT_NOT_IN_WORKSPACE -> "所选参会人中包含非当前工作区成员，已刷新成员名册"
-            ErrorCode.TOO_MANY_REQUESTS -> "请求过于频繁，请稍后重试"
-            ErrorCode.INTERNAL_SERVER_ERROR -> detail ?: "服务端处理异常，请稍后重试"
-            ErrorCode.SERVICE_UNAVAILABLE -> "服务端暂时不可用，当前保留本地离线缓冲"
-            ErrorCode.AI_CAPTURE_DISABLED -> "AI 快速录入尚未启用，可继续手动录入"
-            ErrorCode.AI_UPSTREAM_FAILED -> "AI 服务暂时失败，请保留输入后重试"
-            ErrorCode.AI_UPSTREAM_TIMEOUT -> "AI 服务响应超时，请稍后重试"
-            ErrorCode.PAYLOAD_TOO_LARGE -> "附件超过请求大小限制，请减少附件"
+            ErrorCode.DEADLINE_IN_PAST -> "截止时间必须晚于当前时间"
+            ErrorCode.INVALID_BIOMETRIC_SAMPLE -> "部分健康数据超出正常范围，已自动跳过"
+            ErrorCode.INVALID_WORK_HOURS -> "结束时间必须晚于开始时间，且专注时段需在工作时间内"
+            ErrorCode.PARTICIPANT_NOT_IN_WORKSPACE -> "部分参会人不在当前团队中，已刷新成员列表"
+            ErrorCode.TOO_MANY_REQUESTS -> "操作过于频繁，请稍后重试"
+            ErrorCode.INTERNAL_SERVER_ERROR -> detail ?: "服务暂时异常，请稍后重试"
+            ErrorCode.SERVICE_UNAVAILABLE -> "网络暂时不稳定，更改已保存在手机中"
+            ErrorCode.AI_CAPTURE_DISABLED -> "智能录入暂未开启，可先手动记录"
+            ErrorCode.AI_UPSTREAM_FAILED -> "智能助手暂时忙碌，请保留内容后重试"
+            ErrorCode.AI_UPSTREAM_TIMEOUT -> "智能助手响应超时，请稍后重试"
+            ErrorCode.PAYLOAD_TOO_LARGE -> "附件过大，请精简后再试"
             else -> detail ?: "操作未能完成，请稍后重试"
         }
     }

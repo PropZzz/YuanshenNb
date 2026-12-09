@@ -86,7 +86,24 @@ class ShixuWebSocketManager @Inject constructor(
 
     @Synchronized
     fun ensureConnected() {
-        start()
+        reconnectNow()
+    }
+
+    @Synchronized
+    fun reconnectNow() {
+        val generation = tokenStore.snapshot().generation
+        val currentState = _connectionState.value
+        if (connectionLoopJob?.isActive == true &&
+            connectionGeneration == generation &&
+            (currentState is WsConnectionState.Connected || currentState is WsConnectionState.Connecting)
+        ) {
+            return
+        }
+        stop()
+        connectionGeneration = generation
+        connectionLoopJob = scope.launch {
+            runReconnectLoop(generation)
+        }
     }
 
     private suspend fun runReconnectLoop(generation: Long) {

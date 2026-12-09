@@ -9,15 +9,19 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import androidx.lifecycle.ViewModel
@@ -29,8 +33,10 @@ import app.shixu.core.data.AppSessionState
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.network.ShixuJson
 import app.shixu.core.network.generated.models.RescueOptionsRequest
+import app.shixu.core.network.generated.models.ThemeMode
 import app.shixu.core.notifications.ShixuNotificationHelper
 import app.shixu.core.ui.activityHiltViewModel
+import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.theme.ShixuTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -103,6 +109,7 @@ class QuickCaptureActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         media = MediaCaptureHelper(this)
         vm = ViewModelProvider(this)[QuickCaptureViewModel::class.java]
         assistant = ViewModelProvider(this)[AssistantViewModel::class.java]
@@ -177,22 +184,38 @@ class QuickCaptureActivity : ComponentActivity() {
                     media.cancelRecording(); recording = false; assistant.setRecording(false)
                 }
             }
-            ShixuTheme {
-                if (confirmDiscard) AlertDialog(
+            val sessionState by auth.sessionState.collectAsStateWithLifecycle()
+            val themeMode = (sessionState as? AppSessionState.Authenticated)?.user?.themeMode ?: ThemeMode.system
+            val darkTheme = when (themeMode) {
+                ThemeMode.dark -> true
+                ThemeMode.light -> false
+                ThemeMode.system -> isSystemInDarkTheme()
+            }
+            SideEffect {
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !darkTheme
+                    isAppearanceLightNavigationBars = !darkTheme
+                }
+            }
+            ShixuTheme(darkTheme = darkTheme) {
+                if (confirmDiscard) GlacierAlertDialog(
                     onDismissRequest = { confirmDiscard = false },
-                    title = { Text("放弃未保存的录入？") },
-                    text = { Text("文字、附件和未确认草稿将从本次窗口清除。已创建的日程会保留。") },
+                    title = { Text("放弃未保存的内容？") },
+                    text = { Text("尚未保存的内容将被清除，已添加到日程的安排会保留。") },
                     confirmButton = { TextButton(onClick = { confirmDiscard = false; media.cancelRecording(); recording = false; assistant.setRecording(false); finish() }) { Text("放弃并关闭") } },
                     dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") } },
                 )
-                Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(12.dp), contentAlignment = Alignment.BottomCenter) {
                     Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().fillMaxHeight(0.94f)) {
-                        if (currentAccount == null) Button(onClick = { startActivity(Intent(this@QuickCaptureActivity, MainActivity::class.java)); finish() }) { Text("打开主界面登录") }
+                        if (currentAccount == null) Button(
+                            onClick = { startActivity(Intent(this@QuickCaptureActivity, MainActivity::class.java)); finish() },
+                            shape = CircleShape,
+                        ) { Text("前往登录") }
                         if (assistantMode) AssistantSheetContent(assistantState, assistant, ::pickImage, ::requestRecording,
                             onManual = { assistantMode = false; viewModel.setText(assistantState.text); viewModel.addManualDraft() },
                             onClose = ::requestClose, recording = recording, initiallyProviders = intent.getBooleanExtra(EXTRA_OPEN_PROVIDERS, false), onCalendarOpened = { finish() }, onQuickCapture = { assistantMode = false; viewModel.setText(assistantState.text) })
                         else {
-                            TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing && !recording) { Text("返回 AI 调度助手") }
+                            TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing && !recording) { Text("返回智能助手") }
                             QuickCaptureSheetContent(state, viewModel::setText, viewModel::parse, viewModel::addManualDraft,
                                 ::pickImage, ::requestRecording, viewModel::removeMedia, viewModel::updateCard, viewModel::confirmSelected,
                                 { card -> openRescue(card, state.session?.key) }, ::requestClose, recording)
@@ -222,7 +245,7 @@ class QuickCaptureActivity : ComponentActivity() {
     }
     private fun requestRecording() {
         if (recording) { stopRecording(); return }
-        if (activeCapabilities()?.phoneAudioMime() == null) { error("当前模型需配置独立语音转写以接收手机录音"); return }
+        if (activeCapabilities()?.phoneAudioMime() == null) { error("当前助手未开启语音识别，可输入文字或选择图片"); return }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startRecording(activeKey() ?: return)
         }

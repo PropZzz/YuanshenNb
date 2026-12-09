@@ -165,7 +165,12 @@ class EnergyViewModel @Inject constructor(
             error.value = null
             when (val res = energyRepository.seedReplay(scenario)) {
                 is ApiResult.Success -> {
-                    feedback.value = "已注入回放测试样本（${scenario.value} · ${res.data.seededCount} 条），顶部徽标已切换为「回放测试源」"
+                    val label = when (scenario) {
+                        ReplayScenario.well_rested -> "精力充沛"
+                        ReplayScenario.sleep_deprived -> "睡眠不足"
+                        ReplayScenario.high_stress -> "压力偏高"
+                    }
+                    feedback.value = "已切换为「$label」示例数据"
                 }
 
                 is ApiResult.HttpError -> error.value = ErrorMessageMapper.messageFor(res)

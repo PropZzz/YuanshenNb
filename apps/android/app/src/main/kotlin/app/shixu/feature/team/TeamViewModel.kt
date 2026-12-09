@@ -301,7 +301,7 @@ class TeamViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmittingAction = false,
-                            feedbackMessage = "已切换本团队隐私投影等级",
+                            feedbackMessage = "已更新本团队可见范围",
                         )
                     }
                     loadWorkspaces()
@@ -325,9 +325,9 @@ class TeamViewModel @Inject constructor(
             when (val res = workspaceRepository.respondMeeting(workspaceId, proposalId, decision)) {
                 is ApiResult.Success -> {
                     val label = if (decision == MeetingDecisionStatus.accepted) {
-                        "已确认参加会议，本地提醒闹钟已保持同步"
+                        "已确认参加会议，提醒已同步"
                     } else {
-                        "已拒绝会议并自动释放该时段日程与闹钟"
+                        "已谢绝会议并更新你的日程"
                     }
                     _uiState.update { it.copy(isSubmittingAction = false, feedbackMessage = label) }
                     loadWorkspaceDetails(workspaceId)
@@ -354,7 +354,7 @@ class TeamViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmittingAction = false,
-                            feedbackMessage = "已取消会议并注销全员日程 (${res.data.cancelledScheduleCount})",
+                            feedbackMessage = "已取消会议并同步更新成员日程",
                         )
                     }
                     loadWorkspaceDetails(workspaceId)
@@ -491,7 +491,7 @@ class TeamViewModel @Inject constructor(
         val chosen = w.recommendations.firstOrNull { it.rank == w.selectedRank }
             ?: w.recommendations.firstOrNull()
         if (chosen == null) {
-            updateWizard { it.copy(errorMessage = "请先求解并选择一个候选黄金窗口") }
+            updateWizard { it.copy(errorMessage = "请先选择一个推荐时间") }
             return
         }
 

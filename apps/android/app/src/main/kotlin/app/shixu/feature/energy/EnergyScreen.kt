@@ -3,83 +3,113 @@ package app.shixu.feature.energy
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.BluetoothConnected
-import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.HealthAndSafety
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shixu.core.ble.BleConnectionState
 import app.shixu.core.health.HealthConnectPermissions
 import app.shixu.core.health.HealthConnectSdkStatus
+import app.shixu.core.network.generated.models.AssistantUIContext
+import app.shixu.core.network.generated.models.DataFreshness
 import app.shixu.core.network.generated.models.EnergyDrivers
 import app.shixu.core.network.generated.models.EnergySourceDiagnostics
-import app.shixu.core.network.generated.models.DataFreshness
 import app.shixu.core.network.generated.models.EnergyTier
+import app.shixu.core.network.generated.models.EnergyTodayResponse
 import app.shixu.core.network.generated.models.HourlyEnergyPoint
+import app.shixu.core.network.generated.models.OverloadAlert
 import app.shixu.core.network.generated.models.ReplayScenario
 import app.shixu.core.network.generated.models.TagTone
 import app.shixu.core.ui.activityHiltViewModel
-import app.shixu.core.ui.components.DataFreshnessChip
 import app.shixu.core.ui.components.EmptyStateCard
-import app.shixu.core.ui.components.EnergyTierBadge
-import app.shixu.core.ui.components.ShixuFormatters
+import app.shixu.core.ui.components.GlacierChoicePill
+import app.shixu.core.ui.components.HairlineDivider
+import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.LocalShixuDockBottomPadding
 import app.shixu.core.ui.components.StateBanner
-import app.shixu.core.ui.components.WorkbenchEasing
-import app.shixu.core.ui.components.WorkbenchHero
-import app.shixu.core.ui.components.WorkbenchHeroAccent
-import app.shixu.core.ui.components.WorkbenchHeroMuted
-import app.shixu.core.ui.components.WorkbenchHeroTrack
+import app.shixu.core.ui.components.liquidPressScale
+import app.shixu.core.ui.components.rememberFreshnessBadgeSpec
+import app.shixu.core.ui.components.rememberReducedMotion
+import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
-import java.time.ZoneId
-import java.time.LocalDate
 import app.shixu.feature.assistant.AssistantLaunchRequest
-import app.shixu.core.network.generated.models.AssistantUIContext
+import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -91,6 +121,7 @@ fun EnergyScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var diagnosticsExpanded by rememberSaveable { mutableStateOf(false) }
 
     val healthPermLauncher = rememberLauncherForActivityResult(
         contract = PermissionController.createRequestPermissionResultContract(),
@@ -110,29 +141,14 @@ fun EnergyScreen(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = LocalShixuDockBottomPadding.current),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("精力洞察", style = MaterialTheme.typography.headlineSmall)
-                    Text(
-                        text = "今日节律与穿戴同步",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                TextButton(onClick = onOpenReview) { Text("周期复盘") }
-                IconButton(onClick = viewModel::refreshEnergy) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新精力状态")
-                }
-            }
+            EnergyHeaderStrip(
+                onOpenReview = onOpenReview,
+                onRefresh = viewModel::refreshEnergy,
+            )
         }
 
         state.feedbackMessage?.let { msg ->
@@ -140,7 +156,7 @@ fun EnergyScreen(
                 StateBanner(
                     tone = TagTone.positive,
                     icon = Icons.Outlined.Sync,
-                    title = "穿戴同步状态",
+                    title = "同步状态",
                     message = msg,
                     actionLabel = "关闭",
                     onAction = viewModel::clearFeedback,
@@ -153,7 +169,7 @@ fun EnergyScreen(
                 StateBanner(
                     tone = TagTone.warning,
                     icon = Icons.Outlined.WarningAmber,
-                    title = "精力接口提示",
+                    title = "暂时无法更新",
                     message = err,
                     actionLabel = "关闭",
                     onAction = viewModel::clearFeedback,
@@ -166,80 +182,42 @@ fun EnergyScreen(
             if (energy == null) {
                 EmptyStateCard(
                     icon = Icons.Outlined.FavoriteBorder,
-                    title = "尚未获取到今日精力快照",
-                    description = "请确保网络畅通或授权 Health Connect 同步后重试，或下方使用受控测试回放样本体验完整曲线。",
-                    actionLabel = "刷新精力数据",
+                    title = "暂无今日精力数据",
+                    description = "请确认网络连接正常，或开启下方的健康数据同步。",
+                    actionLabel = "刷新",
                     onAction = viewModel::refreshEnergy,
                 )
             } else {
-                val scoreBar by animateFloatAsState(
-                    targetValue = energy.score.coerceIn(0, 100).toFloat() / 100f,
-                    animationSpec = tween(500, easing = WorkbenchEasing),
-                    label = "Energy battery",
+                EnergyFramelessScoreStage(
+                    energy = energy,
+                    isOfflineSnapshot = state.isOfflineSnapshot,
+                    onRefresh = viewModel::refreshEnergy,
                 )
-                WorkbenchHero {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("个人精力电量", style = MaterialTheme.typography.titleMedium, color = WorkbenchHeroMuted)
-                            Icon(Icons.Outlined.Bolt, contentDescription = null, tint = WorkbenchHeroAccent)
-                        }
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = energy.score.toString(),
-                                style = MaterialTheme.typography.displayLarge.merge(TabularNumeralStyle),
-                            )
-                            Text(
-                                text = "/ 100 分",
-                                style = MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
-                                color = WorkbenchHeroMuted,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                        }
-                        LinearProgressIndicator(
-                            progress = { scoreBar },
-                            modifier = Modifier.fillMaxWidth(),
-                            color = WorkbenchHeroAccent,
-                            trackColor = WorkbenchHeroTrack,
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.Center) {
-                            EnergyTierBadge(energy.tier)
-                            DataFreshnessChip(
-                                freshness = energy.dataFreshness,
-                                isOffline = state.isOfflineSnapshot,
-                                compact = true,
-                                onClick = viewModel::refreshEnergy,
-                            )
-                        }
-                        Text(
-                            text = when (energy.dataFreshness) {
-                                DataFreshness.baseline_only -> "基于个人节律与日程估算。"
-                                DataFreshness.replay_demo -> "基于测试回放样本。"
-                                DataFreshness.live_wearable, DataFreshness.recent_wearable -> "结合已同步的穿戴样本、个人节律与日程。"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
             }
         }
 
         state.energy?.overloadAlert?.let { alert ->
             item {
-                StateBanner(tone = TagTone.warning, icon = Icons.Outlined.WarningAmber, title = "精力过载预警", message = alert.message,
-                    actionLabel = if (onOpenAssistant != null) "让 AI 助手帮我减负重排" else null,
-                    onAction = onOpenAssistant?.let { launch -> { launch(AssistantLaunchRequest(AssistantUIContext(activeRoute = "energy", focusedDay = LocalDate.now(state.userZoneId)), "今天精力过载，请核对我的日程和精力，帮我减负重排并给出待确认方案。", true)) } })
+                EnergyOverloadGlassBanner(
+                    alert = alert,
+                    onReduceLoad = onOpenAssistant?.let { launch ->
+                        {
+                            launch(
+                                AssistantLaunchRequest(
+                                    AssistantUIContext(
+                                        activeRoute = "energy",
+                                        focusedDay = LocalDate.now(state.userZoneId),
+                                    ),
+                                    "今天精力过载，请核对我的日程和精力，帮我减负重排并给出待确认方案。",
+                                    true,
+                                ),
+                            )
+                        }
+                    },
+                )
             }
         }
+
         state.energy?.let { energy ->
             if (energy.hourlyCurve.isNotEmpty()) {
                 item {
@@ -251,14 +229,19 @@ fun EnergyScreen(
             }
 
             item {
-                DriversBreakdownCard(drivers = energy.drivers, diagnostics = energy.diagnostics)
+                DriversBreakdownSection(
+                    drivers = energy.drivers,
+                    diagnostics = energy.diagnostics,
+                )
             }
         }
 
         item {
-            HealthConnectCard(
+            WearableDiagnosticsAccordion(
                 state = state,
-                onRequestPermissions = {
+                expanded = diagnosticsExpanded,
+                onToggle = { diagnosticsExpanded = !diagnosticsExpanded },
+                onRequestHealthPermissions = {
                     healthPermLauncher.launch(HealthConnectPermissions.REQUIRED_PERMISSIONS)
                 },
                 onOpenHealthSettings = {
@@ -269,66 +252,269 @@ fun EnergyScreen(
                     }
                     runCatching { context.startActivity(intent) }
                 },
-                onSyncNow = viewModel::syncHealthConnectNow,
-            )
-        }
-
-        item {
-            BleHeartRateCard(
-                bleState = state.bleState,
-                onStartScan = {
+                onSyncHealthNow = viewModel::syncHealthConnectNow,
+                onStartBleScan = {
                     if (viewModel.hasBlePermissions()) {
                         viewModel.startBleScan()
                     } else {
                         blePermLauncher.launch(viewModel.requiredBlePermissions())
                     }
                 },
-                onStopScan = viewModel::stopBleScan,
-                onConnect = viewModel::connectBleDevice,
-                onDisconnect = viewModel::disconnectBleDevice,
+                onStopBleScan = viewModel::stopBleScan,
+                onConnectBle = viewModel::connectBleDevice,
+                onDisconnectBle = viewModel::disconnectBleDevice,
+                onSeedReplay = viewModel::seedReplayScenario,
             )
         }
 
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        item { Spacer(modifier = Modifier.height(4.dp)) }
+    }
+}
+
+@Composable
+private fun EnergyHeaderStrip(
+    onOpenReview: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val reviewInteraction = remember { MutableInteractionSource() }
+    val refreshInteraction = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "今日精力状态",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.onSurfaceVariant,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LiquidGlassSurface(
+                modifier = Modifier
+                    .liquidPressScale(interactionSource = reviewInteraction, pressedScale = 0.96f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = reviewInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onOpenReview,
+                    ),
+                shape = CircleShape,
+                strong = false,
+                elevation = 2.dp,
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Outlined.Science, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text("受控测试回放通道 (replay_demo)", style = MaterialTheme.typography.titleMedium)
-                    }
                     Text(
-                        text = "所有注入样本均显式标记 sourceType = replay_demo，顶部徽标诚实展示「回放测试源（仅供演示）」，绝不伪装成真实手环。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "周期复盘",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
                     )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = { viewModel.seedReplayScenario(ReplayScenario.well_rested) },
-                            enabled = !state.isSeedingReplay,
-                        ) { Text("注入：充沛状态") }
-                        OutlinedButton(
-                            onClick = { viewModel.seedReplayScenario(ReplayScenario.sleep_deprived) },
-                            enabled = !state.isSeedingReplay,
-                        ) { Text("注入：睡眠不足") }
-                        OutlinedButton(
-                            onClick = { viewModel.seedReplayScenario(ReplayScenario.high_stress) },
-                            enabled = !state.isSeedingReplay,
-                        ) { Text("注入：连续高压") }
-                    }
+                    Icon(
+                        imageVector = Icons.Outlined.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+            LiquidGlassSurface(
+                modifier = Modifier
+                    .liquidPressScale(interactionSource = refreshInteraction, pressedScale = 0.96f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = refreshInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onRefresh,
+                    ),
+                shape = CircleShape,
+                strong = false,
+                elevation = 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = null,
+                        tint = colors.onSurface,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = "刷新",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.onSurface,
+                    )
                 }
             }
         }
+    }
+}
 
-        item { Box(modifier = Modifier.height(16.dp)) }
+@Composable
+private fun EnergyFramelessScoreStage(
+    energy: EnergyTodayResponse,
+    isOfflineSnapshot: Boolean,
+    onRefresh: () -> Unit,
+) {
+    val semantic = LocalShixuSemanticColors.current
+    val colors = MaterialTheme.colorScheme
+    val freshnessSpec = rememberFreshnessBadgeSpec(freshness = energy.dataFreshness, isOffline = isOfflineSnapshot)
+    val (tierLabel, tierColor, tierBg) = when (energy.tier) {
+        EnergyTier.peak -> Triple("状态极佳", semantic.peak, semantic.peakContainer)
+        EnergyTier.steady -> Triple("状态平稳", semantic.steady, semantic.steadyContainer)
+        EnergyTier.strained -> Triple("略感疲惫", semantic.strained, semantic.strainedContainer)
+        EnergyTier.depleted -> Triple("需要休息", semantic.depleted, semantic.depletedContainer)
+    }
+    val statusInteraction = remember { MutableInteractionSource() }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = energy.score.toString(),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Light,
+                    fontSize = 62.sp,
+                    lineHeight = 64.sp,
+                    letterSpacing = (-2.2).sp,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = colors.onSurface,
+            )
+            Text(
+                text = "/100",
+                style = MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = 10.dp),
+            )
+        }
+
+        LiquidGlassSurface(
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .liquidPressScale(interactionSource = statusInteraction, pressedScale = 0.96f)
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = statusInteraction,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onRefresh,
+                ),
+            shape = CircleShape,
+            strong = false,
+            elevation = 2.dp,
+            containerColor = tierBg.copy(alpha = 0.85f),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(tierColor),
+                )
+                Text(
+                    text = "$tierLabel · ${freshnessSpec.shortLabel}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tierColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EnergyOverloadGlassBanner(
+    alert: OverloadAlert,
+    onReduceLoad: (() -> Unit)?,
+) {
+    val semantic = LocalShixuSemanticColors.current
+    val colors = MaterialTheme.colorScheme
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        strong = true,
+        prismEdge = true,
+        elevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(semantic.depletedContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.BatteryAlert,
+                    contentDescription = "精力偏低提醒",
+                    tint = semantic.depleted,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = "当前精力偏低",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = semantic.depleted,
+                )
+                Text(
+                    text = alert.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (onReduceLoad != null) {
+                Button(
+                    onClick = onReduceLoad,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
+                ) {
+                    Text("智能调整", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
     }
 }
 
@@ -338,67 +524,120 @@ private fun HourlyEnergyCurveCard(
     zoneId: ZoneId,
 ) {
     val semantic = LocalShixuSemanticColors.current
-    val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
+    val glass = LocalShixuGlassTokens.current
+    val colors = MaterialTheme.colorScheme
+    val nowInstant = remember(points) { OffsetDateTime.now(zoneId).toInstant().epochSecond }
+    val currentIndex = remember(points, nowInstant) {
+        points.indices.minByOrNull { idx ->
+            abs(points[idx].hourStartAt.toInstant().epochSecond - nowInstant)
+        } ?: 0
+    }
+    val currentPoint = points.getOrNull(currentIndex)
+    val curveAccent = when (currentPoint?.tier) {
+        EnergyTier.peak -> semantic.peak
+        EnergyTier.steady -> semantic.steady
+        EnergyTier.strained -> semantic.strained
+        EnergyTier.depleted -> semantic.depleted
+        null -> colors.secondary
+    }
 
-    Card(
+    LiquidGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        shape = RoundedCornerShape(24.dp),
+        strong = false,
+        prismEdge = true,
+        elevation = 4.dp,
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("24h 本地自然日精力曲线", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = "${points.size} 点位",
-                    style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = "24h 节律曲线",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onSurface,
                 )
+                currentPoint?.let { pt ->
+                    Text(
+                        text = "当前 %02d:00 · ${pt.score} 分".format(pt.hourStartAt.atZoneSameInstant(zoneId).hour),
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                        color = curveAccent,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
+
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp),
+                    .height(148.dp),
             ) {
                 if (points.isEmpty()) return@Canvas
-                val w = size.width
-                val h = size.height
+                val padTop = 10.dp.toPx()
+                val padBottom = 10.dp.toPx()
+                val padSide = 6.dp.toPx()
+                val usableW = (size.width - padSide * 2).coerceAtLeast(1f)
+                val usableH = (size.height - padTop - padBottom).coerceAtLeast(1f)
 
-                // 75 (peak) 和 35 (depleted) 阈值辅助线
-                val y75 = h * (1f - 75f / 100f)
-                val y35 = h * (1f - 35f / 100f)
-                drawLine(gridColor, Offset(0f, y75), Offset(w, y75), strokeWidth = 1.dp.toPx())
-                drawLine(gridColor, Offset(0f, y35), Offset(w, y35), strokeWidth = 1.dp.toPx())
-
-                val stepX = if (points.size <= 1) w else w / (points.size - 1).toFloat()
-                val path = Path()
-                points.forEachIndexed { idx, pt ->
-                    val x = idx * stepX
-                    val y = h * (1f - (pt.score.coerceIn(0L, 100L) / 100f))
-                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                fun pointOffset(idx: Int, score: Long): Offset {
+                    val x = if (points.size <= 1) padSide + usableW / 2f else padSide + usableW * idx / (points.size - 1).toFloat()
+                    val y = padTop + usableH * (1f - score.coerceIn(0L, 100L) / 100f)
+                    return Offset(x, y)
                 }
-                drawPath(
-                    path = path,
-                    color = lineColor,
-                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
-                )
-                points.forEachIndexed { idx, pt ->
-                    val x = idx * stepX
-                    val y = h * (1f - (pt.score.coerceIn(0L, 100L) / 100f))
-                    val dotColor = when (pt.tier) {
-                        EnergyTier.peak -> semantic.peak
-                        EnergyTier.steady -> semantic.steady
-                        EnergyTier.strained -> semantic.strained
-                        EnergyTier.depleted -> semantic.depleted
+
+                // Subtle peak (75) and depleted (35) hairline guides
+                val y75 = padTop + usableH * (1f - 75f / 100f)
+                val y35 = padTop + usableH * (1f - 35f / 100f)
+                drawLine(glass.hairline, Offset(padSide, y75), Offset(size.width - padSide, y75), strokeWidth = 1.dp.toPx())
+                drawLine(glass.hairline, Offset(padSide, y35), Offset(size.width - padSide, y35), strokeWidth = 1.dp.toPx())
+
+                val offsets = points.mapIndexed { idx, pt -> pointOffset(idx, pt.score) }
+                val strokePath = Path()
+                val fillPath = Path()
+
+                offsets.forEachIndexed { idx, pt ->
+                    if (idx == 0) {
+                        strokePath.moveTo(pt.x, pt.y)
+                        fillPath.moveTo(pt.x, size.height - padBottom)
+                        fillPath.lineTo(pt.x, pt.y)
+                    } else {
+                        val prev = offsets[idx - 1]
+                        val midX = (prev.x + pt.x) / 2f
+                        strokePath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
+                        fillPath.cubicTo(midX, prev.y, midX, pt.y, pt.x, pt.y)
                     }
-                    drawCircle(color = dotColor, radius = 3.5.dp.toPx(), center = Offset(x, y))
+                }
+                if (offsets.isNotEmpty()) {
+                    fillPath.lineTo(offsets.last().x, size.height - padBottom)
+                    fillPath.close()
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(curveAccent.copy(alpha = 0.22f), Color.Transparent),
+                            startY = padTop,
+                            endY = size.height - padBottom,
+                        ),
+                    )
+                }
+
+                drawPath(
+                    path = strokePath,
+                    color = curveAccent,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+                )
+
+                offsets.getOrNull(currentIndex)?.let { activePt ->
+                    drawCircle(color = curveAccent.copy(alpha = 0.20f), radius = 10.dp.toPx(), center = activePt)
+                    drawCircle(color = colors.surface, radius = 5.5.dp.toPx(), center = activePt)
+                    drawCircle(color = curveAccent, radius = 3.5.dp.toPx(), center = activePt)
                 }
             }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -406,91 +645,284 @@ private fun HourlyEnergyCurveCard(
                 val startH = points.first().hourStartAt.atZoneSameInstant(zoneId).hour
                 val mid = points[points.size / 2]
                 val endH = points.last().hourStartAt.atZoneSameInstant(zoneId).hour
-                Text("%02d:00".format(startH), style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle))
                 Text(
-                    text = "中段 %02d:00 · ${mid.score}分".format(mid.hourStartAt.atZoneSameInstant(zoneId).hour),
+                    text = "%02d:00".format(startH),
                     style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                    color = colors.onSurfaceVariant,
                 )
-                Text("%02d:00".format(endH), style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle))
+                Text(
+                    text = "%02d:00 · ${mid.score} 分".format(mid.hourStartAt.atZoneSameInstant(zoneId).hour),
+                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    text = "%02d:00".format(endH),
+                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                    color = colors.onSurfaceVariant,
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DriversBreakdownCard(drivers: EnergyDrivers, diagnostics: EnergySourceDiagnostics) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("精力影响因子", style = MaterialTheme.typography.titleMedium)
-            DriverMetricRow(
-                label = "A · 睡眠恢复基线",
-                value = "+${drivers.sleepRecoveryScore.roundToInt()} 分",
-                detail = drivers.sleepDurationMinutes?.let { "睡眠 ${it / 60}h ${it % 60}m" },
-            )
-            DriverMetricRow(
-                label = "B · 自主神经恢复修正",
-                value = "%+.1f 分".format(drivers.autonomicDeltaScore),
-                detail = listOfNotNull(
-                    drivers.recentHrvRmssdMs?.let { "HRV %.1f ms".format(it) },
-                    drivers.recentRestingHrBpm?.let { "静息心率 %.0f bpm".format(it) },
-                ).joinToString(" · ").ifEmpty { null },
-            )
-            DriverMetricRow(
-                label = "C · 个人昼夜节律波峰",
-                value = "+${drivers.circadianScore.roundToInt()} 分",
-                detail = null,
-            )
-            DriverMetricRow(
-                label = "D · 日内认知负荷与恢复回补",
-                value = "-%.1f / +%.1f 分".format(drivers.cognitiveLoadDrainScore, drivers.recoveryBufferBonusScore),
-                detail = null,
-            )
-            HorizontalDivider()
-            Text(
-                text = "14 日生理基线就绪 ${diagnostics.baselineReadyDays} 天" +
-                    (diagnostics.hrvBaselineMs?.let { " · HRV 基线 %.1f ms".format(it) }.orEmpty()) +
-                    (diagnostics.rhrBaselineBpm?.let { " · RHR 基线 %.0f bpm".format(it) }.orEmpty()),
-                style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun DriverMetricRow(
-    label: String,
-    value: String,
-    detail: String?,
+private fun DriversBreakdownSection(
+    drivers: EnergyDrivers,
+    diagnostics: EnergySourceDiagnostics,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+    val semantic = LocalShixuSemanticColors.current
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-            detail?.let {
-                Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "影响因素",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface,
+            )
+            if (diagnostics.baselineReadyDays > 0) {
+                Text(
+                    text = "近期参考 ${diagnostics.baselineReadyDays} 天" +
+                        (diagnostics.hrvBaselineMs?.let { " · HRV %.1f".format(it) }.orEmpty()) +
+                        (diagnostics.rhrBaselineBpm?.let { " · 静息心率 %.0f".format(it) }.orEmpty()),
+                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                    color = colors.onSurfaceVariant,
+                )
             }
         }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleSmall.merge(TabularNumeralStyle),
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary,
+
+        DriverHairlineRow(
+            label = "睡眠恢复",
+            detail = drivers.sleepDurationMinutes?.let { "睡眠 ${it / 60} 小时 ${it % 60} 分" } ?: "根据作息与睡眠情况评估",
+            value = "+${drivers.sleepRecoveryScore.roundToInt()}",
+            valueColor = semantic.peak,
+        )
+        HairlineDivider()
+
+        DriverHairlineRow(
+            label = "身体恢复状态",
+            detail = listOfNotNull(
+                drivers.recentHrvRmssdMs?.let { "心率变异性 %.1f ms".format(it) },
+                drivers.recentRestingHrBpm?.let { "静息心率 %.0f 次/分".format(it) },
+            ).joinToString(" · ").ifEmpty { "等待同步心率与恢复数据" },
+            value = "%+.1f".format(drivers.autonomicDeltaScore),
+            valueColor = if (drivers.autonomicDeltaScore >= 0.0) semantic.steady else semantic.strained,
+        )
+        HairlineDivider()
+
+        DriverHairlineRow(
+            label = "作息节律",
+            detail = "结合你的作息习惯与当前时段",
+            value = "+${drivers.circadianScore.roundToInt()}",
+            valueColor = colors.onSurface,
+        )
+        HairlineDivider()
+
+        DriverHairlineRow(
+            label = "日程消耗",
+            detail = "近期任务消耗与休息恢复",
+            value = "-%.1f / +%.1f".format(drivers.cognitiveLoadDrainScore, drivers.recoveryBufferBonusScore),
+            valueColor = colors.onSurfaceVariant,
         )
     }
 }
 
 @Composable
-private fun HealthConnectCard(
+private fun DriverHairlineRow(
+    label: String,
+    detail: String,
+    value: String,
+    valueColor: Color,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 11.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WearableDiagnosticsAccordion(
+    state: EnergyUiState,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onRequestHealthPermissions: () -> Unit,
+    onOpenHealthSettings: () -> Unit,
+    onSyncHealthNow: () -> Unit,
+    onStartBleScan: () -> Unit,
+    onStopBleScan: () -> Unit,
+    onConnectBle: (String) -> Unit,
+    onDisconnectBle: () -> Unit,
+    onSeedReplay: (ReplayScenario) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val reducedMotion = rememberReducedMotion()
+    val rotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = if (reducedMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 400f),
+        label = "Diagnostics chevron rotation",
+    )
+    val hcStatus = state.healthReport?.sdkStatus ?: HealthConnectSdkStatus.UNAVAILABLE
+    val hcLabel = when {
+        hcStatus != HealthConnectSdkStatus.AVAILABLE -> "健康数据未开启"
+        !state.healthReport?.missingPermissionLabels.isNullOrEmpty() -> "健康数据待完善"
+        else -> "健康数据已连接"
+    }
+    val bleLabel = when (val ble = state.bleState) {
+        is BleConnectionState.Streaming -> "已连 ${ble.device.name}"
+        is BleConnectionState.Connecting -> "心率设备连接中"
+        is BleConnectionState.Scanning -> "正在搜索设备"
+        is BleConnectionState.Disconnected -> "心率设备未连接"
+    }
+    val summaryText = "$hcLabel · $bleLabel"
+    val headerInteraction = remember { MutableInteractionSource() }
+
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        strong = false,
+        elevation = 3.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidPressScale(interactionSource = headerInteraction, pressedScale = 0.985f)
+                    .clickable(
+                        interactionSource = headerInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onToggle,
+                    )
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(colors.secondaryContainer.copy(alpha = 0.72f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Watch,
+                        contentDescription = null,
+                        tint = colors.secondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "设备与健康同步",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = summaryText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = if (expanded) "收起设备同步" else "展开设备同步",
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = rotation },
+                )
+            }
+
+            AnimatedVisibility(
+                visible = expanded,
+                enter = if (reducedMotion) EnterTransition.None else expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
+                exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(180)) + fadeOut(tween(120)),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    HairlineDivider()
+
+                    HealthConnectSection(
+                        state = state,
+                        onRequestPermissions = onRequestHealthPermissions,
+                        onOpenHealthSettings = onOpenHealthSettings,
+                        onSyncNow = onSyncHealthNow,
+                    )
+
+                    HairlineDivider()
+
+                    BleHeartRateSection(
+                        bleState = state.bleState,
+                        onStartScan = onStartBleScan,
+                        onStopScan = onStopBleScan,
+                        onConnect = onConnectBle,
+                        onDisconnect = onDisconnectBle,
+                    )
+
+                    HairlineDivider()
+
+                    ReplayDemoSection(
+                        currentFreshness = state.energy?.dataFreshness,
+                        isSeeding = state.isSeedingReplay,
+                        onSeed = onSeedReplay,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HealthConnectSection(
     state: EnergyUiState,
     onRequestPermissions: () -> Unit,
     onOpenHealthSettings: () -> Unit,
@@ -499,76 +931,182 @@ private fun HealthConnectCard(
     val report = state.healthReport
     val sdkStatus = report?.sdkStatus ?: HealthConnectSdkStatus.UNAVAILABLE
     val missing = report?.missingPermissionLabels.orEmpty()
+    val allMissing = missing.size >= HealthConnectPermissions.REQUIRED_PERMISSIONS.size
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
+            Icon(Icons.Outlined.HealthAndSafety, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+            Text("系统健康数据", style = MaterialTheme.typography.titleSmall)
+        }
+
+        if (sdkStatus != HealthConnectSdkStatus.AVAILABLE) {
+            StateBanner(
+                tone = TagTone.warning,
+                icon = Icons.Outlined.WarningAmber,
+                title = if (sdkStatus == HealthConnectSdkStatus.UPDATE_REQUIRED) "需要更新系统健康服务" else "系统健康数据暂不可用",
+                message = "可在系统设置中开启健康数据，或直接连接蓝牙心率设备。",
+                actionLabel = "去设置",
+                onAction = onOpenHealthSettings,
+            )
+        } else if (missing.isNotEmpty()) {
+            StateBanner(
+                tone = TagTone.warning,
+                icon = Icons.Outlined.WarningAmber,
+                title = "部分健康权限未开启",
+                message = "开启${missing.joinToString("、")}权限后，状态评估会更准确。",
+                actionLabel = "去授权",
+                onAction = onRequestPermissions,
+            )
+        }
+
+        Text(
+            text = state.syncMetadata.lastHealthSyncSummary?.takeIf { it.isNotBlank() } ?: "授权后可自动读取睡眠与心率数据",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (sdkStatus != HealthConnectSdkStatus.AVAILABLE) {
+            OutlinedButton(
+                onClick = onOpenHealthSettings,
+                shape = CircleShape,
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(Icons.Outlined.HealthAndSafety, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text("Health Connect 系统健康中枢", style = MaterialTheme.typography.titleMedium)
-                }
-                Text(
-                    text = "队列待传 ${state.pendingQueueCount} 条",
-                    style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                    color = MaterialTheme.colorScheme.secondary,
-                )
+                Text("打开系统设置")
             }
-
-            if (sdkStatus != HealthConnectSdkStatus.AVAILABLE) {
-                StateBanner(
-                    tone = TagTone.warning,
-                    icon = Icons.Outlined.WarningAmber,
-                    title = if (sdkStatus == HealthConnectSdkStatus.UPDATE_REQUIRED) "需要更新 Health Connect" else "Health Connect 不可用",
-                    message = "可点击下方打开系统 Health Connect 设置，或使用 BLE 0x180D 心率直连 / 回放测试源。",
-                    actionLabel = "打开设置",
-                    onAction = onOpenHealthSettings,
-                )
-            } else if (missing.isNotEmpty()) {
-                StateBanner(
-                    tone = TagTone.warning,
-                    icon = Icons.Outlined.WarningAmber,
-                    title = "存在未授予的最小必要生理权限（已优雅降级）",
-                    message = "缺失：${missing.joinToString("、")}。已授权项仍可正常同步，点击一键补全权限。",
-                    actionLabel = "一键重授",
-                    onAction = onRequestPermissions,
-                )
+        } else if (allMissing) {
+            Button(
+                onClick = onRequestPermissions,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text("授权健康数据")
             }
+        } else {
+            Button(
+                onClick = onSyncNow,
+                enabled = !state.isSyncingHealth,
+                shape = CircleShape,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            ) {
+                Text(if (state.isSyncingHealth) "同步中..." else "同步健康数据")
+            }
+        }
+    }
+}
 
-            state.syncMetadata.lastHealthSyncSummary?.let { summary ->
+@Composable
+private fun BleHeartRateSection(
+    bleState: BleConnectionState,
+    onStartScan: () -> Unit,
+    onStopScan: () -> Unit,
+    onConnect: (String) -> Unit,
+    onDisconnect: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = if (bleState is BleConnectionState.Streaming) {
+                    Icons.Outlined.BluetoothConnected
+                } else {
+                    Icons.Outlined.Bluetooth
+                },
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+            Text("蓝牙心率设备", style = MaterialTheme.typography.titleSmall)
+        }
+
+        when (bleState) {
+            is BleConnectionState.Disconnected -> {
                 Text(
-                    text = "最近同步摘要：$summary",
+                    text = bleState.message ?: "连接支持心率监测的手表或心率带",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                OutlinedButton(onClick = onStartScan, shape = CircleShape, modifier = Modifier.fillMaxWidth()) {
+                    Text("搜索设备")
+                }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = onSyncNow,
-                    enabled = !state.isSyncingHealth,
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(if (state.isSyncingHealth) "增量同步中..." else "立即同步 15m/增量")
+            is BleConnectionState.Scanning -> {
+                Text(
+                    text = "正在搜索附近的心率设备...",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                bleState.devices.forEach { dev ->
+                    LiquidGlassSurface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(role = Role.Button) { onConnect(dev.address) },
+                        shape = RoundedCornerShape(14.dp),
+                        strong = false,
+                        elevation = 1.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(dev.name, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = "连接",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
                 }
-                if (sdkStatus == HealthConnectSdkStatus.AVAILABLE) {
-                    OutlinedButton(onClick = onRequestPermissions) {
-                        Text("权限管理")
+                OutlinedButton(onClick = onStopScan, shape = CircleShape, modifier = Modifier.fillMaxWidth()) {
+                    Text("停止搜索")
+                }
+            }
+
+            is BleConnectionState.Connecting -> {
+                Text("正在连接 ${bleState.device.name}...", style = MaterialTheme.typography.bodyMedium)
+                OutlinedButton(onClick = onDisconnect, shape = CircleShape, modifier = Modifier.fillMaxWidth()) {
+                    Text("取消连接")
+                }
+            }
+
+            is BleConnectionState.Streaming -> {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = bleState.device.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = bleState.hrBpm?.let { "心率 $it 次/分" } ?: "正在读取心率...",
+                            style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    OutlinedButton(onClick = onDisconnect, shape = CircleShape) {
+                        Text("断开")
                     }
                 }
             }
@@ -578,134 +1116,38 @@ private fun HealthConnectCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BleHeartRateCard(
-    bleState: BleConnectionState,
-    onStartScan: () -> Unit,
-    onStopScan: () -> Unit,
-    onConnect: (String) -> Unit,
-    onDisconnect: () -> Unit,
+private fun ReplayDemoSection(
+    currentFreshness: DataFreshness?,
+    isSeeding: Boolean,
+    onSeed: (ReplayScenario) -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    var lastSelected by rememberSaveable { mutableStateOf<ReplayScenario?>(null) }
+    val activeScenario = if (currentFreshness == DataFreshness.replay_demo) lastSelected else null
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = "体验不同状态",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = if (bleState is BleConnectionState.Streaming) {
-                        Icons.Outlined.BluetoothConnected
-                    } else {
-                        Icons.Outlined.Bluetooth
+            listOf(
+                ReplayScenario.well_rested to "精力充沛",
+                ReplayScenario.sleep_deprived to "睡眠不足",
+                ReplayScenario.high_stress to "压力偏高",
+            ).forEach { (scenario, label) ->
+                GlacierChoicePill(
+                    label = label,
+                    selected = activeScenario == scenario,
+                    enabled = !isSeeding,
+                    onClick = {
+                        lastSelected = scenario
+                        onSeed(scenario)
                     },
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
                 )
-                Text("BLE GATT (0x180D / 0x2A37) 实时心率通道", style = MaterialTheme.typography.titleMedium)
-            }
-
-            when (bleState) {
-                is BleConnectionState.Disconnected -> {
-                    Text(
-                        text = bleState.message ?: "未连接标准蓝牙心率带/手表；支持 60 秒滑窗去噪 RMSSD 计算并自动批量补传。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(onClick = onStartScan, modifier = Modifier.fillMaxWidth()) {
-                        Text("扫描附近 0x180D 心率设备")
-                    }
-                }
-
-                is BleConnectionState.Scanning -> {
-                    Text(
-                        text = "正在扫描广播 0x180D Heart Rate 服务的蓝牙设备...",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    bleState.devices.forEach { dev ->
-                        Surface(
-                            onClick = { onConnect(dev.address) },
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.medium,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Column {
-                                    Text(dev.name, style = MaterialTheme.typography.titleSmall)
-                                    Text(dev.address, style = MaterialTheme.typography.labelSmall)
-                                }
-                                Text(
-                                    text = "${dev.rssi} dBm · 连接",
-                                    style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                    OutlinedButton(onClick = onStopScan, modifier = Modifier.fillMaxWidth()) {
-                        Text("停止扫描")
-                    }
-                }
-
-                is BleConnectionState.Connecting -> {
-                    Text("正在连接 ${bleState.device.name} (${bleState.device.address})...", style = MaterialTheme.typography.bodyMedium)
-                    OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
-                        Text("取消连接")
-                    }
-                }
-
-                is BleConnectionState.Streaming -> {
-                    Text(
-                        text = "已连接：${bleState.device.name} · 实时采样中",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    HorizontalDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column {
-                            Text("实时心率", style = MaterialTheme.typography.labelSmall)
-                            Text(
-                                text = bleState.hrBpm?.let { "$it bpm" } ?: "-- bpm",
-                                style = MaterialTheme.typography.headlineSmall.merge(TabularNumeralStyle),
-                            )
-                        }
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text("60s 窗口 RMSSD", style = MaterialTheme.typography.labelSmall)
-                            Text(
-                                text = bleState.latestRmssdMs?.let { "%.1f ms".format(it) } ?: "等待 ≥2 RR",
-                                style = MaterialTheme.typography.headlineSmall.merge(TabularNumeralStyle),
-                            )
-                        }
-                    }
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = "有效 RR ${bleState.validRrCount}",
-                            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                        )
-                        Text(
-                            text = "剔除伪影 (>25% 跳变) ${bleState.rejectedRrCount}",
-                            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                        )
-                        Text(
-                            text = "已上报窗口 ${bleState.uploadedWindowsCount}",
-                            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                        )
-                    }
-                    OutlinedButton(onClick = onDisconnect, modifier = Modifier.fillMaxWidth()) {
-                        Text("断开并冲刷当前窗口")
-                    }
-                }
             }
         }
     }

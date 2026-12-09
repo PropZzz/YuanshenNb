@@ -3,8 +3,10 @@ package app.shixu.feature.schedule
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -12,12 +14,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -32,10 +35,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -44,8 +49,11 @@ import app.shixu.core.network.generated.models.HourlyEnergyPoint
 import app.shixu.core.network.generated.models.ScheduleCategory
 import app.shixu.core.network.generated.models.ScheduleItemDTO
 import app.shixu.core.network.generated.models.SchedulePresentation.AttributeTag
+import app.shixu.core.ui.components.HairlineDivider
+import app.shixu.core.ui.components.LiquidGlassSurface
 import app.shixu.core.ui.components.ShixuFormatters
-import app.shixu.core.ui.components.WorkbenchCard
+import app.shixu.core.ui.components.liquidPressScale
+import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import kotlinx.coroutines.delay
@@ -111,17 +119,46 @@ internal fun CalendarTimeMap(
     val scroll = rememberCalendarTimeScroll(day, zone, items, now)
     val palette = MaterialTheme.colorScheme
 
-    WorkbenchCard {
-        Row(
-            modifier = Modifier.fillMaxWidth().background(palette.surfaceContainerLow).padding(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("${day.monthValue}月${day.dayOfMonth}日", style = MaterialTheme.typography.titleMedium)
-            Text(if (complete) "${items.size} 项安排" else "已缓存 ${items.size} 项", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-            Text(zone.id, style = MaterialTheme.typography.labelSmall, color = palette.onSurfaceVariant)
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        strong = false,
+        elevation = 2.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${day.monthValue}月${day.dayOfMonth}日",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = palette.onSurface,
+                )
+                Text(
+                    text = "共 ${items.size} 项安排",
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                    color = palette.onSurfaceVariant,
+                )
+            }
+            HairlineDivider()
+            TimeMapTrack(
+                day = day,
+                zone = zone,
+                items = items,
+                energyPoints = energyPoints,
+                now = now,
+                onOpenItem = onOpenItem,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(412.dp)
+                    .verticalScroll(scroll),
+            )
         }
-        TimeMapTrack(day, zone, items, energyPoints, now, onOpenItem, Modifier.fillMaxWidth().height(404.dp).verticalScroll(scroll))
     }
 }
 
@@ -145,48 +182,86 @@ internal fun CalendarWeekMap(
             minutesBetween(dayRange.startAt(state.userZoneId).toInstant(), dayRange.endAt(state.userZoneId).toInstant())
         }.dp
     }
-    val divider = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+    val glass = LocalShixuGlassTokens.current
+    val palette = MaterialTheme.colorScheme
     val columnPixels = with(LocalDensity.current) { columnWidth.roundToPx() }
     LaunchedEffect(state.range, state.selectedDay, columnPixels) {
         val selectedColumn = days.indexOf(state.selectedDay)
         val offset = (selectedColumn - 1).coerceAtLeast(0) * columnPixels
         horizontal.animateScrollTo(offset, tween(230))
     }
-    WorkbenchCard {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text("周时间地图", style = MaterialTheme.typography.titleMedium)
-            Text("左右滑动查看一周，点日期可选中当天", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Column(Modifier.fillMaxWidth().horizontalScroll(horizontal)) {
-            Row {
-                days.forEach { day ->
-                    val selected = day == state.selectedDay
-                    val palette = MaterialTheme.colorScheme
-                    val background by animateColorAsState(
-                        if (selected) palette.secondaryContainer else palette.surfaceContainerLow,
-                        tween(165),
-                        label = "Week date background",
-                    )
-                    Column(
-                        modifier = Modifier.width(columnWidth)
-                            .background(background)
-                            .selectable(selected, role = Role.Tab, onClick = { onSelectDay(day) })
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Text(chineseDay.format(day), style = MaterialTheme.typography.labelLarge)
-                        val count = itemsByDay.getValue(day).size
-                        Text(if (state.hasCompleteRange) "$count 项安排" else "已缓存 $count 项", style = MaterialTheme.typography.labelSmall)
+
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        strong = false,
+        elevation = 2.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("周时间地图", style = MaterialTheme.typography.titleMedium, color = palette.onSurface)
+                Text(
+                    text = "左右滑动切换日期",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.onSurfaceVariant,
+                )
+            }
+            HairlineDivider()
+            Column(Modifier.fillMaxWidth().horizontalScroll(horizontal)) {
+                Row {
+                    days.forEach { day ->
+                        val selected = day == state.selectedDay
+                        val background by animateColorAsState(
+                            targetValue = if (selected) palette.secondaryContainer.copy(alpha = 0.65f) else Color.Transparent,
+                            animationSpec = tween(165),
+                            label = "Week date background",
+                        )
+                        Column(
+                            modifier = Modifier
+                                .width(columnWidth)
+                                .background(background)
+                                .selectable(selected, role = Role.Tab, onClick = { onSelectDay(day) })
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = chineseDay.format(day),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) palette.secondary else palette.onSurface,
+                            )
+                            val count = itemsByDay.getValue(day).size
+                            Text(
+                                text = "共 $count 项安排",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                color = palette.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-            }
-            Row(Modifier.height(390.dp).verticalScroll(vertical)) {
-                days.forEach { day ->
-                    val energy = state.energy?.hourlyCurve.orEmpty().takeIf {
-                        state.showEnergyOverlay && day == state.selectedDay
-                    }.orEmpty()
-                    TimeMapTrack(day, state.userZoneId, itemsByDay.getValue(day), energy, now, onOpenItem, Modifier.width(columnWidth - 1.dp), gutterWidth = 42.dp)
-                    Box(Modifier.width(1.dp).height(trackHeight).background(divider))
+                HairlineDivider()
+                Row(Modifier.height(390.dp).verticalScroll(vertical)) {
+                    days.forEach { day ->
+                        val energy = state.energy?.hourlyCurve.orEmpty().takeIf {
+                            state.showEnergyOverlay && day == state.selectedDay
+                        }.orEmpty()
+                        TimeMapTrack(
+                            day = day,
+                            zone = state.userZoneId,
+                            items = itemsByDay.getValue(day),
+                            energyPoints = energy,
+                            now = now,
+                            onOpenItem = onOpenItem,
+                            modifier = Modifier.width(columnWidth - 1.dp),
+                            gutterWidth = 42.dp,
+                        )
+                        Box(Modifier.width(0.75.dp).height(trackHeight).background(glass.hairline))
+                    }
                 }
             }
         }
@@ -198,7 +273,7 @@ private fun rememberCalendarTimeScroll(day: LocalDate, zone: ZoneId, items: List
     val dayStart = day.atStartOfDay(zone).toInstant()
     val anchor = remember(day, zone) {
         if (day == now.atZone(zone).toLocalDate()) minutesBetween(dayStart, now)
-        else items.firstOrNull()?.let { minutesBetween(dayStart, it.startAt.toInstant()) } ?: 9 * 60f
+        else items.firstOrNull()?.let { minutesBetween(dayStart, it.startAt.toInstant()) } ?: (9 * 60f)
     }
     val pixelsPerMinute = with(LocalDensity.current) { HOUR_HEIGHT.dp.toPx() / 60f }
     val scroll = rememberScrollState()
@@ -238,6 +313,7 @@ private fun TimeMapTrack(
     val nowMinute = now.takeIf { it >= start && it < end }?.let { minutesBetween(start, it) }
     val palette = MaterialTheme.colorScheme
     val semantic = LocalShixuSemanticColors.current
+    val glass = LocalShixuGlassTokens.current
 
     BoxWithConstraints(modifier = modifier) {
         val eventWidth = (maxWidth - gutterWidth - 8.dp).coerceAtLeast(0.dp)
@@ -253,15 +329,24 @@ private fun TimeMapTrack(
                     null -> Color.Transparent
                 }
                 Column(Modifier.fillMaxWidth().offset(y = minuteOffset(minutesBetween(start, hour)))) {
-                    HorizontalDivider(color = palette.outlineVariant.copy(alpha = 0.48f))
+                    HorizontalDivider(thickness = 0.75.dp, color = glass.hairline)
                     Row(verticalAlignment = Alignment.Top) {
                         Text(
-                            hourLabel.format(hour.atZone(zone)),
-                            modifier = Modifier.width(gutterWidth - 6.dp).padding(start = 3.dp, top = 4.dp),
+                            text = hourLabel.format(hour.atZone(zone)),
+                            modifier = Modifier
+                                .width(gutterWidth - 6.dp)
+                                .padding(start = 6.dp, top = 4.dp),
                             color = palette.onSurfaceVariant,
                             style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
                         )
-                        Box(Modifier.width(4.dp).height(HOUR_HEIGHT.dp).background(energyColor))
+                        Box(
+                            modifier = Modifier
+                                .padding(vertical = 3.dp)
+                                .width(3.5.dp)
+                                .height((HOUR_HEIGHT - 6).dp)
+                                .clip(CircleShape)
+                                .background(if (energyColor == Color.Transparent) Color.Transparent else energyColor.copy(alpha = 0.78f)),
+                        )
                     }
                 }
             }
@@ -270,24 +355,39 @@ private fun TimeMapTrack(
                 val height = minuteOffset(block.endMinute - block.startMinute)
                 val accent = scheduleAccent(block.item)
                 val time = ShixuFormatters.formatTimeRange(block.item.startAt, block.item.endAt, zone)
+                val sliceShape = RoundedCornerShape(10.dp)
+                val interaction = remember { MutableInteractionSource() }
                 Box(
                     modifier = Modifier
                         .offset(x = gutterWidth + width * block.lane, y = minuteOffset(block.startMinute))
                         .width(width)
                         .height(height)
-                        .padding(end = 3.dp)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(palette.surfaceContainerLow)
-                        .background(accent.copy(alpha = 0.20f))
-                        .clickable(role = Role.Button, onClickLabel = "查看日程") { onOpenItem(block.item) }
+                        .padding(end = 3.dp, top = 1.dp, bottom = 1.dp)
+                        .liquidPressScale(interactionSource = interaction, pressedScale = 0.97f)
+                        .clip(sliceShape)
+                        .background(accent.copy(alpha = 0.16f))
+                        .border(0.75.dp, glass.glassBorderTop.copy(alpha = 0.80f), sliceShape)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Button,
+                            onClickLabel = "查看日程",
+                        ) { onOpenItem(block.item) }
                         .semantics { contentDescription = "$time，${block.item.title}" },
                 ) {
-                    Box(Modifier.width(3.dp).height(height).background(accent))
+                    Box(
+                        modifier = Modifier
+                            .width(3.dp)
+                            .height(height)
+                            .background(accent),
+                    )
                     if (height >= 18.dp && width >= 35.dp) {
                         Text(
-                            block.item.title,
-                            modifier = Modifier.padding(start = 7.dp, end = 3.dp, top = 2.dp),
+                            text = block.item.title,
+                            modifier = Modifier.padding(start = 7.dp, end = 4.dp, top = 2.dp),
                             style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = palette.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -297,8 +397,8 @@ private fun TimeMapTrack(
             nowMinute?.let { minute ->
                 HorizontalDivider(
                     modifier = Modifier.fillMaxWidth().offset(x = gutterWidth, y = minuteOffset(minute)),
-                    thickness = 2.dp,
-                    color = palette.error,
+                    thickness = 1.75.dp,
+                    color = semantic.depleted,
                 )
             }
         }
@@ -308,11 +408,30 @@ private fun TimeMapTrack(
 @Composable
 internal fun scheduleAccent(item: ScheduleItemDTO): Color {
     val semantic = LocalShixuSemanticColors.current
-    return item.presentation?.attributeTag?.appearance?.accent ?: when (item.category) {
+    return item.presentation?.attributeTag?.accentColor() ?: when (item.category) {
         ScheduleCategory.recovery -> semantic.positive
         ScheduleCategory.meeting -> semantic.steady
         ScheduleCategory.urgent -> semantic.depleted
         else -> MaterialTheme.colorScheme.primary
+    }
+}
+
+@Composable
+internal fun AttributeTag.accentColor(): Color {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    if (!isDark) return appearance.accent
+    return when (this) {
+        AttributeTag.review -> Color(0xFFC084FC)
+        AttributeTag.collaboration -> Color(0xFF60A5FA)
+        AttributeTag.coding -> Color(0xFF4ADEB0)
+        AttributeTag.research -> Color(0xFFA78BFA)
+        AttributeTag.routine -> Color(0xFFF5B84B)
+        AttributeTag.study -> Color(0xFF6EE7B7)
+        AttributeTag.homework -> Color(0xFF2DD4BF)
+        AttributeTag.exam -> Color(0xFFFB7185)
+        AttributeTag.meeting -> Color(0xFF38BDF8)
+        AttributeTag.project -> Color(0xFFFB923C)
+        AttributeTag.recovery -> Color(0xFFA3E635)
     }
 }
 
@@ -322,9 +441,9 @@ internal val AttributeTag.appearance: ScheduleAttributeAppearance
     get() = when (this) {
         AttributeTag.review -> ScheduleAttributeAppearance("方案评审", Color(0xFF7D5689))
         AttributeTag.collaboration -> ScheduleAttributeAppearance("跨部门协同", Color(0xFF3269AA))
-        AttributeTag.coding -> ScheduleAttributeAppearance("架构编码", Color(0xFF236B67))
+        AttributeTag.coding -> ScheduleAttributeAppearance("开发", Color(0xFF236B67))
         AttributeTag.research -> ScheduleAttributeAppearance("随笔调研", Color(0xFF7566A7))
-        AttributeTag.routine -> ScheduleAttributeAppearance("日常规程", Color(0xFF87653C))
+        AttributeTag.routine -> ScheduleAttributeAppearance("日常", Color(0xFF87653C))
         AttributeTag.study -> ScheduleAttributeAppearance("上课学习", Color(0xFF3F7A4E))
         AttributeTag.homework -> ScheduleAttributeAppearance("作业自习", Color(0xFF25836F))
         AttributeTag.exam -> ScheduleAttributeAppearance("考试复习", Color(0xFFA24D58))

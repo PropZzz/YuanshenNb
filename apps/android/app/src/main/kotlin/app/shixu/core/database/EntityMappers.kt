@@ -44,7 +44,10 @@ fun PendingBiometricEntity.toDto(): BiometricSampleDTO {
     )
 }
 
-fun ScheduleItemDTO.toEntity(nowEpochMs: Long = System.currentTimeMillis()): CachedScheduleItemEntity =
+fun ScheduleItemDTO.toEntity(
+    nowEpochMs: Long = System.currentTimeMillis(),
+    syncState: String = CachedScheduleItemEntity.SYNC_STATE_SYNCED,
+): CachedScheduleItemEntity =
     CachedScheduleItemEntity(
         id = id.toString(),
         userId = userId.toString(),
@@ -65,6 +68,7 @@ fun ScheduleItemDTO.toEntity(nowEpochMs: Long = System.currentTimeMillis()): Cac
         updatedAtIso = DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(updatedAt),
         cachedAtEpochMs = nowEpochMs,
         presentationJson = presentation?.let { ShixuJson.json.encodeToString(it) },
+        syncState = syncState,
     )
 
 fun CachedScheduleItemEntity.toDto(): ScheduleItemDTO =

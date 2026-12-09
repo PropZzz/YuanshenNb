@@ -29,7 +29,7 @@ class ScheduleAlarmScheduler @Inject constructor(
     private val registry = context.getSharedPreferences("shixu_alarm_registry", Context.MODE_PRIVATE)
 
     @Synchronized
-    fun reconcile(items: List<ScheduleItemDTO>) {
+    fun reconcile(items: List<ScheduleItemDTO>, zoneId: ZoneId = ZoneId.systemDefault()) {
         val manager = alarmManager ?: return
         val nowMs = clock().toEpochMilli()
         val previousIds = registry.getStringSet(KEY_ACTIVE_IDS, emptySet()).orEmpty()
@@ -49,7 +49,7 @@ class ScheduleAlarmScheduler @Inject constructor(
             val triggerAtMs = item.startAt.toInstant()
                 .minusSeconds(item.reminderMinutes * 60L)
                 .toEpochMilli()
-            val pendingIntent = buildPendingIntent(item)
+            val pendingIntent = buildPendingIntent(item, zoneId)
             scheduleAlarmSafely(manager, triggerAtMs, pendingIntent)
         }
 
@@ -97,8 +97,7 @@ class ScheduleAlarmScheduler @Inject constructor(
         }
     }
 
-    private fun buildPendingIntent(item: ScheduleItemDTO): PendingIntent {
-        val zone = ZoneId.systemDefault()
+    private fun buildPendingIntent(item: ScheduleItemDTO, zone: ZoneId): PendingIntent {
         val startLocal = TIME_FORMAT.format(item.startAt.atZoneSameInstant(zone))
         val endLocal = TIME_FORMAT.format(item.endAt.atZoneSameInstant(zone))
         val intent = Intent(context, ScheduleReminderReceiver::class.java).apply {

@@ -119,12 +119,12 @@ class BleHeartRateManager @Inject constructor(
         }
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
         if (adapter == null || !adapter.isEnabled) {
-            _state.value = BleConnectionState.Disconnected("系统蓝牙未开启，请开启蓝牙或使用 Health Connect 同步")
+            _state.value = BleConnectionState.Disconnected("请先开启手机蓝牙")
             return
         }
         val scanner = adapter.bluetoothLeScanner
         if (scanner == null) {
-            _state.value = BleConnectionState.Disconnected("当前设备不支持 BLE 低功耗扫描")
+            _state.value = BleConnectionState.Disconnected("当前设备不支持蓝牙设备搜索")
             return
         }
 
@@ -152,16 +152,16 @@ class BleHeartRateManager @Inject constructor(
             }
 
             override fun onScanFailed(errorCode: Int) {
-                _state.value = BleConnectionState.Disconnected("BLE 扫描失败 (code=$errorCode)，请重试或改用 Health Connect")
+                _state.value = BleConnectionState.Disconnected("蓝牙搜索失败，请稍后重试")
             }
         }
 
         activeScanCallback = callback
         runCatching {
             scanner.startScan(listOf(filter), settings, callback)
-        }.onFailure { err ->
+        }.onFailure {
             activeScanCallback = null
-            _state.value = BleConnectionState.Disconnected("无法启动蓝牙扫描：${err.localizedMessage ?: "未知错误"}")
+            _state.value = BleConnectionState.Disconnected("无法搜索蓝牙设备，请检查蓝牙是否开启")
             return
         }
 
@@ -223,7 +223,7 @@ class BleHeartRateManager @Inject constructor(
         val remaining = aggregator?.flushCurrentWindow().orEmpty()
         closeGattInternal()
         activeDevice = null
-        _state.value = BleConnectionState.Disconnected("已主动断开 BLE 心率直连")
+        _state.value = BleConnectionState.Disconnected("已断开连接")
         if (remaining.isNotEmpty()) {
             scope.launch { enqueueAndFlush(remaining) }
         }
@@ -242,7 +242,7 @@ class BleHeartRateManager @Inject constructor(
         if (resetState && _state.value is BleConnectionState.Scanning) {
             val foundCount = synchronized(discoveredMap) { discoveredMap.size }
             _state.value = BleConnectionState.Disconnected(
-                if (foundCount == 0) "未发现支持 0x180D 标准心率服务的设备" else null,
+                if (foundCount == 0) "未发现支持心率监测的蓝牙设备" else null,
             )
         }
     }
@@ -287,13 +287,13 @@ class BleHeartRateManager @Inject constructor(
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (status != BluetoothGatt.GATT_SUCCESS) {
-                _state.value = BleConnectionState.Disconnected("GATT 服务发现失败 (status=$status)")
+                _state.value = BleConnectionState.Disconnected("连接设备失败，请重试")
                 return
             }
             val hrChar = gatt.getService(HEART_RATE_SERVICE_UUID)
                 ?.getCharacteristic(HEART_RATE_MEASUREMENT_CHAR_UUID)
             if (hrChar == null) {
-                _state.value = BleConnectionState.Disconnected("设备未提供 0x2A37 心率特征")
+                _state.value = BleConnectionState.Disconnected("该设备不支持标准心率数据读取")
                 return
             }
             if (!hasPermissions()) return
@@ -394,7 +394,7 @@ class BleHeartRateManager @Inject constructor(
         val dev = activeDevice
         if (dev == null || reconnectAttempt >= RECONNECT_DELAYS_MS.size || !hasPermissions()) {
             _state.value = BleConnectionState.Disconnected(
-                "蓝牙连接已断开 (status=$status)，已自动保留未传窗口；可重连或切换 Health Connect",
+                "蓝牙连接已断开，请重新连接",
             )
             return
         }
@@ -408,7 +408,7 @@ class BleHeartRateManager @Inject constructor(
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
             val btDevice = runCatching { adapter?.getRemoteDevice(dev.address) }.getOrNull()
             if (btDevice == null || userInitiatedDisconnect || !hasPermissions()) {
-                _state.value = BleConnectionState.Disconnected("重连失败，可切换回 Health Connect 同步")
+                _state.value = BleConnectionState.Disconnected("重连失败，请重试")
                 return@launch
             }
             activeGatt = btDevice.connectGatt(context, false, gattCallback, BluetoothDevice.TRANSPORT_LE)

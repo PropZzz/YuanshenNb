@@ -90,11 +90,11 @@ class QuickCaptureViewModel @Inject constructor(private val repository: CaptureD
             reportError("当前服务不支持部分附件，请移除后重试"); return
         }
         if (current.media.any { it.kind == "audio" && it.mimeType !in current.capabilities.supportedAudioMimeTypes }) {
-            reportError("当前服务不支持此音频容器，请移除录音后重试"); return
+            reportError("当前服务不支持这段录音，请移除后重试"); return
         }
         if (current.text.isBlank() && current.media.isEmpty() && current.cards.none { it.editable }) { reportError("请输入内容或添加图片、录音"); return }
         val previous = try { current.cards.filter { it.editable }.map { it.previousDraft() } }
-            catch (_: Exception) { reportError("请先修正草稿标题及带时区的起止时间"); return }
+            catch (_: Exception) { reportError("请先填写标题并选择有效起止时间"); return }
         val request = AICaptureParseRequest(
             clientNow = OffsetDateTime.now(session.zone), timezone = session.zone.id, text = current.text,
             attachments = current.media.map { media -> CaptureAttachment(media.dataBase64,
@@ -119,7 +119,7 @@ class QuickCaptureViewModel @Inject constructor(private val repository: CaptureD
         val pending = current.cards.withIndex().filter { it.value.selected && it.value.editable && it.value.draft.suggestedAction != CaptureDraft.SuggestedAction.trigger_rescue }
         if (pending.isEmpty()) return
         val requests = try { pending.map { it.index to it.value.createRequest() } }
-            catch (error: Exception) { reportError(error.message ?: "请检查草稿起止时间，格式需包含时区偏移"); return }
+            catch (error: Exception) { reportError(error.message ?: "请检查起止时间是否有效"); return }
         if (pending.any { it.value.draft.suggestedAction == CaptureDraft.SuggestedAction.confirm_overlap && !it.value.overlapApproved }) {
             reportError("请审阅冲突并勾选允许重叠后再确认"); return
         }
@@ -131,7 +131,7 @@ class QuickCaptureViewModel @Inject constructor(private val repository: CaptureD
                 if (state.value.session?.key != key) return@launch
                 val uncertain = result is ApiResult.NetworkError || (result is ApiResult.HttpError && result.httpCode >= 500)
                 mutableState.update { state -> state.copy(cards = state.cards.mapIndexed { idx, card -> if (idx != index) card else when (result) {
-                    is ApiResult.Success -> card.copy(saveState = CaptureSaveState.SAVED, selected = false, message = "已创建，今日缓存和提醒已刷新")
+                    is ApiResult.Success -> card.copy(saveState = CaptureSaveState.SAVED, selected = false, message = "已添加到日程，提醒已刷新")
                     is ApiResult.HttpError -> card.copy(saveState = if (uncertain) CaptureSaveState.UNCERTAIN else CaptureSaveState.FAILED, message = ErrorMessageMapper.messageFor(result))
                     is ApiResult.NetworkError -> card.copy(saveState = CaptureSaveState.UNCERTAIN, message = "结果尚不确定，请先到日历核对，避免重复创建")
                 } }) }

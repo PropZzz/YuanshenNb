@@ -7,6 +7,7 @@ import javax.inject.Singleton
  * 令牌存储抽象；P4 阶段将替换为基于 Android Keystore + EncryptedDataStore 的持久化安全实现。
  */
 interface TokenStore {
+    suspend fun warmUp() {}
     fun accessToken(): String?
     fun refreshToken(): String?
     fun saveTokens(accessToken: String, refreshToken: String)

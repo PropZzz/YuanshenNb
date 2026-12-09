@@ -181,7 +181,7 @@ internal class ScheduleImportViewModel @Inject constructor(
         mutableState.value = base.copy(
             rows = next,
             selection = next.filter { it.canSelect }.mapTo(mutableSetOf()) { it.entry.id },
-            error = if (checked is ApiResult.Success) null else "暂时无法核对服务端重复项，确认导入时会重新检查",
+            error = if (checked is ApiResult.Success) null else "暂时无法核对重复日程，确认导入时会重新检查",
         )
     }
 
@@ -211,7 +211,7 @@ internal class ScheduleImportViewModel @Inject constructor(
             try {
                 val checked = existingKeys(selected.mapNotNull { it.entry.request }, account.user.id)
                 if (checked !is ApiResult.Success) {
-                    mutableState.update { it.copy(error = "无法核对服务端日程，确认联网后重试") }
+                    mutableState.update { it.copy(error = "暂时无法核对已有日程，确认联网后重试") }
                     return@launch
                 }
                 val duplicates = checked.data.toMutableSet()
@@ -221,7 +221,7 @@ internal class ScheduleImportViewModel @Inject constructor(
                     val key = request.importKey()
                     var accessRejected = false
                     val result = if (key in duplicates) {
-                        row.copy(status = ImportStatus.DUPLICATE, message = "服务端已有相同日程，已跳过")
+                        row.copy(status = ImportStatus.DUPLICATE, message = "已有相同日程，已跳过")
                     } else {
                         when (val response = scheduleRepository.createItem(request, refreshAfterSave = false)) {
                             is ApiResult.Success -> {
@@ -231,7 +231,7 @@ internal class ScheduleImportViewModel @Inject constructor(
                             }
                             is ApiResult.HttpError -> if (response.httpCode >= 500) {
                                 shouldRefresh = true
-                                row.copy(status = ImportStatus.UNCERTAIN, message = "服务端结果待核对")
+                                row.copy(status = ImportStatus.UNCERTAIN, message = "结果待核对")
                             } else {
                                 accessRejected = response.httpCode == 401 || response.httpCode == 403
                                 row.copy(status = ImportStatus.FAILED, message = ErrorMessageMapper.messageFor(response))

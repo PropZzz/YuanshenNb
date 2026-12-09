@@ -13,7 +13,7 @@ sealed interface AssistantCommand {
 }
 fun AssistantActionProposal.confirmedCommand(allowOverlap: Boolean = false, strategy: RescueStrategy? = null): AssistantCommand {
     require(status == AssistantActionProposal.Status.pending) { "该提案已处理，请刷新对话" }
-    require(conflicts.none { it.isHardConflict }) { "存在硬冲突，请向助手请求救援重排" }
+    require(conflicts.none { it.isHardConflict }) { "存在时间冲突，请先调整时间或请求重排" }
     require(conflicts.isEmpty() || allowOverlap) { "请先明确同意时间重叠" }
     return when (kind) {
         AssistantActionProposal.Kind.create_schedule -> {

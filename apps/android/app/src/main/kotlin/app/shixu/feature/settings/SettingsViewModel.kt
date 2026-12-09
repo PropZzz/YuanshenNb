@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import app.shixu.core.data.AppSessionState
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.data.EnergyRepository
+import app.shixu.core.data.ScheduleFlushResult
+import app.shixu.core.data.ScheduleRepository
 import app.shixu.core.data.WorkspaceRepository
 import app.shixu.core.datastore.SyncMetadata
 import app.shixu.core.datastore.SyncPreferencesStore
 import app.shixu.core.health.BiometricFlushResult
 import app.shixu.core.health.BiometricUploadQueue
 import app.shixu.core.network.ApiResult
+import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.ErrorMessageMapper
 import app.shixu.core.network.ShixuWebSocketManager
 import app.shixu.core.network.WsConnectionState
@@ -24,10 +27,15 @@ import app.shixu.core.network.generated.models.UpdateEnergyProfileRequest
 import app.shixu.core.network.generated.models.UserProfile
 import app.shixu.core.network.generated.models.WorkspaceDTO
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -48,6 +56,8 @@ data class SettingsDraftState(
     val isSavingProfile: Boolean = false,
     val isSavingEnergyProfile: Boolean = false,
     val isFlushingQueue: Boolean = false,
+    val isFlushingSchedules: Boolean = false,
+    val isSyncing: Boolean = false,
     val isCheckingHealth: Boolean = false,
     val healthProbeResult: BackendProbeResult? = null,
     val feedbackMessage: String? = null,
@@ -61,22 +71,56 @@ data class SettingsUiState(
     val workspaces: List<WorkspaceDTO> = emptyList(),
     val syncMetadata: SyncMetadata = SyncMetadata(),
     val pendingQueueCount: Int = 0,
+    val isOnline: Boolean = true,
+    val cachedScheduleCount: Int = 0,
+    val pendingScheduleSyncCount: Int = 0,
+    val conflictScheduleCount: Int = 0,
     val wsState: WsConnectionState = WsConnectionState.Disconnected,
     val draft: SettingsDraftState = SettingsDraftState(),
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val energyRepository: EnergyRepository,
+    private val scheduleRepository: ScheduleRepository,
     private val workspaceRepository: WorkspaceRepository,
     private val syncPreferencesStore: SyncPreferencesStore,
     private val uploadQueue: BiometricUploadQueue,
     private val wsManager: ShixuWebSocketManager,
+    private val connectivityObserver: ConnectivityObserver,
 ) : ViewModel() {
+
+    private data class ScheduleDiagnostics(
+        val isOnline: Boolean,
+        val cachedCount: Int,
+        val pendingCount: Int,
+        val conflictCount: Int,
+    )
 
     private val workspacesFlow = MutableStateFlow<List<WorkspaceDTO>>(emptyList())
     private val draftFlow = MutableStateFlow(SettingsDraftState())
+
+    private val userIdFlow = authRepository.sessionState
+        .map { (it as? AppSessionState.Authenticated)?.user?.id }
+        .distinctUntilChanged()
+
+    private val scheduleDiagnosticsFlow = combine(
+        connectivityObserver.isOnline,
+        userIdFlow.flatMapLatest { id -> if (id == null) flowOf(0) else scheduleRepository.observeCachedItemCount(id) },
+        userIdFlow.flatMapLatest { id -> if (id == null) flowOf(0) else scheduleRepository.observePendingMutationCount(id) },
+        userIdFlow.flatMapLatest { id ->
+            if (id == null) flowOf(0) else scheduleRepository.observeConflictMutations(id).map { it.size }
+        },
+    ) { isOnline, cachedCount, pendingCount, conflictCount ->
+        ScheduleDiagnostics(
+            isOnline = isOnline,
+            cachedCount = cachedCount,
+            pendingCount = pendingCount,
+            conflictCount = conflictCount,
+        )
+    }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         authRepository.sessionState,
@@ -86,6 +130,7 @@ class SettingsViewModel @Inject constructor(
         uploadQueue.pendingCountFlow,
         wsManager.connectionState,
         draftFlow,
+        scheduleDiagnosticsFlow,
     ) { values ->
         val session = values[0]
         val energyProfile = values[1] as EnergyProfileDTO?
@@ -95,6 +140,7 @@ class SettingsViewModel @Inject constructor(
         val pendingCount = values[4] as Int
         val ws = values[5] as WsConnectionState
         val draft = values[6] as SettingsDraftState
+        val schedDiag = values[7] as ScheduleDiagnostics
 
         val user = (session as? AppSessionState.Authenticated)?.user
         SettingsUiState(
@@ -103,6 +149,10 @@ class SettingsViewModel @Inject constructor(
             workspaces = workspaces,
             syncMetadata = meta,
             pendingQueueCount = pendingCount,
+            isOnline = schedDiag.isOnline,
+            cachedScheduleCount = schedDiag.cachedCount,
+            pendingScheduleSyncCount = schedDiag.pendingCount,
+            conflictScheduleCount = schedDiag.conflictCount,
             wsState = ws,
             draft = draft,
         )
@@ -171,7 +221,7 @@ class SettingsViewModel @Inject constructor(
         draftFlow.update { it.copy(themeMode = mode, errorMessage = null, feedbackMessage = null) }
         viewModelScope.launch {
             when (val res = authRepository.updateProfile(themeMode = mode)) {
-                is ApiResult.Success -> draftFlow.update { it.copy(feedbackMessage = "主题外观已保存并同步") }
+                is ApiResult.Success -> draftFlow.update { it.copy(feedbackMessage = "外观已更新") }
                 is ApiResult.HttpError -> draftFlow.update { it.copy(errorMessage = ErrorMessageMapper.messageFor(res)) }
                 is ApiResult.NetworkError -> draftFlow.update { it.copy(errorMessage = ErrorMessageMapper.messageFor(res)) }
             }
@@ -188,7 +238,7 @@ class SettingsViewModel @Inject constructor(
             draftFlow.update { it.copy(isSavingProfile = true, errorMessage = null, feedbackMessage = null) }
             when (val res = authRepository.updateProfile(displayName = d.displayName, timezone = d.timezone, themeMode = d.themeMode)) {
                 is ApiResult.Success -> {
-                    draftFlow.update { it.copy(isSavingProfile = false, feedbackMessage = "个人档案与时区已保存") }
+                    draftFlow.update { it.copy(isSavingProfile = false, feedbackMessage = "个人资料已保存") }
                     energyRepository.fetchTodayEnergy()
                 }
 
@@ -216,7 +266,7 @@ class SettingsViewModel @Inject constructor(
             )
             when (val res = energyRepository.updateEnergyProfile(req)) {
                 is ApiResult.Success -> {
-                    draftFlow.update { it.copy(isSavingEnergyProfile = false, feedbackMessage = "昼夜节律与工作时间窗已更新，当日曲线已重算") }
+                    draftFlow.update { it.copy(isSavingEnergyProfile = false, feedbackMessage = "作息设置已更新") }
                 }
 
                 is ApiResult.HttpError -> {
@@ -249,7 +299,7 @@ class SettingsViewModel @Inject constructor(
             draftFlow.update { it.copy(errorMessage = null, feedbackMessage = null) }
             when (val res = workspaceRepository.updateMyPrivacy(workspaceId, level)) {
                 is ApiResult.Success -> {
-                    draftFlow.update { it.copy(feedbackMessage = "已更新团队隐私投影级别") }
+                    draftFlow.update { it.copy(feedbackMessage = "可见范围已更新") }
                     refreshAllSettings()
                 }
 
@@ -273,12 +323,12 @@ class SettingsViewModel @Inject constructor(
                     val healthy = res.data.ok && res.data.dbStatus == HealthDBStatus.up
                     BackendProbeResult(
                         healthy,
-                        if (healthy) "服务与数据库正常 · v${res.data.version}" else "数据库暂不可用。",
+                        if (healthy) "网络连接正常" else "服务暂不可用，请稍后重试",
                     )
                 }
 
                 is ApiResult.HttpError -> BackendProbeResult(false, ErrorMessageMapper.messageFor(res))
-                is ApiResult.NetworkError -> BackendProbeResult(false, "请检查网络和服务地址后重试。")
+                is ApiResult.NetworkError -> BackendProbeResult(false, "请检查网络后重试")
             }
             draftFlow.update { it.copy(isCheckingHealth = false, healthProbeResult = result) }
         }
@@ -289,16 +339,76 @@ class SettingsViewModel @Inject constructor(
             draftFlow.update { it.copy(isFlushingQueue = true, errorMessage = null, feedbackMessage = null) }
             val result = uploadQueue.flushPending()
             val msg = when (result) {
-                BiometricFlushResult.Empty -> "本地 Room 生理队列为空，无需补传"
-                BiometricFlushResult.Unauthenticated -> "当前未登录，无法补传"
+                BiometricFlushResult.Empty -> "已是最新状态"
+                BiometricFlushResult.Unauthenticated -> "请先登录后再同步"
                 is BiometricFlushResult.Success -> {
                     result.latestEnergy?.let { energyRepository.acceptSyncedEnergy(it) }
-                    "补传完成：入库 ${result.acceptedCount} 条，幂等去重 ${result.deduplicatedCount} 条"
+                    "已同步完成"
                 }
 
-                is BiometricFlushResult.RetryableFailure -> "补传暂缓：${result.reason}"
+                is BiometricFlushResult.RetryableFailure -> "同步暂缓，请稍后重试"
             }
             draftFlow.update { it.copy(isFlushingQueue = false, feedbackMessage = msg) }
+        }
+    }
+
+    fun flushPendingSchedules() {
+        if (draftFlow.value.isFlushingSchedules) return
+        viewModelScope.launch {
+            draftFlow.update { it.copy(isFlushingSchedules = true, errorMessage = null, feedbackMessage = null) }
+            if ((authRepository.sessionState.value as? AppSessionState.Authenticated)?.isOfflineMode == true) {
+                authRepository.refreshProfile()
+            }
+            val msg = when (val result = scheduleRepository.flushPendingMutations()) {
+                ScheduleFlushResult.Empty -> {
+                    scheduleRepository.refreshRollingWindow()
+                    "已是最新状态"
+                }
+
+                ScheduleFlushResult.Unauthenticated -> "请先登录后再同步"
+                is ScheduleFlushResult.Completed -> {
+                    scheduleRepository.refreshRollingWindow()
+                    if (result.conflictCount > 0) {
+                        "已同步完成，有 ${result.conflictCount} 项日程冲突请在日程页确认"
+                    } else {
+                        "已同步完成"
+                    }
+                }
+
+                is ScheduleFlushResult.RetryableFailure ->
+                    "同步暂缓，还有 ${result.remainingPendingCount} 项待同步"
+            }
+            draftFlow.update { it.copy(isFlushingSchedules = false, feedbackMessage = msg) }
+        }
+    }
+
+    fun syncNow() {
+        if (draftFlow.value.isSyncing) return
+        viewModelScope.launch {
+            draftFlow.update { it.copy(isSyncing = true, errorMessage = null, feedbackMessage = null) }
+            if ((authRepository.sessionState.value as? AppSessionState.Authenticated)?.isOfflineMode == true) {
+                authRepository.refreshProfile()
+            }
+            val schedRes = scheduleRepository.flushPendingMutations()
+            scheduleRepository.refreshRollingWindow()
+            val bioRes = uploadQueue.flushPending()
+            if (bioRes is BiometricFlushResult.Success) {
+                bioRes.latestEnergy?.let { energyRepository.acceptSyncedEnergy(it) }
+            }
+            val msg = when {
+                schedRes == ScheduleFlushResult.Unauthenticated || bioRes == BiometricFlushResult.Unauthenticated ->
+                    "请先登录后再同步"
+                schedRes is ScheduleFlushResult.Completed && schedRes.conflictCount > 0 ->
+                    "已同步完成，有 ${schedRes.conflictCount} 项日程冲突请在日程页确认"
+                schedRes is ScheduleFlushResult.RetryableFailure ->
+                    "同步暂缓，还有 ${schedRes.remainingPendingCount} 项待同步"
+                bioRes is BiometricFlushResult.RetryableFailure ->
+                    "日程已同步，健康数据将在联网后继续同步"
+                schedRes is ScheduleFlushResult.Completed || bioRes is BiometricFlushResult.Success ->
+                    "已同步完成"
+                else -> "已是最新状态"
+            }
+            draftFlow.update { it.copy(isSyncing = false, feedbackMessage = msg) }
         }
     }
 

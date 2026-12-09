@@ -67,7 +67,7 @@ class HealthSyncCoordinator @Inject constructor(
             grantedPermissions = granted,
             missingPermissionLabels = missing,
             enqueuedCount = 0,
-            flushResult = if (pending == 0) BiometricFlushResult.Empty else BiometricFlushResult.RetryableFailure("待上传 $pending 条", pending),
+            flushResult = if (pending == 0) BiometricFlushResult.Empty else BiometricFlushResult.RetryableFailure("待同步 $pending 条", pending),
             usedFallback48h = false,
             syncedAtEpochMs = clock().toEpochMilli(),
             summary = buildStatusSummary(status, granted, missing, pending),
@@ -171,11 +171,12 @@ class HealthSyncCoordinator @Inject constructor(
         missing: List<String>,
         pending: Int,
     ): String = when {
-        status == HealthConnectSdkStatus.UNAVAILABLE -> "当前设备未安装或不支持 Health Connect，可改用 BLE 0x180D 或测试回放"
-        status == HealthConnectSdkStatus.UPDATE_REQUIRED -> "Health Connect 需要更新后方可使用"
-        granted.isEmpty() -> "尚未授予 Health Connect 生理读取权限"
-        missing.isNotEmpty() -> "已授权 ${granted.size}/5 项权限（缺：${missing.joinToString("、")}），待传 $pending 条"
-        else -> "Health Connect 全量权限已就绪，待传队列 $pending 条"
+        status == HealthConnectSdkStatus.UNAVAILABLE -> "系统健康服务暂不可用，可连接蓝牙心率设备"
+        status == HealthConnectSdkStatus.UPDATE_REQUIRED -> "系统健康服务需要更新后使用"
+        granted.isEmpty() -> "尚未开启健康数据读取权限"
+        missing.isNotEmpty() -> "已开启 ${granted.size}/5 项权限（未开启：${missing.joinToString("、")}）"
+        pending > 0 -> "健康数据已连接，有 $pending 条记录待同步"
+        else -> "健康数据已连接"
     }
 
     private fun buildSyncSummary(
@@ -186,20 +187,16 @@ class HealthSyncCoordinator @Inject constructor(
         flushResult: BiometricFlushResult,
         usedFallback48h: Boolean,
     ): String {
-        val prefix = when {
-            status != HealthConnectSdkStatus.AVAILABLE -> "Health Connect 不可用"
-            granted.isEmpty() -> "未授权 Health Connect"
-            usedFallback48h -> "ChangesToken 已过期并完成 48h 兜底回拉（入队 $enqueuedCount 条）"
-            else -> "本次拉取入队 $enqueuedCount 条"
+        if (status != HealthConnectSdkStatus.AVAILABLE) return "系统健康服务暂不可用"
+        if (granted.isEmpty()) return "尚未开启健康数据权限"
+        val syncPart = when (flushResult) {
+            BiometricFlushResult.Empty -> if (enqueuedCount > 0) "已读取最新健康数据" else "已是最新状态"
+            BiometricFlushResult.Unauthenticated -> "请先登录后再同步"
+            is BiometricFlushResult.Success -> "已同步健康数据"
+            is BiometricFlushResult.RetryableFailure -> "暂存本地，将在联网后自动同步"
         }
-        val uploadPart = when (flushResult) {
-            BiometricFlushResult.Empty -> "无待传样本"
-            BiometricFlushResult.Unauthenticated -> "未登录，暂存本地队列"
-            is BiometricFlushResult.Success -> "已上传 ${flushResult.acceptedCount} 条（去重 ${flushResult.deduplicatedCount}）"
-            is BiometricFlushResult.RetryableFailure -> "暂存待补传 ${flushResult.remainingPendingCount} 条"
-        }
-        val missingPart = if (missing.isNotEmpty()) "；缺失权限：${missing.joinToString("、")}" else ""
-        return "$prefix · $uploadPart$missingPart"
+        val missingPart = if (missing.isNotEmpty()) "（未开启：${missing.joinToString("、")}）" else ""
+        return "$syncPart$missingPart"
     }
 
     private companion object {

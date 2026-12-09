@@ -78,7 +78,7 @@ class AssistantViewModelTest {
         vm.shiftProposal(source.proposal, 30); advanceUntilIdle()
         vm.confirm(source.message.id, source.proposal); advanceUntilIdle()
         assertEquals(0, source.executions)
-        assertTrue(vm.state.value.proposalErrors[source.proposal.id].orEmpty().contains("硬冲突"))
+        assertTrue(vm.state.value.proposalErrors[source.proposal.id].orEmpty().contains("时间冲突"))
     }
 
     @Test fun `preferences load save and auto send recorded audio once in current conversation`() = runTest(dispatcher) {

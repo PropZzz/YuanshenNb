@@ -6,18 +6,24 @@ import app.shixu.core.data.AppSessionState
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.data.EnergyRepository
 import app.shixu.core.data.ScheduleRepository
-import app.shixu.core.network.ApiResult
+import app.shixu.core.data.ScheduleWriteResult
+import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.ErrorMessageMapper
 import app.shixu.core.network.generated.models.EnergyTodayResponse
 import app.shixu.core.network.generated.models.ScheduleItemDTO
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.UpdateScheduleItemRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -49,63 +55,94 @@ data class FocusUiState(
     val energy: EnergyTodayResponse? = null,
     val isOfflineEnergy: Boolean = false,
     val isOfflineSchedule: Boolean = false,
+    val isOnline: Boolean = true,
+    val pendingSyncCount: Int = 0,
     val todayItems: List<ScheduleItemDTO> = emptyList(),
+    val syncStatesByItemId: Map<UUID, String> = emptyMap(),
     val timer: FocusTimerState = FocusTimerState(),
     val isMutatingTask: Boolean = false,
     val feedbackMessage: String? = null,
+    val today: LocalDate = LocalDate.now(),
     val userZoneId: ZoneId = ZoneId.systemDefault(),
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class FocusViewModel @Inject constructor(
     private val energyRepository: EnergyRepository,
     private val scheduleRepository: ScheduleRepository,
     private val authRepository: AuthRepository,
+    private val connectivityObserver: ConnectivityObserver,
     private val clock: () -> Instant,
 ) : ViewModel() {
+
+    private data class ScheduleSnapshot(
+        val records: List<app.shixu.core.data.LocalScheduleRecord>,
+        val pendingCount: Int,
+        val repoOffline: Boolean,
+        val isOnline: Boolean,
+    )
 
     private val timerInternal = MutableStateFlow(FocusTimerState())
     private val mutationBusy = MutableStateFlow(false)
     private val feedback = MutableStateFlow<String?>(null)
 
+    private val userIdFlow = authRepository.sessionState
+        .map { (it as? AppSessionState.Authenticated)?.user?.id }
+        .distinctUntilChanged()
+
+    private val scheduleSnapshotFlow = combine(
+        userIdFlow.flatMapLatest { id ->
+            if (id == null) flowOf(emptyList()) else scheduleRepository.observeCachedRecordsForUser(id)
+        },
+        userIdFlow.flatMapLatest { id ->
+            if (id == null) flowOf(0) else scheduleRepository.observePendingMutationCount(id)
+        },
+        scheduleRepository.isOfflineReadOnly,
+        connectivityObserver.isOnline,
+    ) { records, pendingCount, repoOffline, isOnline ->
+        ScheduleSnapshot(
+            records = records,
+            pendingCount = pendingCount,
+            repoOffline = repoOffline,
+            isOnline = isOnline,
+        )
+    }
+
     val uiState: StateFlow<FocusUiState> = combine(
         energyRepository.todayEnergy,
         energyRepository.isOfflineSnapshot,
-        scheduleRepository.observeCachedItems(),
-        scheduleRepository.isOfflineReadOnly,
-        timerInternal,
-        mutationBusy,
-        feedback,
+        scheduleSnapshotFlow,
+        combine(timerInternal, mutationBusy, feedback) { timer, mutating, msg ->
+            Triple(timer, mutating, msg)
+        },
         authRepository.sessionState,
-    ) { values ->
-        val energy = values[0] as EnergyTodayResponse?
-        val offlineEnergy = values[1] as Boolean
-        @Suppress("UNCHECKED_CAST")
-        val allItems = values[2] as List<ScheduleItemDTO>
-        val offlineSchedule = values[3] as Boolean
-        val timer = values[4] as FocusTimerState
-        val mutating = values[5] as Boolean
-        val msg = values[6] as String?
-        val session = values[7] as? AppSessionState.Authenticated
-
+    ) { energy, offlineEnergy, scheduleSnap, uiControls, sessionState ->
+        val session = sessionState as? AppSessionState.Authenticated
         val zone = session?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
             ?: ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
-        val todayItems = allItems
-            .filter { item ->
-                val itemDate = item.startAt.atZoneSameInstant(zone).toLocalDate()
-                item.userId == session?.user?.id && itemDate == today && item.status != ScheduleStatus.cancelled
+        val today = clock().atZone(zone).toLocalDate()
+        val todayRecords = scheduleSnap.records
+            .filter { record ->
+                val itemDate = record.item.startAt.atZoneSameInstant(zone).toLocalDate()
+                record.item.userId == session?.user?.id &&
+                    itemDate == today &&
+                    record.item.status != ScheduleStatus.cancelled
             }
-            .sortedBy { it.startAt }
+            .sortedBy { it.item.startAt }
 
         FocusUiState(
             energy = energy,
             isOfflineEnergy = offlineEnergy,
-            isOfflineSchedule = offlineSchedule,
-            todayItems = todayItems,
-            timer = timer,
-            isMutatingTask = mutating,
-            feedbackMessage = msg,
+            isOfflineSchedule = !scheduleSnap.isOnline || scheduleSnap.repoOffline,
+            isOnline = scheduleSnap.isOnline,
+            pendingSyncCount = scheduleSnap.pendingCount,
+            todayItems = todayRecords.map { it.item },
+            syncStatesByItemId = todayRecords.associate { it.item.id to it.syncState },
+            timer = uiControls.first,
+            isMutatingTask = uiControls.second,
+            feedbackMessage = uiControls.third,
+            today = today,
             userZoneId = zone,
         )
     }.stateIn(
@@ -249,11 +286,15 @@ class FocusViewModel @Inject constructor(
     }
 
     fun updateTaskStatus(item: ScheduleItemDTO, targetStatus: ScheduleStatus) {
+        if (item.meetingProposalId != null && !connectivityObserver.isOnline.value) {
+            feedback.value = "团队会议需联网同步"
+            return
+        }
         viewModelScope.launch {
             mutationBusy.value = true
             feedback.value = null
-            when (val res = scheduleRepository.updateItem(item.id, UpdateScheduleItemRequest(status = targetStatus))) {
-                is ApiResult.Success -> {
+            when (val res = scheduleRepository.updateItemOfflineFirst(item, UpdateScheduleItemRequest(status = targetStatus))) {
+                is ScheduleWriteResult.Synced -> {
                     feedback.value = when (targetStatus) {
                         ScheduleStatus.in_progress -> "已进入专注执行：${item.title}"
                         ScheduleStatus.completed -> "已完成：${item.title}"
@@ -261,8 +302,12 @@ class FocusViewModel @Inject constructor(
                     }
                 }
 
-                is ApiResult.HttpError -> feedback.value = ErrorMessageMapper.messageFor(res)
-                is ApiResult.NetworkError -> feedback.value = ErrorMessageMapper.messageFor(res)
+                is ScheduleWriteResult.QueuedOffline -> {
+                    feedback.value = "已本地更新状态，联网后自动同步"
+                }
+
+                is ScheduleWriteResult.HttpFailure -> feedback.value = ErrorMessageMapper.messageFor(res.error)
+                is ScheduleWriteResult.UnexpectedFailure -> feedback.value = res.message
             }
             mutationBusy.value = false
         }
@@ -270,8 +315,12 @@ class FocusViewModel @Inject constructor(
 
     fun refreshAll() {
         viewModelScope.launch {
-            energyRepository.fetchTodayEnergy()
+            if ((authRepository.sessionState.value as? AppSessionState.Authenticated)?.isOfflineMode == true) {
+                authRepository.refreshProfile()
+            }
+            scheduleRepository.flushPendingMutations()
             scheduleRepository.refreshRollingWindow(uiState.value.userZoneId)
+            energyRepository.fetchTodayEnergy()
         }
     }
 

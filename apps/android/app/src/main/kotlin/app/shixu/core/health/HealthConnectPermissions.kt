@@ -34,10 +34,10 @@ object HealthConnectPermissions {
 
     val PERMISSION_LABELS: Map<String, String> = mapOf(
         HEART_RATE to "心率",
-        HRV_RMSSD to "心率变异性 (HRV RMSSD)",
+        HRV_RMSSD to "心率变异性",
         RESTING_HEART_RATE to "静息心率",
-        SLEEP to "睡眠分期",
-        ACTIVE_CALORIES to "活动消耗热量",
+        SLEEP to "睡眠",
+        ACTIVE_CALORIES to "活动消耗",
     )
 
     fun missingPermissionLabels(granted: Set<String>): List<String> =

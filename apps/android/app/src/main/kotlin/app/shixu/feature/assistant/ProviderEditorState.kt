@@ -10,7 +10,7 @@ enum class ProviderPreset(val label: String, val kind: String, val base: String,
     DASHSCOPE("通义千问", "openai_compat", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-vl-plus", true, false),
     DEEPSEEK("DeepSeek", "openai_compat", "https://api.deepseek.com", "deepseek-chat", false, false),
     ARK("豆包 · 火山方舟", "openai_compat", "https://ark.cn-beijing.volces.com/api/v3", "", false, false),
-    CUSTOM("自定义兼容端点", "openai_compat", "", "", false, false),
+    CUSTOM("自定义服务", "openai_compat", "", "", false, false),
 }
 
 data class ProviderEditorState(
@@ -34,9 +34,9 @@ data class ProviderEditorState(
         supportsVision = preset.vision, supportsAudio = preset.audio,
     )
     fun validationError(): String? = when {
-        name.isBlank() || baseUrl.isBlank() || model.isBlank() -> "请填写配置名称、Base URL 和模型"
-        editingId == null && apiKey.isBlank() -> "新配置需要 API Key"
-        (asrBaseUrl.isNotBlank() || asrModel.isNotBlank() || asrApiKey.isNotBlank()) && (asrBaseUrl.isBlank() || asrModel.isBlank()) -> "独立语音转写需要完整的 Base URL 与模型"
+        name.isBlank() || baseUrl.isBlank() || model.isBlank() -> "请填写配置名称、服务地址和模型名称"
+        editingId == null && apiKey.isBlank() -> "新配置需要填写访问密钥"
+        (asrBaseUrl.isNotBlank() || asrModel.isNotBlank() || asrApiKey.isNotBlank()) && (asrBaseUrl.isBlank() || asrModel.isBlank()) -> "语音识别补充设置需要完整的服务地址与模型名称"
         else -> null
     }
     fun request(): AIProviderConfigRequest = AIProviderConfigRequest(

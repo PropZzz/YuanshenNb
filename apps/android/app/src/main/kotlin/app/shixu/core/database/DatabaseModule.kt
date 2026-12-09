@@ -21,6 +21,37 @@ object DatabaseModule {
         }
     }
 
+    internal val migration2To3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE cached_schedule_items ADD COLUMN syncState TEXT NOT NULL DEFAULT 'SYNCED'",
+            )
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS `pending_schedule_mutations` (" +
+                    "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                    "`userId` TEXT NOT NULL, " +
+                    "`localItemId` TEXT NOT NULL, " +
+                    "`opType` TEXT NOT NULL, " +
+                    "`idempotencyKey` TEXT, " +
+                    "`expectedUpdatedAtIso` TEXT, " +
+                    "`payloadJson` TEXT, " +
+                    "`createdAtEpochMs` INTEGER NOT NULL, " +
+                    "`retryCount` INTEGER NOT NULL, " +
+                    "`status` TEXT NOT NULL, " +
+                    "`lastError` TEXT)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_pending_schedule_mutations_userId` ON `pending_schedule_mutations` (`userId`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_pending_schedule_mutations_localItemId` ON `pending_schedule_mutations` (`localItemId`)",
+            )
+            db.execSQL(
+                "CREATE INDEX IF NOT EXISTS `index_pending_schedule_mutations_status` ON `pending_schedule_mutations` (`status`)",
+            )
+        }
+    }
+
     @Provides
     @Singleton
     fun provideShixuDatabase(
@@ -30,11 +61,15 @@ object DatabaseModule {
             context,
             ShixuDatabase::class.java,
             "shixu_v2.db",
-        ).addMigrations(migration1To2).build()
+        ).addMigrations(migration1To2, migration2To3).build()
 
     @Provides
     fun providePendingBiometricDao(db: ShixuDatabase): PendingBiometricDao = db.pendingBiometricDao()
 
     @Provides
     fun provideCachedScheduleDao(db: ShixuDatabase): CachedScheduleDao = db.cachedScheduleDao()
+
+    @Provides
+    fun providePendingScheduleMutationDao(db: ShixuDatabase): PendingScheduleMutationDao =
+        db.pendingScheduleMutationDao()
 }

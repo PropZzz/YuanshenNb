@@ -324,7 +324,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         val account = snapshot.account ?: return
         val caps = snapshot.capabilities
         if (busy || snapshot.loading) return
-        if (caps?.enabled != true) { reportError("请先配置并启用模型 API，或切换手动录入"); return }
+        if (caps?.enabled != true) { reportError("请先完成助手设置，或改用手动新建日程"); return }
         if (snapshot.text.isBlank() && snapshot.media.isEmpty()) return
         if (snapshot.media.any { it.kind == "image" && !caps.supportsImage || it.kind == "audio" && (!caps.supportsAudio || it.mimeType !in caps.supportedAudioMimeTypes) }) { reportError("当前模型不支持部分附件，请移除或更换配置"); return }
         val pending = PendingAssistantTurn(UUID.randomUUID().toString(), snapshot.text, snapshot.media)
@@ -369,7 +369,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                         }
                     }
                 }
-                if (!completed) throw IOException("流式连接提前结束")
+                if (!completed) throw IOException("连接提前断开")
                 if (current(account.key, id)) {
                     val sessions = repository.sessions()
                     if (current(account.key, id) && sessions is ApiResult.Success) mutableState.update { it.copy(conversations = sessions.data.items) }
@@ -409,7 +409,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         mutableState.update { it.copy(executing = latest.id, error = null) }
         actionOperation = viewModelScope.launch {
             try {
-                if (performConfirmation(key, session, message, latest, overlap, strategy)) mutableState.update { it.copy(feedback = "已确认执行，日历缓存与提醒已刷新") }
+                if (performConfirmation(key, session, message, latest, overlap, strategy)) mutableState.update { it.copy(feedback = "已采用建议，日程与提醒已更新") }
             } finally { if (current(key, session)) mutableState.update { it.copy(executing = null) } }
         }
     }
@@ -479,7 +479,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (!current(key, session)) return false
             if (marked !is ApiResult.Success) {
-                return actionError(proposal.id, "业务操作已成功，对话回执同步失败。再次点击仅重试回执同步，不会重复执行。")
+                return actionError(proposal.id, "已添加到日程，状态刷新失败，可点击刷新状态重试。")
             }
             if (!storeReceipt(key, proposal.id, requireNotNull(receipt).copy(phase = ReceiptPhase.APPLIED))) {
                 return false
@@ -488,7 +488,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             mutableState.update { it.copy(proposalErrors = it.proposalErrors - proposal.id) }
             return true
         } catch (cancel: CancellationException) { throw cancel }
-        catch (error: Exception) { return if (current(key, session)) actionError(proposal.id, error.message ?: "执行失败，请核对日历与回执") else false }
+        catch (error: Exception) { return if (current(key, session)) actionError(proposal.id, error.message ?: "操作未完成，请打开日程确认") else false }
     }
     fun revert(messageId: UUID, proposal: AssistantActionProposal) {
         val snapshot = state.value
@@ -500,7 +500,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         if ((latest.status != AssistantActionProposal.Status.applied && !(latest.status == AssistantActionProposal.Status.reverted && previous?.canMarkReverted == true)) || latest.kind !in setOf(AssistantActionProposal.Kind.create_schedule, AssistantActionProposal.Kind.apply_rescue)) return
         val resource = latest.appliedResourceId ?: return
         if (previous != null && previous.phase !in setOf(ReceiptPhase.APPLIED, ReceiptPhase.REVERTED_UNSYNCED)) {
-            actionError(latest.id, "撤销结果待核对或尚未同步，已阻止重复业务操作"); return
+            actionError(latest.id, "撤销结果确认中，请稍候再试"); return
         }
         mutableState.update { it.copy(executing = latest.id, error = null) }
         actionOperation = viewModelScope.launch {
@@ -527,12 +527,12 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                     if (!storeReceipt(key, latest.id, receipt.copy(phase = ReceiptPhase.REVERTED))) return@launch
                     replaceProposal(messageId, marked.data)
                     mutableState.update { it.copy(feedback = "已撤销本次执行", proposalErrors = it.proposalErrors - latest.id) }
-                } else actionError(latest.id, "业务已撤销，状态同步失败；仅重试撤销状态同步不会重复撤销。")
+                } else actionError(latest.id, "已撤销日程，状态刷新失败，可点击刷新状态重试。")
                 val refreshed = repository.refreshSchedules()
                 coroutineContext.ensureActive()
                 if (current(key, session) && refreshed !is ApiResult.Success) actionError(latest.id, "撤销已保存，日历与提醒刷新失败，请稍后刷新。")
             } catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { if (current(key, session)) actionError(latest.id, error.message ?: "撤销未完成，请核对日历与回执") }
+            catch (error: Exception) { if (current(key, session)) actionError(latest.id, error.message ?: "撤销未完成，请打开日程确认") }
             finally { if (current(key, session)) mutableState.update { it.copy(executing = null) } }
         }
     }
@@ -600,7 +600,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         form.validationError()?.let { reportError(it); return }
         providerTask { key ->
             val result = repository.saveProvider(form.editingId, form.request())
-            if (result is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(form = ProviderEditorState.from(result.data), feedback = "API 配置已保存，密钥只显示脱敏掩码") }
+            if (result is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(form = ProviderEditorState.from(result.data), feedback = "助手配置已保存") }
             result
         }
     }
@@ -623,7 +623,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             if (state.value.account?.key != key) return@providerTask tested
             if (tested !is ApiResult.Success) return@providerTask tested
             mutableState.update { it.copy(testResult = tested.data) }
-            if (!tested.data.ok) return@providerTask ApiResult.HttpError(502, null, "当前模型好像连不上或密钥失效了，请检查 API Key")
+            if (!tested.data.ok) return@providerTask ApiResult.HttpError(502, null, "当前服务连不上或密钥无效，请检查访问密钥")
             val saved = repository.saveProvider(null, form.copy(activate = true).request())
             if (saved is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(form = ProviderEditorState(), providerFormEditing = false, feedback = "连接成功，模型已启用") }
             saved

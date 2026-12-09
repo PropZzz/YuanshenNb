@@ -7,11 +7,13 @@ import androidx.room.RoomDatabase
     entities = [
         PendingBiometricEntity::class,
         CachedScheduleItemEntity::class,
+        PendingScheduleMutationEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class ShixuDatabase : RoomDatabase() {
     abstract fun pendingBiometricDao(): PendingBiometricDao
     abstract fun cachedScheduleDao(): CachedScheduleDao
+    abstract fun pendingScheduleMutationDao(): PendingScheduleMutationDao
 }

@@ -13,14 +13,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,10 +56,12 @@ import app.shixu.core.network.ErrorMessageMapper
 import app.shixu.core.network.generated.models.ReviewSummaryResponse
 import app.shixu.core.network.generated.models.TagTone
 import app.shixu.core.ui.activityHiltViewModel
+import app.shixu.core.ui.components.LiquidGlassSurface
 import app.shixu.core.ui.components.LoadingSkeletonCard
+import app.shixu.core.ui.components.LocalShixuDockBottomPadding
 import app.shixu.core.ui.components.StateBanner
-import app.shixu.core.ui.components.WorkbenchCard
 import app.shixu.core.ui.components.WorkbenchSegments
+import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import java.time.Instant
 import java.time.LocalDate
@@ -131,19 +134,10 @@ internal fun ReviewScreen(
 
     LazyColumn(
         Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = LocalShixuDockBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回精力")
-                }
-                Text("周期复盘", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                IconButton(onClick = viewModel::refresh, enabled = !loading) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = "刷新复盘")
-                }
-            }
             ReviewPeriodBar(
                 period = period,
                 window = window,
@@ -206,23 +200,41 @@ private fun ReviewPeriodBar(
     onCurrent: () -> Unit,
     onPickRange: () -> Unit,
 ) {
-    WorkbenchCard {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
-            val compact = maxWidth / LocalDensity.current.fontScale < 275.dp
-            Column {
-                WorkbenchSegments(periodOptions, period, onPeriod, indicator = MaterialTheme.colorScheme.secondaryContainer)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious) { Icon(Icons.Outlined.ChevronLeft, "上个周期") }
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        strong = false,
+        elevation = 3.dp,
+    ) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+        ) {
+            val compact = maxWidth / LocalDensity.current.fontScale < 285.dp
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                WorkbenchSegments(periodOptions, period, onPeriod)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Outlined.ChevronLeft, "上个周期")
+                    }
                     Row(
-                        Modifier.weight(1f).heightIn(min = 48.dp).clip(MaterialTheme.shapes.small)
-                            .clickable(onClickLabel = "选择复盘日期", onClick = onPickRange).padding(horizontal = 2.dp),
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 40.dp)
+                            .clip(CircleShape)
+                            .clickable(onClickLabel = "选择复盘日期", onClick = onPickRange)
+                            .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Column(Modifier.weight(1f, fill = false)) {
                             if (compact) {
                                 val years = if (window.from.year == window.to.year) "${window.from.year}年"
-                                    else "${window.from.year}–${window.to.year}"
+                                else "${window.from.year}–${window.to.year}"
                                 Text(years, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Text(
                                     "${numericDay.format(window.from)}–${numericDay.format(window.to)}",
@@ -232,12 +244,14 @@ private fun ReviewPeriodBar(
                                 Text(window.label(), style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle))
                             }
                         }
-                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, Modifier.size(16.dp))
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton(onClick = onCurrent, contentPadding = PaddingValues(horizontal = 5.dp)) {
+                    IconButton(onClick = onNext, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Outlined.ChevronRight, "下个周期")
+                    }
+                    TextButton(onClick = onCurrent, contentPadding = PaddingValues(horizontal = 10.dp)) {
                         Text(if (period == ReviewPeriod.MONTH) "本月" else "本周")
                     }
-                    IconButton(onClick = onNext) { Icon(Icons.Outlined.ChevronRight, "下个周期") }
                 }
             }
         }
@@ -247,6 +261,8 @@ private fun ReviewPeriodBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReviewRangeDialog(window: ReviewWindow, onDismiss: () -> Unit, onApply: (ReviewWindow) -> Unit) {
+    val glass = LocalShixuGlassTokens.current
+    val colors = MaterialTheme.colorScheme
     val picker = rememberDateRangePickerState(
         initialSelectedStartDateMillis = window.from.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
         initialSelectedEndDateMillis = window.to.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
@@ -257,9 +273,9 @@ private fun ReviewRangeDialog(window: ReviewWindow, onDismiss: () -> Unit, onApp
     val selected = if (start != null && end != null) ReviewWindow(start, end) else null
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            Modifier.fillMaxWidth().padding(8.dp).fillMaxHeight(0.88f),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            Modifier.fillMaxWidth().padding(12.dp).fillMaxHeight(0.88f),
+            shape = RoundedCornerShape(28.dp),
+            color = glass.sheetBackground,
         ) {
             Column {
                 DateRangePicker(
@@ -278,16 +294,21 @@ private fun ReviewRangeDialog(window: ReviewWindow, onDismiss: () -> Unit, onApp
                     Text(
                         "最多选择 $MAX_REVIEW_DAYS 天。",
                         Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                        color = MaterialTheme.colorScheme.error,
+                        color = colors.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 ) {
                     TextButton(onClick = onDismiss) { Text("取消") }
-                    Button(onClick = { selected?.let(onApply) }, enabled = selected?.isValid == true) { Text("应用日期") }
+                    Button(
+                        onClick = { selected?.let(onApply) },
+                        enabled = selected?.isValid == true,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
+                    ) { Text("应用日期") }
                 }
             }
         }

@@ -1,7 +1,9 @@
 package app.shixu.core.network.di
 
 import app.shixu.BuildConfig
+import app.shixu.core.network.AndroidNetworkMonitor
 import app.shixu.core.network.AuthInterceptor
+import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.ProblemDetailParser
 import app.shixu.core.network.Rfc3339StringConverterFactory
 import app.shixu.core.network.SessionEvent
@@ -20,6 +22,7 @@ import app.shixu.core.network.generated.apis.SystemApi
 import app.shixu.core.network.generated.apis.WorkspacesApi
 import app.shixu.core.network.generated.models.ErrorCode
 import app.shixu.core.network.generated.models.RefreshTokenRequest
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -39,6 +42,15 @@ import javax.inject.Singleton
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class WsOkHttpClient
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class NetworkBindingsModule {
+
+    @Binds
+    @Singleton
+    abstract fun bindConnectivityObserver(impl: AndroidNetworkMonitor): ConnectivityObserver
+}
 
 @Module
 @InstallIn(SingletonComponent::class)

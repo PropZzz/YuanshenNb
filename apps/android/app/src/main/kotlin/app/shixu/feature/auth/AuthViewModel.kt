@@ -2,7 +2,6 @@ package app.shixu.feature.auth
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.shixu.BuildConfig
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.network.ApiResult
 import app.shixu.core.network.ErrorMessageMapper
@@ -131,7 +130,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
-                            errorMessage = "${ErrorMessageMapper.messageFor(result)}（目标：${BuildConfig.API_BASE_URL}）",
+                            errorMessage = ErrorMessageMapper.messageFor(result),
                         )
                     }
                 }
@@ -147,7 +146,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isCheckingHealth = false,
-                            healthCheckMessage = "服务端连通正常 · v${res.data.version} · DB ${res.data.dbStatus.value}",
+                            healthCheckMessage = "网络连接正常",
                         )
                     }
                 }
@@ -156,7 +155,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isCheckingHealth = false,
-                            healthCheckMessage = "探针异常：${ErrorMessageMapper.messageFor(res)}",
+                            healthCheckMessage = ErrorMessageMapper.messageFor(res),
                         )
                     }
                 }
@@ -165,7 +164,7 @@ class AuthViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             isCheckingHealth = false,
-                            healthCheckMessage = "无法连接 ${BuildConfig.API_BASE_URL}（${res.cause.localizedMessage ?: "网络不可达"}）",
+                            healthCheckMessage = "无法连接网络，请稍后重试",
                         )
                     }
                 }

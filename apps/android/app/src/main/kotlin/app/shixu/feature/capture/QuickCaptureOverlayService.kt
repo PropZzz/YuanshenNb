@@ -24,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -52,6 +53,11 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import app.shixu.core.data.AppSessionState
+import app.shixu.core.data.AuthRepository
+import app.shixu.core.network.generated.models.ThemeMode
+import app.shixu.core.ui.components.LiquidGlassOrb
+import app.shixu.core.ui.components.LiquidGlassSurface
 import app.shixu.core.ui.theme.ShixuTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -67,6 +73,7 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
     @Inject lateinit var bridge: CaptureOverlayBridge
     @Inject lateinit var assistantRepository: AssistantRepository
     @Inject lateinit var actionReceipts: PersistentActionReceiptStore
+    @Inject lateinit var authRepository: AuthRepository
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
     override val viewModelStore = ViewModelStore()
@@ -141,7 +148,7 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
         val open = PendingIntent.getActivity(this, 10, Intent(this, QuickCaptureActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 11, Intent(this, QuickCaptureOverlayService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = NotificationCompat.Builder(this, CHANNEL).setSmallIcon(android.R.drawable.ic_input_add)
-            .setContentTitle("时序智配 AI 调度助手").setContentText("轻点悬浮球对话；录音会打开前台窗口")
+            .setContentTitle("时序智配智能助手").setContentText("轻点悬浮球快速记日程")
             .setContentIntent(open).setOngoing(true).addAction(0, "关闭悬浮球", stop).build()
         // Never start or promote a microphone FGS from this background overlay.
         ServiceCompat.startForeground(this, 9002, notification, if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0)
@@ -159,33 +166,43 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
             setContent {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 val assistantState by assistant.state.collectAsStateWithLifecycle()
+                val sessionState by authRepository.sessionState.collectAsStateWithLifecycle()
+                val themeMode = (sessionState as? AppSessionState.Authenticated)?.user?.themeMode ?: ThemeMode.system
+                val darkTheme = when (themeMode) {
+                    ThemeMode.dark -> true
+                    ThemeMode.light -> false
+                    ThemeMode.system -> isSystemInDarkTheme()
+                }
                 LaunchedEffect(assistantState.account?.key, assistantState.loading) {
                     if (assistantState.account == null && !assistantState.loading) {
                         OverlayPermissionHelper.setEnabled(this@QuickCaptureOverlayService, false)
                         stopSelf()
                     }
                 }
-                ShixuTheme {
+                ShixuTheme(darkTheme = darkTheme) {
                     if (expanded) {
                         Box(Modifier.width(((screenWidth / density) - 24).dp).heightIn(max = ((screenHeight / density) - 80).dp)) {
                             if (assistantMode) AssistantSheetContent(assistantState, assistant, { launchProxy("photo") }, { launchProxy("record") },
                                 onManual = { assistantMode = false; viewModel.setText(assistantState.text); viewModel.addManualDraft() }, onClose = { updateExpanded(false) }, onCalendarOpened = { updateExpanded(false) }, onQuickCapture = { assistantMode = false; viewModel.setText(assistantState.text) })
                             else Column {
-                                androidx.compose.material3.TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing) { Text("返回 AI 调度助手") }
+                                androidx.compose.material3.TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing) { Text("返回智能助手") }
                                 QuickCaptureSheetContent(state, viewModel::setText, viewModel::parse, viewModel::addManualDraft,
                                 { launchProxy("photo") }, { launchProxy("record") }, viewModel::removeMedia, viewModel::updateCard, viewModel::confirmSelected,
                                 { card ->
                                     try { startActivity(QuickCaptureActivity.rescueIntent(this@QuickCaptureOverlayService, card.rescueRequest(), requireNotNull(state.session?.key))); updateExpanded(false) }
-                                    catch (error: Exception) { viewModel.reportError(error.message ?: "无法打开救援") }
+                                    catch (error: Exception) { viewModel.reportError(error.message ?: "无法打开日程救援") }
                                 }, { updateExpanded(false) })
                             }
                         }
                     } else {
-                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer, shadowElevation = 6.dp, modifier = Modifier.size(56.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(28.dp))
-                            }
+                        LiquidGlassOrb(
+                            onClick = { updateExpanded(true) },
+                            contentDescription = "智能助手悬浮球",
+                            size = 56.dp,
+                            prismEdge = true,
+                            contentColor = MaterialTheme.colorScheme.secondary,
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(26.dp))
                         }
                     }
                 }
@@ -396,29 +413,49 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
         val view = createComposeView().apply {
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setContent {
-                ShixuTheme {
+                val sessionState by authRepository.sessionState.collectAsStateWithLifecycle()
+                val themeMode = (sessionState as? AppSessionState.Authenticated)?.user?.themeMode ?: ThemeMode.system
+                val darkTheme = when (themeMode) {
+                    ThemeMode.dark -> true
+                    ThemeMode.light -> false
+                    ThemeMode.system -> isSystemInDarkTheme()
+                }
+                ShixuTheme(darkTheme = darkTheme) {
                     val colors = MaterialTheme.colorScheme
                     Column(Modifier.widthIn(min = 240.dp).padding(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Surface(
+                        LiquidGlassSurface(
                             shape = CircleShape,
-                            color = if (dismissTargetActive) colors.errorContainer.copy(alpha = 0.96f) else colors.surfaceContainerHigh.copy(alpha = 0.94f),
-                            contentColor = if (dismissTargetActive) colors.onErrorContainer else colors.onSurface,
-                            border = BorderStroke(1.dp, if (dismissTargetActive) colors.error else colors.outlineVariant),
-                            shadowElevation = 4.dp,
+                            strong = true,
+                            prismEdge = dismissTargetActive,
+                            elevation = 4.dp,
+                            containerColor = if (dismissTargetActive) colors.errorContainer.copy(alpha = 0.92f) else null,
                             modifier = Modifier.size(64.dp).onGloballyPositioned { coordinates ->
                                 val origin = coordinates.positionInRoot()
                                 dismissCircle = OverlayDismissCircle(origin.x + coordinates.size.width / 2f, origin.y + coordinates.size.height / 2f, coordinates.size.width / 2f)
                             },
                         ) {
-                            Box(contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(28.dp)) }
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Rounded.Close,
+                                    contentDescription = null,
+                                    tint = if (dismissTargetActive) colors.onErrorContainer else colors.onSurface,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text(
-                            if (dismissTargetActive) "松手隐藏悬浮球" else "拖至此处隐藏悬浮球",
-                            color = colors.onSurface,
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.clip(MaterialTheme.shapes.small).background(colors.surfaceContainer.copy(alpha = 0.94f)).padding(horizontal = 12.dp, vertical = 8.dp),
-                        )
+                        LiquidGlassSurface(
+                            shape = CircleShape,
+                            strong = false,
+                            elevation = 2.dp,
+                        ) {
+                            Text(
+                                if (dismissTargetActive) "松手隐藏悬浮球" else "拖至此处隐藏悬浮球",
+                                color = colors.onSurface,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            )
+                        }
                     }
                 }
             }
