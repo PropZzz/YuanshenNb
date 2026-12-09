@@ -12,6 +12,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useEnergyProfile } from "@/features/energy/queries";
 import { privacyLabels, useWorkspaces } from "@/features/team/queries";
 import { AIProviderDialog } from "@/features/assistant/provider-center";
+import { RetentionSettings } from "./retention-card";
 
 type User = ApiComponents["UserProfile"];
 type Theme = ApiComponents["ThemeMode"];
@@ -29,6 +30,7 @@ export function SettingsPage() {
     <section className="settings-account-grid"><article className="settings-account-card surface-card">{me.isPending ? <LoadingState label="正在读取账户信息" /> : me.isError ? <ErrorState error={me.error} retry={() => void me.refetch()} /> : <AccountSettings key={me.data.id} user={me.data} />}</article></section>
     <section className="settings-detail-grid"><article className="settings-rhythm-card surface-card">{profile.isPending ? <LoadingState label="正在读取个人工作节律" /> : profile.isError ? <ErrorState error={profile.error} retry={() => void profile.refetch()} /> : <RhythmSettings key={profile.data.userId} profile={profile.data} timezone={me.data?.timezone ?? useAuthStore.getState().user?.timezone ?? "Asia/Shanghai"} />}</article>
       <article className="settings-workspaces-card surface-card"><div className="settings-section-heading"><span className="settings-section-icon"><Users size={19} /></span><div><h2>团队共享范围</h2><p>为每一个团队选择适合的隐私颗粒度。</p></div></div>{workspaces.isPending ? <LoadingState label="正在读取团队共享设置" /> : workspaces.isError ? <ErrorState error={workspaces.error} retry={() => void workspaces.refetch()} /> : workspaces.data.workspaces.length ? <div className="settings-workspace-list">{workspaces.data.workspaces.map(workspace => <WorkspacePrivacy key={workspace.id} workspace={workspace} />)}</div> : <EmptyState icon={Users} title="还没有加入团队" description="加入或创建团队后，可以在这里分别管理每个团队的共享范围。" action="前往团队" to="/team" />}<div className="settings-privacy-legend"><h3><ShieldCheck size={15} />三个等级，都不共享原始生理数据</h3><dl><div><dt>仅忙闲</dt><dd>只显示占用状态，不显示精力档位与标题。</dd></div><div><dt>忙闲与精力等级</dt><dd>增加高峰、平稳等档位，不显示精确分数。</dd></div><div><dt>共享日程标题</dt><dd>在忙闲与精力档位之外，允许查看日程标题。</dd></div></dl></div></article></section>
+    <RetentionSettings />
   </div>;
 }
 

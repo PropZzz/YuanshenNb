@@ -601,6 +601,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/retention/purge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 立即清理超期的原始生理样本 */
+        post: operations["purgeRetention"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/review/summary": {
         parameters: {
             query?: never;
@@ -1736,6 +1753,17 @@ export interface components {
             title: string;
             /** Format: uri */
             type: string;
+        };
+        PurgeRetentionRequest: {
+            /** @description 必须为 true 才会执行清理 */
+            confirm: boolean;
+        };
+        PurgeRetentionResult: {
+            /**
+             * Format: int64
+             * @description 本次实际删除的原始样本条数
+             */
+            deletedSamples: number;
         };
         RecommendMeetingRequest: {
             cognitiveLoad: components["schemas"]["CognitiveLoad"];
@@ -5964,6 +5992,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RetentionPolicyDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    purgeRetention: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurgeRetentionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeRetentionResult"];
                 };
             };
             /** @description Unauthorized */

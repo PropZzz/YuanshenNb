@@ -2878,6 +2878,34 @@
         ],
         "type": "object"
       },
+      "PurgeRetentionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "description": "必须为 true 才会执行清理",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "PurgeRetentionResult": {
+        "additionalProperties": false,
+        "properties": {
+          "deletedSamples": {
+            "description": "本次实际删除的原始样本条数",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deletedSamples"
+        ],
+        "type": "object"
+      },
       "RecommendMeetingRequest": {
         "additionalProperties": false,
         "properties": {
@@ -9714,6 +9742,72 @@
           }
         ],
         "summary": "设置生理数据保留期限",
+        "tags": [
+          "Retention"
+        ]
+      }
+    },
+    "/api/v1/retention/purge": {
+      "post": {
+        "operationId": "purgeRetention",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeRetentionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeRetentionResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "立即清理超期的原始生理样本",
         "tags": [
           "Retention"
         ]

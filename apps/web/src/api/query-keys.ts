@@ -35,4 +35,7 @@ export const queryKeys = {
       ["workspace", workspaceId, "availability", from, to] as const,
     meetings: (workspaceId: string) => ["workspace", workspaceId, "meetings"] as const,
   },
+  retention: {
+    policy: ["retention", "policy"] as const,
+  },
 } as const;

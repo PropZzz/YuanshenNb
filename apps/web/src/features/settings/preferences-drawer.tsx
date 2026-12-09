@@ -12,6 +12,7 @@ import { applyThemeToDom, useAuthStore } from "@/stores/auth-store";
 import { BrowserNotificationControls } from "./browser-notification-controls";
 import { AIProviderDialog } from "@/features/assistant/provider-center";
 import { isCurrentPreferencesIdentity, usePreferencesEditor, type PreferencesIdentity } from "./user-preferences";
+import { RetentionDialog } from "./retention-card";
 import "./preferences.css";
 
 const themes: { value: ApiComponents["ThemeMode"]; title: string; icon: string }[] = [
@@ -37,6 +38,7 @@ function PreferencesWorkspace({ open, onClose }: { open: boolean; onClose: () =>
   const guestAppearanceNotice = "游客模式仅本机临时预览外观，登录后可跨设备保存";
   const [draft, setDraft] = useState(savedTheme);
   const [aiSettings, setAISettings] = useState(false);
+  const [retentionOpen, setRetentionOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
     setDraft(useAuthStore.getState().themeMode);
@@ -73,6 +75,8 @@ function PreferencesWorkspace({ open, onClose }: { open: boolean; onClose: () =>
       {guest && <p className="preference-note" role="status">{guestAppearanceNotice}</p>}
       <section><h3><Symbol>translate</Symbol>语言与国际化</h3><p className="preference-note">当前界面使用简体中文，暂不支持切换语言。</p></section>
       <section><h3><Symbol>notifications_active</Symbol>系统通知与外部提醒</h3><div className="preference-box"><BrowserNotificationControls editor={editor} disabled={pending} /><label className="preference-switch-row preference-active-row"><span><strong>专注时段免打扰</strong><small>专注运行时静默普通同步提示，保留过载保护提醒</small></span><input type="checkbox" aria-label="专注时段免打扰" checked={editor.draft.quietDuringFocus} disabled={pending || editor.isLoading || (!editor.data && editor.isError)} onChange={event => editor.setDraft({ ...editor.draft, quietDuringFocus: event.target.checked })} /></label></div></section>
+      <section><h3><Symbol>storage</Symbol>数据保留与清理</h3><p className="preference-note">{guest ? "登录后可配置生理数据的保留期限。" : "按期限自动清理原始生理样本；日程、目标与专注记录永久保留。"}</p>{!guest && <Button variant="outline" disabled={pending} onClick={() => setRetentionOpen(true)}>管理数据保留</Button>}</section>
+      <RetentionDialog open={retentionOpen && open} onClose={() => setRetentionOpen(false)} />
       <section><h3><Symbol>palette</Symbol>外观模式与强调色</h3><div className="preference-segment preference-themes" aria-label="外观模式">{themes.map(theme => <button type="button" key={theme.value} className={draft === theme.value ? "selected" : ""} aria-label={theme.title} aria-pressed={draft === theme.value} disabled={save.isPending} onClick={() => preview(theme.value)}><Symbol>{theme.icon}</Symbol>{theme.title}</button>)}</div><div className="preference-palette-label"><span>强调主题色板</span><strong>深青色 (Deep Forest Teal)</strong></div><div className="preference-swatches">{swatches.map((swatch, index) => <button type="button" key={swatch.name} aria-label={swatch.name} title={`${swatch.name} · 当前服务器未提供保存接口`} disabled className={index === 0 ? "selected" : ""} style={{ backgroundColor: swatch.color }}>{index === 0 && <Symbol>check</Symbol>}</button>)}</div><p className="preference-unavailable">主题可预览并保存；强调色暂未提供账户保存接口。</p></section>
       <section><h3><Symbol>instant_mix</Symbol>时序引擎行为偏好</h3><div className="preference-box"><UnavailableSwitch title="开启紧急任务自动三方案推演" description="遭遇冲突事件时，预计算可比较的缓冲转移方案" /><div className="preference-locked"><div><strong>重排前显示代价比较确认</strong><span>严禁静默覆盖</span><p>任何时间表重排均须人工审视确认</p></div><Symbol>lock</Symbol></div><UnavailableSwitch title="日程写入自动创建撤销快照" description="每次重编排保存快照，支持安全回滚" /><p className="preference-unavailable">以上开关暂不可配置。方案比较、明确确认与救援快照由现有服务端规则执行。</p></div></section>
       <InlineError error={save.error ?? editor.error} />
