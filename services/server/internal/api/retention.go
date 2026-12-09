@@ -24,9 +24,21 @@ type UpdateRetentionRequest struct {
 }
 type UpdateRetentionInput struct{ Body UpdateRetentionRequest }
 
+// PurgeRetentionRequest 要求显式确认，避免误触发不可撤销的删除。
+type PurgeRetentionRequest struct {
+	Confirm bool `json:"confirm" doc:"必须为 true 才会执行清理"`
+}
+type PurgeRetentionInput struct{ Body PurgeRetentionRequest }
+
+type PurgeRetentionResult struct {
+	DeletedSamples int64 `json:"deletedSamples" minimum:"0" doc:"本次实际删除的原始样本条数"`
+}
+type PurgeRetentionOutput struct{ Body PurgeRetentionResult }
+
 type RetentionHandlers interface {
 	GetRetention(context.Context, *struct{}) (*RetentionOutput, error)
 	UpdateRetention(context.Context, *UpdateRetentionInput) (*RetentionOutput, error)
+	PurgeRetention(context.Context, *PurgeRetentionInput) (*PurgeRetentionOutput, error)
 }
 
 func registerRetentionRoutes(a huma.API, h RetentionHandlers) {
@@ -41,5 +53,9 @@ func registerRetentionRoutes(a huma.API, h RetentionHandlers) {
 	huma.Register(a, op("updateRetention", http.MethodPut, "/retention", "设置生理数据保留期限", 200),
 		pick(h, isNil, func(x RetentionHandlers) func(context.Context, *UpdateRetentionInput) (*RetentionOutput, error) {
 			return x.UpdateRetention
+		}))
+	huma.Register(a, op("purgeRetention", http.MethodPost, "/retention/purge", "立即清理超期的原始生理样本", 200),
+		pick(h, isNil, func(x RetentionHandlers) func(context.Context, *PurgeRetentionInput) (*PurgeRetentionOutput, error) {
+			return x.PurgeRetention
 		}))
 }

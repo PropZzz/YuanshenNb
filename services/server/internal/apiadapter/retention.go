@@ -50,3 +50,17 @@ func (r *Retention) UpdateRetention(ctx context.Context, in *api.UpdateRetention
 	}
 	return r.snapshot(ctx)
 }
+
+// PurgeRetention 立即清理超期样本。要求 confirm=true，
+// 避免误调用触发不可撤销的删除。
+func (r *Retention) PurgeRetention(ctx context.Context, in *api.PurgeRetentionInput) (*api.PurgeRetentionOutput, error) {
+	if !in.Body.Confirm {
+		return nil, api.NewProblem(422, api.ErrValidationFailed, "需要显式确认（confirm=true）才会执行清理")
+	}
+	user := auth.UserID(ctx)
+	deleted, err := r.service.Purge(ctx, user, retention.TriggerManual, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	return &api.PurgeRetentionOutput{Body: api.PurgeRetentionResult{DeletedSamples: deleted}}, nil
+}
