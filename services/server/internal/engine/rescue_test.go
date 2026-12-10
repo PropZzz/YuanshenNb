@@ -172,6 +172,157 @@ func TestRescueImpossibleDeadlineIsHonestAndNeverDropsExistingTasks(t *testing.T
 	}
 }
 
+func TestRescueMinimizeKeepsOnTimePlanOverLateDirectInsertion(t *testing.T) {
+	in := rescueInput()
+	in.Now = moment("2026-11-19T14:00:00+08:00")
+	in.Profile = profile("Asia/Shanghai")
+	in.Strategies = []engine.RescueStrategy{engine.StrategyMinimizeChanges}
+	in.UrgentTask.Title = "紧急任务"
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T15:00:00+08:00")
+	prep := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T14:30:00+08:00"), 30, engine.LoadMedium)
+	prep.Title = "整理资料"
+	meeting := task("22222222-2222-2222-2222-222222222222", moment("2026-11-19T15:00:00+08:00"), 30, engine.LoadMedium)
+	meeting.Title = "固定会议"
+	meeting.Category = engine.CategoryMeeting
+	in.WindowSchedules = []engine.ScheduleItemSnapshot{prep, meeting}
+
+	option := rescue(t, in).Options[0]
+	if !option.Feasible || option.OverdueRiskCount != 0 || option.MovedCount != 1 || option.DeferredCount != 0 {
+		t.Fatalf("want one on-time move, got %q, diff: %+v", option.Summary, option.DiffItems)
+	}
+	assertRescuePlacement(t, option, in.UrgentTask.Title, engine.DiffOpCreate, "2026-11-19T14:00:00+08:00", "2026-11-19T15:00:00+08:00")
+	assertRescuePlacement(t, option, prep.Title, engine.DiffOpMove, "2026-11-19T15:30:00+08:00", "2026-11-19T16:00:00+08:00")
+	assertRescuePlacement(t, option, meeting.Title, engine.DiffOpUnchanged, "2026-11-19T15:00:00+08:00", "2026-11-19T15:30:00+08:00")
+}
+
+func TestRescueMinimizeKeepsSearchingAfterInfeasibleDirectInsertion(t *testing.T) {
+	in := rescueInput()
+	in.Now = moment("2026-11-19T14:00:00Z")
+	in.Strategies = []engine.RescueStrategy{engine.StrategyMinimizeChanges}
+	in.UrgentTask.DurationMinutes = 30
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T16:00:00Z")
+	prep := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T14:45:00Z"), 30, engine.LoadMedium)
+	prep.DeadlineAt = timeptr(moment("2026-11-19T15:00:00Z"))
+	in.WindowSchedules = []engine.ScheduleItemSnapshot{prep}
+
+	// Inserting at 14:00 leaves the original task late. Starting at 14:30
+	// displaces it into 14:00–14:30, allowing both to finish in time.
+	option := rescue(t, in).Options[0]
+	if !option.Feasible || option.OverdueRiskCount != 0 || option.MovedCount != 1 || option.DeferredCount != 0 {
+		t.Fatalf("want an on-time plan after the infeasible direct insertion, got %q, diff: %+v", option.Summary, option.DiffItems)
+	}
+	assertRescuePlacement(t, option, in.UrgentTask.Title, engine.DiffOpCreate, "2026-11-19T14:30:00Z", "2026-11-19T15:00:00Z")
+	assertRescuePlacement(t, option, prep.Title, engine.DiffOpMove, "2026-11-19T14:00:00Z", "2026-11-19T14:30:00Z")
+}
+
+func TestRescueMinimizeRanksMovesBeforeDeferralsBeforeShift(t *testing.T) {
+	in := rescueInput()
+	in.Profile = profile("Asia/Shanghai")
+	in.Now = moment("2026-11-19T21:30:00+08:00")
+	in.Profile.WorkStartMinute = 0
+	in.Profile.WorkEndMinute = 24 * 60
+	in.Strategies = []engine.RescueStrategy{engine.StrategyMinimizeChanges}
+	in.UrgentTask.DurationMinutes = 45
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T23:45:00+08:00")
+	before := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T21:45:00+08:00"), 45, engine.LoadMedium)
+	before.Flexibility = engine.FlexibilityHardLocked
+	mail := task("33333333-3333-3333-3333-333333333333", moment("2026-11-19T23:15:00+08:00"), 15, engine.LoadLow)
+	mail.Title = "回邮件"
+	after := task("44444444-4444-4444-4444-444444444444", moment("2026-11-19T23:45:00+08:00"), 15, engine.LoadMedium)
+	after.Flexibility = engine.FlexibilityHardLocked
+	tomorrow := task("55555555-5555-5555-5555-555555555555", moment("2026-11-20T00:30:00+08:00"), 23*60+30, engine.LoadMedium)
+	tomorrow.Flexibility = engine.FlexibilityHardLocked
+
+	t.Run("prefer same day even with a larger shift", func(t *testing.T) {
+		prep := task("22222222-2222-2222-2222-222222222222", moment("2026-11-19T22:30:00+08:00"), 30, engine.LoadMedium)
+		in.WindowSchedules = []engine.ScheduleItemSnapshot{before, prep, mail, after, tomorrow}
+
+		// Both plans move one task. Moving prep to midnight shifts it 90
+		// minutes. Moving mail earlier shifts it 105 minutes but stays today.
+		option := rescue(t, in).Options[0]
+		if !option.Feasible || option.MovedCount != 1 || option.DeferredCount != 0 {
+			t.Fatalf("want one same-day move instead of a deferral, got %q, diff: %+v", option.Summary, option.DiffItems)
+		}
+		assertRescuePlacement(t, option, in.UrgentTask.Title, engine.DiffOpCreate, "2026-11-19T23:00:00+08:00", "2026-11-19T23:45:00+08:00")
+		assertRescuePlacement(t, option, mail.Title, engine.DiffOpMove, "2026-11-19T21:30:00+08:00", "2026-11-19T21:45:00+08:00")
+	})
+
+	t.Run("prefer one deferral over two same-day moves", func(t *testing.T) {
+		prep := task("22222222-2222-2222-2222-222222222222", moment("2026-11-19T22:45:00+08:00"), 30, engine.LoadMedium)
+		prep.Title = "整理资料"
+		in.WindowSchedules = []engine.ScheduleItemSnapshot{before, prep, mail, after, tomorrow}
+
+		// Starting at 23:00 would move prep to 22:30 and mail to 21:30.
+		// Starting at 22:30 defers prep but leaves mail in place.
+		option := rescue(t, in).Options[0]
+		if !option.Feasible || option.MovedCount != 0 || option.DeferredCount != 1 {
+			t.Fatalf("want one deferral instead of two same-day moves, got %q, diff: %+v", option.Summary, option.DiffItems)
+		}
+		assertRescuePlacement(t, option, in.UrgentTask.Title, engine.DiffOpCreate, "2026-11-19T22:30:00+08:00", "2026-11-19T23:15:00+08:00")
+		assertRescuePlacement(t, option, prep.Title, engine.DiffOpDefer, "2026-11-20T00:00:00+08:00", "2026-11-20T00:30:00+08:00")
+	})
+}
+
+func TestRescueMinimizePrefersShorterTotalShift(t *testing.T) {
+	in := rescueInput()
+	in.Now = moment("2026-11-19T14:00:00Z")
+	in.Strategies = []engine.RescueStrategy{engine.StrategyMinimizeChanges}
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T15:30:00Z")
+	prep := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T14:15:00Z"), 15, engine.LoadMedium)
+	prep.Title = "整理资料"
+	meeting := task("22222222-2222-2222-2222-222222222222", moment("2026-11-19T15:15:00Z"), 15, engine.LoadMedium)
+	meeting.Category = engine.CategoryMeeting
+	after := task("33333333-3333-3333-3333-333333333333", moment("2026-11-19T15:30:00Z"), 150, engine.LoadMedium)
+	after.Flexibility = engine.FlexibilityHardLocked
+	tomorrow := task("44444444-4444-4444-4444-444444444444", moment("2026-11-20T09:00:00Z"), 540, engine.LoadMedium)
+	tomorrow.Flexibility = engine.FlexibilityHardLocked
+	in.WindowSchedules = []engine.ScheduleItemSnapshot{prep, meeting, after, tomorrow}
+
+	// Inserting at 14:00 moves prep 45 minutes later. Inserting at 14:15
+	// moves it only 15 minutes earlier.
+	option := rescue(t, in).Options[0]
+	if !option.Feasible || option.MovedCount != 1 || option.DeferredCount != 0 {
+		t.Fatalf("want one same-day move, got %q, diff: %+v", option.Summary, option.DiffItems)
+	}
+	assertRescuePlacement(t, option, in.UrgentTask.Title, engine.DiffOpCreate, "2026-11-19T14:15:00Z", "2026-11-19T15:15:00Z")
+	assertRescuePlacement(t, option, prep.Title, engine.DiffOpMove, "2026-11-19T14:00:00Z", "2026-11-19T14:15:00Z")
+}
+
+func TestRescueMinimizeKeepsSearchingAfterOverlappingDirectInsertion(t *testing.T) {
+	in := rescueInput()
+	in.Now = moment("2026-11-19T14:00:00Z")
+	in.Strategies = []engine.RescueStrategy{engine.StrategyMinimizeChanges}
+	in.UrgentTask.DurationMinutes = 30
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T16:00:00Z")
+	prep := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T14:45:00Z"), 30, engine.LoadMedium)
+	prep.Title = "整理资料"
+	meeting := task("22222222-2222-2222-2222-222222222222", moment("2026-11-19T15:00:00Z"), 15, engine.LoadMedium)
+	meeting.Title = "固定会议"
+	meeting.Category = engine.CategoryMeeting
+	in.WindowSchedules = []engine.ScheduleItemSnapshot{prep, meeting}
+
+	option := rescue(t, in).Options[0]
+	if !option.Feasible || option.MovedCount != 1 {
+		t.Fatalf("want a feasible plan that resolves the existing overlap, got %q, diff: %+v", option.Summary, option.DiffItems)
+	}
+	assertRescuePlacement(t, option, prep.Title, engine.DiffOpMove, "2026-11-19T14:00:00Z", "2026-11-19T14:30:00Z")
+	assertRescuePlacement(t, option, meeting.Title, engine.DiffOpUnchanged, "2026-11-19T15:00:00Z", "2026-11-19T15:15:00Z")
+}
+
+func assertRescuePlacement(t *testing.T, option engine.RescueOptionPlan, title string, op engine.DiffOp, start, end string) {
+	t.Helper()
+	for _, d := range option.DiffItems {
+		if d.Title != title {
+			continue
+		}
+		if d.Op != op || !d.AfterStartAt.Equal(moment(start)) || !d.AfterEndAt.Equal(moment(end)) {
+			t.Fatalf("want %s %q at %s to %s, got %+v", op, title, start, end, d)
+		}
+		return
+	}
+	t.Fatalf("missing %q in %+v", title, option.DiffItems)
+}
+
 func TestRescueDeadlineDeferralAnd48HourDSTHorizon(t *testing.T) {
 	in := rescueInput()
 	in.Now = moment("2026-11-01T14:00:00Z")
