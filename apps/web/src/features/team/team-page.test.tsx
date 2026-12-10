@@ -1,3 +1,4 @@
+import { selectOption } from "@/test/select-option";
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -130,7 +131,7 @@ it("syncs workspace and date to URL search params and opens a prefilled meeting 
  render(<App />);
  const user = userEvent.setup();
  const select = await screen.findByLabelText("切换工作区");
- await user.selectOptions(select, "team-2");
+ await selectOption(user, select, "team-2");
  expect(new URLSearchParams(window.location.search).get("workspace")).toBe("team-2");
  fireEvent.change(screen.getByLabelText("团队状态日期"), { target: { value: "2026-11-20" } });
  expect(new URLSearchParams(window.location.search).get("day")).toBe("2026-11-20");

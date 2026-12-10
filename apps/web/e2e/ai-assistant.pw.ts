@@ -89,11 +89,11 @@ for (const theme of ["light", "dark"] as const) test(`AI assistant ${theme}: con
   } else await expect(modal).toHaveAttribute("aria-modal", "true");
   await expect(modal.getByText("可以帮你查看精力和日程。告诉我接下来想完成什么。")).toBeVisible();
   await modal.getByRole("button", { name: "选择对话", exact: true }).click();
-  await modal.getByRole("button", { name: `重命名 ${session.title}`, exact: true }).click();
-  await modal.getByLabel("对话标题", { exact: true }).fill("周一研究安排");
-  await modal.getByRole("button", { name: "保存标题", exact: true }).click();
-  await expect(modal.getByRole("menuitemradio", { name: /周一研究安排/ })).toBeVisible();
-  await modal.getByRole("menuitemradio", { name: /周一研究安排/ }).click();
+  await page.getByRole("button", { name: `重命名 ${session.title}`, exact: true }).click();
+  await page.getByLabel("对话标题", { exact: true }).fill("周一研究安排");
+  await page.getByRole("button", { name: "保存标题", exact: true }).click();
+  await expect(page.getByRole("menuitemradio", { name: /周一研究安排/ })).toBeVisible();
+  await page.getByRole("menuitemradio", { name: /周一研究安排/ }).click();
   await modal.getByLabel("给调度助手的消息").fill("明早整理研究提纲，请结合精力和日程安排");
   await modal.getByRole("button", { name: "发送", exact: true }).click();
   await expect(modal.getByText(draft.title, { exact: true })).toBeVisible();
@@ -136,9 +136,9 @@ for (const theme of ["light", "dark"] as const) test(`AI assistant ${theme}: con
     await modal.getByRole("button", { name: "切换侧栏" }).click();
   }
   await modal.getByRole("button", { name: "AI API 设置" }).click();
-  await expect(modal.getByRole("menuitemradio", { name: /我的 Gemini/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemradio", { name: /我的 Gemini/ })).toHaveAttribute("aria-checked", "true");
   await expect(page.getByRole("dialog", { name: "AI 模型与 API 调配", exact: true })).toHaveCount(0);
-  await modal.getByRole("menuitem", { name: "管理全部 API 与习惯设置…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "管理全部 API 与习惯设置…", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "AI 模型与 API 调配", exact: true });
   const habits = settings.getByRole("region", { name: "我的排程习惯" });
   await habits.getByRole("button", { name: "午休 12:30–14:00 不排会", exact: true }).click();
@@ -177,9 +177,9 @@ for (const theme of ["light", "dark"] as const) test(`AI assistant ${theme}: con
   await expect(settings).toBeHidden();
   await expect(modal.getByRole("button", { name: "AI API 设置" })).toBeFocused();
   await modal.getByRole("button", { name: "AI API 设置" }).click();
-  await expect(modal.getByRole("menuitemradio", { name: /回归 Gemini/ })).toHaveAttribute("aria-checked", "true");
-  await modal.getByRole("menuitemradio", { name: /我的 Gemini/ }).click();
-  await expect(modal.getByRole("menu", { name: "AI API 设置" })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: /回归 Gemini/ })).toHaveAttribute("aria-checked", "true");
+  await page.getByRole("menuitemradio", { name: /我的 Gemini/ }).click();
+  await expect(page.getByRole("menu", { name: "AI API 设置" })).toHaveCount(0);
   expect(providers.find(item => item.id === provider.id)?.isActive).toBe(true);
   await modal.getByRole("button", { name: "关闭调度助手" }).click();
   await expect(modal).toBeHidden();

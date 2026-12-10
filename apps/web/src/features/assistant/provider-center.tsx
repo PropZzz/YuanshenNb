@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useId, useState, type FormEvent } from "react";
 import type { ApiComponents } from "@/api/client";
 import { Button } from "@/components/ui/button";
@@ -73,10 +74,10 @@ function ProviderWorkspace() {
     </li>)}</ul>
     {showForm && <form onSubmit={submit} className="assistant-provider-form" aria-label={editing ? "编辑配置" : "添加个人配置"}>
       <div className="assistant-actions"><h3>{editing ? "编辑配置" : "添加个人配置"}</h3><Button variant="ghost" size="sm" disabled={busy} onClick={() => reset(providerPresets[0].config, false)}>取消编辑</Button></div>
-      <label className="field">快速填充模板<select disabled={busy} value="" onChange={event => reset(providerPresets[Number(event.target.value)].config)}><option value="" disabled>选择服务商，填充可编辑示例</option>{providerPresets.map((preset, index) => <option value={index} key={preset.label}>{preset.label}</option>)}</select></label>
+      <label className="field">快速填充模板<Select variant="default" disabled={busy} value="" placeholder="选择服务商，填充可编辑示例" onValueChange={value => reset(providerPresets[Number(value)].config)} options={providerPresets.map((preset, index) => ({ value: String(index), label: preset.label }))} /></label>
       <fieldset disabled={busy} className="assistant-form-fields assistant-provider-fields">
         <label className="field">配置名称<input required maxLength={100} value={form.name} onChange={event => patch({ name: event.target.value })} /></label>
-        <label className="field">接口协议<select value={form.providerKind} onChange={event => patch({ providerKind: event.target.value as ProviderConfig["providerKind"] })}><option value="gemini">Gemini 原生</option><option value="openai_compat">OpenAI 兼容</option></select></label>
+        <label className="field">接口协议<Select variant="default" value={form.providerKind} onValueChange={value => patch({ providerKind: value as ProviderConfig["providerKind"] })} options={[{ value: "gemini", label: "Gemini 原生" }, { value: "openai_compat", label: "OpenAI 兼容" }]} /></label>
         <label className="field assistant-provider-field-wide">Base URL<input required type="url" autoComplete="off" spellCheck={false} value={form.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></label>
         <label className="field assistant-provider-field-wide">Model / Endpoint ID<input required maxLength={200} value={form.model} onChange={event => patch({ model: event.target.value })} /><small>示例可修改；豆包填写控制台中的模型或接入点 ID。</small></label>
         <ProviderSecretField label="API Key" value={form.apiKey ?? ""} visible={keyVisible} onToggle={() => setKeyVisible(value => !value)} placeholder={editing ? `${mask} · 留空保留原密钥` : "输入服务商密钥"} onChange={apiKey => patch({ apiKey })} />

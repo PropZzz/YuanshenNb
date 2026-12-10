@@ -1,0 +1,126 @@
+import { expect, test, type Page } from "@playwright/test";
+import { mkdir } from "node:fs/promises";
+import path from "node:path";
+
+const output = path.resolve("../../.appdata/qa/floating-menus");
+async function fixture(page: Page, theme: "light" | "dark", tone: string, compact: boolean) {
+  const user = { id: "floating-qa", displayName: "下拉交互验收", email: "floating@example.com", timezone: "Asia/Shanghai", themeMode: theme, createdAt: "2026-12-10T00:00:00Z", updatedAt: "2026-12-10T00:00:00Z" };
+  await page.addInitScript(({ tone, compact }) => localStorage.setItem("shixu:profile-appearance:floating-qa", JSON.stringify({ tone, compact })), { tone, compact });
+  await page.route("**/api/v1/**", async route => {
+    const url = new URL(route.request().url()), name = url.pathname;
+    const body = name.endsWith("/auth/refresh") ? { accessToken: "floating-fixture", user }
+      : name.endsWith("/auth/me") ? user
+      : name.endsWith("/health") ? { ok: true, dbStatus: "up" }
+      : name.endsWith("/auth/ws-ticket") ? null
+      : name.endsWith("/rescue/history") ? { snapshots: [] }
+      : name.endsWith("/workspaces") ? { workspaces: [] }
+      : name.endsWith("/energy/today") ? { localDay: "2026-12-10", timezone: user.timezone, score: 70, tier: "steady", dataFreshness: "baseline_only", hourlyCurve: [], focusShields: [], diagnostics: {}, drivers: { summary: "浏览器固定数据" } }
+      : name.endsWith("/energy/profile") ? { userId: user.id, chronotype: "balanced", workStartMinute: 540, workEndMinute: 1080, minRecoveryBufferMin: 15, preferredFocusWindows: [], updatedAt: user.updatedAt }
+      : name.endsWith("/auth/preferences") ? { userId: user.id, defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false, updatedAt: user.updatedAt }
+      : name.endsWith("/capture/capabilities") ? { enabled: false, configSource: "none", supportsText: false, supportsVision: false, supportsAudio: false }
+      : name.endsWith("/assistant/sessions") ? { items: [{ id: "session-qa", title: "研究安排", createdAt: user.createdAt, updatedAt: user.updatedAt }] }
+      : name.endsWith("/assistant/preferences") ? { schedulingHabits: [], voiceAutoSend: false, updatedAt: user.updatedAt }
+      : name.endsWith("/assistant/providers") ? { items: [], systemDefaultAvailable: false, configSource: "none" }
+      : { items: [] };
+    await route.fulfill({ status: body === null ? 503 : 200, json: body ?? { detail: "固定界面验收不建立实时连接" } });
+  });
+}
+async function bounds(page: Page) {
+  const box = (await page.locator('[data-floating-menu="true"]').last().boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBeGreaterThanOrEqual(11); expect(box.x + box.width).toBeLessThanOrEqual(viewport.width - 11);
+  expect(box.y).toBeGreaterThanOrEqual(11); expect(box.y + box.height).toBeLessThanOrEqual(viewport.height - 10);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+}
+
+for (const theme of ["light", "dark"] as const) for (const tone of ["gray", "jade"]) test(`${theme} ${tone}: Drawer focus, collision, keyboard, year scrolling and porcelain styles`, async ({ page }, info) => {
+  const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
+  await fixture(page, theme, tone, true); await page.emulateMedia({ colorScheme: theme });
+  await page.goto("/calendar?day=2026-12-10&view=week");
+  await page.getByRole("button", { name: "切换摘要与救援快照栏" }).click();
+  await page.getByRole("button", { name: "计算并比较救援方案" }).click();
+  const drawer = page.getByRole("dialog", { name: "日程救援决策台" });
+  await expect(drawer).toHaveAttribute("data-motion-state", "open");
+  const reason = drawer.getByRole("combobox", { name: "救援原因", exact: true });
+  await reason.click(); await expect(page.getByRole("listbox")).toBeVisible(); await bounds(page);
+  expect(await reason.evaluate(node => node === document.activeElement)).toBe(true);
+  expect(await page.locator('.ui-floating-menu').last().evaluate(node => getComputedStyle(node).zIndex)).toBe("95");
+  if (info.project.name === "mobile") await expect.poll(async () => (await page.getByRole("option").first().boundingBox())!.height).toBeGreaterThanOrEqual(42);
+  await mkdir(output, { recursive: true });
+  await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-${tone}-drawer.png`) });
+  await page.getByRole("option", { name: "疲劳恢复与精力保护" }).click();
+  await expect(reason).toHaveAttribute("data-value", "wearable_fatigue"); await expect(drawer).toBeVisible();
+  await reason.click(); await page.keyboard.press("Escape"); await expect(reason).toHaveAttribute("aria-expanded", "false"); await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape"); await expect(drawer).toHaveCount(0);
+  await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
+  const date = page.getByRole("dialog", { name: "选择日期", exact: true });
+  const year = date.getByRole("combobox", { name: "年份", exact: true });
+  await year.click(); await bounds(page);
+  const selected = page.locator('.ui-select-menu [aria-selected="true"]');
+  expect(await selected.evaluate(node => { const a = node.getBoundingClientRect(), b = node.parentElement!.getBoundingClientRect(); return a.top >= b.top && a.bottom <= b.bottom; })).toBe(true);
+  expect(await page.locator('.ui-floating-list').evaluate(node => node.scrollTop)).toBeGreaterThan(500);
+  const list = page.locator('.ui-floating-list'), beforeScroll = await list.evaluate(node => node.scrollTop);
+  await list.hover(); await page.mouse.wheel(0, 150);
+  await expect.poll(() => list.evaluate(node => node.scrollTop)).toBeGreaterThan(beforeScroll + 50);
+  await page.mouse.wheel(0, -150);
+  await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-${tone}-years.png`) });
+  await page.keyboard.press("Home"); await page.keyboard.press("ArrowDown"); await page.keyboard.press("Enter");
+  await expect(date).toBeVisible(); await expect(year).toBeFocused();
+  await year.click(); await page.keyboard.press("Escape"); await expect(date).toBeVisible();
+  await page.keyboard.press("Escape"); await expect(date).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("timezone free input and action menus work inside the mobile assistant focus scope", async ({ page }, info) => {
+  await fixture(page, "dark", "jade", false); await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/settings");
+  const timezone = page.getByRole("combobox", { name: "所在时区", exact: true });
+  await timezone.fill("Asia/T"); await page.getByRole("option", { name: "Asia/Tokyo", exact: true }).click();
+  await expect(timezone).toHaveValue("Asia/Tokyo"); await expect(timezone).toBeFocused();
+  await timezone.fill("Pacific/Auckland"); await expect(timezone).toHaveValue("Pacific/Auckland");
+  await page.goto("/calendar?day=2026-12-10");
+  await page.getByRole("button", { name: "打开 AI 调度助手", exact: true }).click();
+  const assistant = page.getByRole("dialog", { name: "AI 调度助手", exact: true });
+  await assistant.getByRole("button", { name: "选择对话", exact: true }).click();
+  await page.getByRole("button", { name: "重命名 研究安排", exact: true }).click();
+  await page.getByLabel("对话标题", { exact: true }).fill("可编辑的标题");
+  await expect(page.getByLabel("对话标题", { exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowLeft"); await expect(page.getByLabel("对话标题", { exact: true })).toBeFocused();
+  await page.keyboard.press("Escape"); await expect(assistant).toBeVisible();
+  await assistant.getByRole("button", { name: "添加内容", exact: true }).click();
+  await expect(page.getByRole("menu", { name: "添加内容", exact: true })).toBeVisible(); await bounds(page);
+  await expect(page.getByRole("menu", { name: "添加内容", exact: true })).toHaveAttribute("data-side", "top");
+  await mkdir(output, { recursive: true }); await page.screenshot({ path: path.join(output, `${info.project.name}-assistant.png`) });
+  await page.keyboard.press("Escape"); await expect(assistant).toBeVisible();
+});
+
+test.describe("accessibility preferences", () => {
+test("system accessibility preferences remove blur and movement and strengthen outlines", async ({ page, context }) => {
+  await fixture(page, "dark", "gray", false);
+  const session = await context.newCDPSession(page);
+  await session.send("Emulation.setEmulatedMedia", { features: [
+    { name: "prefers-reduced-motion", value: "reduce" },
+    { name: "prefers-reduced-transparency", value: "reduce" },
+    { name: "prefers-contrast", value: "more" },
+  ] });
+  await page.goto("/calendar?day=2026-12-10");
+  await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
+  await page.getByRole("combobox", { name: "月份", exact: true }).click();
+  const menu = page.locator('.ui-select-menu');
+  await expect(menu).toHaveCSS("backdrop-filter", "none");
+  await expect(menu).toHaveCSS("transform", "none");
+  // Chromium rounds fractional CSS borders to layout pixels. Check the active
+  // authored width as well as the effective width against a 1.5px reference.
+  const border = await menu.evaluate(node => {
+    const declarations = [...document.styleSheets].flatMap(sheet => [...sheet.cssRules].flatMap(rule =>
+      rule instanceof CSSMediaRule && rule.conditionText.includes("prefers-contrast") && matchMedia(rule.conditionText).matches
+        ? [...rule.cssRules].filter((child): child is CSSStyleRule => child instanceof CSSStyleRule && node.matches(child.selectorText)).map(child => child.style.getPropertyValue("border")) : []));
+    const reference = document.createElement("div"); reference.style.border = "1.5px solid"; document.body.append(reference);
+    const expected = getComputedStyle(reference).borderTopWidth; reference.remove();
+    return { declared: declarations.at(-1), actual: getComputedStyle(node).borderTopWidth, expected };
+  });
+  expect(Number.parseFloat(border.declared!)).toBeGreaterThanOrEqual(1.5);
+  expect(border.actual).toBe(border.expected);
+  expect(await menu.evaluate(node => { const canvas = document.createElement("canvas"), context = canvas.getContext("2d")!; context.fillStyle = getComputedStyle(node).backgroundColor; context.fillRect(0, 0, 1, 1); return context.getImageData(0, 0, 1, 1).data[3]; })).toBe(255);
+});
+});

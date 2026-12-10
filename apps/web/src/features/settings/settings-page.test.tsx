@@ -1,3 +1,4 @@
+import { selectOption } from "@/test/select-option";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -56,7 +57,7 @@ describe("account, rhythm and workspace privacy settings", () => {
     expect(JSON.parse(await request.clone().text())).toEqual({ workStartMinute: 510, workEndMinute: 1050, chronotype: "night_owl", minRecoveryBufferMin: 20, preferredFocusWindows: [{ startMinute: 585, endMinute: 675 }] });
   });
   it("saves workspace privacy independently to the corresponding workspace endpoint", async () => {
-    mount(); const select = await screen.findByLabelText("架构协作组的共享范围"); await userEvent.setup().selectOptions(select, "busy_only"); await screen.findByText("共享范围已保存");
+    mount(); const select = await screen.findByLabelText("架构协作组的共享范围"); await selectOption(userEvent.setup(), select, "busy_only"); await screen.findByText("共享范围已保存");
     const request = calls.find(call => call.method === "PATCH")!; expect(new URL(request.url).pathname).toBe("/api/v1/workspaces/workspace-1/me");
     expect(JSON.parse(await request.clone().text())).toEqual({ privacyLevel: "busy_only" });
   });

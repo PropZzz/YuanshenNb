@@ -1,0 +1,21 @@
+import { afterEach, expect, it } from "vitest";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { Popover } from "./popover";
+afterEach(cleanup);
+it("portals its panel, dismisses outside and restores trigger focus on Escape", async () => {
+  const user = userEvent.setup();
+  render(<><Popover label="Filters" trigger={({ toggle, open, ...props }) => <button type="button" onClick={toggle} {...props}>Filters</button>}>{close => <button type="button" onClick={close}>Done</button>}</Popover><button type="button">Outside</button></>);
+  const trigger = screen.getByRole("button", { name: "Filters" });
+  await user.click(trigger);
+  expect(screen.getByRole("dialog").parentElement).toBe(document.body);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Done" })));
+  await user.click(screen.getByRole("button", { name: "Done" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(trigger); await user.click(screen.getByRole("button", { name: "Outside" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.click(trigger); await user.click(screen.getByRole("button", { name: "Done" }));
+  await user.click(trigger); screen.getByRole("button", { name: "Done" }).focus(); await user.keyboard("{Escape}");
+  expect(document.activeElement).toBe(trigger);
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});

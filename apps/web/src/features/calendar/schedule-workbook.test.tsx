@@ -1,3 +1,4 @@
+import { selectOption } from "@/test/select-option";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -31,7 +32,7 @@ it.each(["xlsx","xls"])("reads real %s bytes, normalizes Excel serial date/time 
  expect(screen.getByText(/2026-11-20 09:00 — 2026-11-20 10:30/)).toBeTruthy();
  expect((screen.getByRole("button",{name:/确认导入/}) as HTMLButtonElement).disabled).toBe(false);
  await user.click(screen.getByRole("checkbox",{name:"选择Excel 日期序列"}));
- await user.selectOptions(screen.getByLabelText("工作表"),"第二学期");
+ await selectOption(user, screen.getByLabelText("工作表"), "第二学期");
  expect(await screen.findByText("第二工作表")).toBeTruthy();expect(screen.queryByText("Excel 日期序列")).toBeNull();
  expect((screen.getByRole("checkbox",{name:"选择第二工作表"}) as HTMLInputElement).checked).toBe(true);
 });
@@ -51,7 +52,7 @@ it("skips a cover worksheet and recognizes numeric dates after a preamble in a m
  mount();fireEvent.change(screen.getByLabelText("导入文件"),{target:{files:[new File([xlsx.write(book,{bookType:"xlsx",type:"array"})],"课表.els")]}});
  expect(await screen.findByText("自动找到的日程")).toBeTruthy();
  expect(screen.getByText(/2026-11-20 09:00 — 2026-11-20 10:30/)).toBeTruthy();
- expect((screen.getByLabelText("工作表") as HTMLSelectElement).value).toBe("日程");
+ expect(screen.getByLabelText("工作表").getAttribute("data-value")).toBe("日程");
 });
 
 it("ignores an unusable cover worksheet and still offers the following valid schedule",async()=>{
@@ -60,7 +61,7 @@ it("ignores an unusable cover worksheet and still offers the following valid sch
  xlsx.utils.book_append_sheet(book,xlsx.utils.aoa_to_sheet([["标题","日期","开始时间"],["有效日程","2026-11-24","09:00"]]),"日程");
  mount();fireEvent.change(screen.getByLabelText("导入文件"),{target:{files:[new File([xlsx.write(book,{bookType:"xlsx",type:"array"})],"export.xlsx")]}});
  expect(await screen.findByText("有效日程")).toBeTruthy();
- expect((screen.getByLabelText("工作表") as HTMLSelectElement).value).toBe("日程");
+ expect(screen.getByLabelText("工作表").getAttribute("data-value")).toBe("日程");
 });
 
 it.each(["xlml","html"])("reads a real %s export saved as XLS with Chinese headers",async(kind)=>{

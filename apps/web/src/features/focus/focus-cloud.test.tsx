@@ -98,8 +98,8 @@ describe("focus cloud recording controls", () => {
     items = []; mount(); await screen.findByRole("heading", { name: "今天没有更多日程" });
     fireEvent.click(screen.getByRole("button", { name: "自定义专注" }));
     fireEvent.change(screen.getByLabelText("专注名称"), { target: { value: "研究真实目标" } });
-    await screen.findByRole("option", { name: "真实目标" });
-    fireEvent.change(screen.getByLabelText("关联目标"), { target: { value: "goal-real" } });
+    fireEvent.click(await screen.findByRole("combobox", { name: "关联目标" }));
+    fireEvent.click(await screen.findByRole("option", { name: "真实目标" }));
     fireEvent.click(screen.getByRole("button", { name: "使用此专注" }));
     fireEvent.click(screen.getByRole("button", { name: "任务倒计时" }));
     expect(screen.getByRole("timer").textContent).toBe("35:00");

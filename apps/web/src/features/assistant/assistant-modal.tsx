@@ -196,7 +196,7 @@ function AssistantWorkspace({ timezone, onClose, returnFocusTo }: { timezone: st
         {attachments.length > 0 && <AttachmentPreviews attachments={attachments} disabled={busy || recording} onRemove={index => setAttachments(current => current.filter((_, i) => i !== index))} />}
         {recording && <div className="assistant-recording" role="status"><i aria-hidden="true" /><strong>正在录音</strong><span>{60 - seconds} 秒后自动停止</span></div>}
         <div className="assistant-actions assistant-input-actions"><div className="assistant-actions"><input ref={fileInput} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={event => { void addImages(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
-          <AssistantPopover label="添加内容" disabled={busy || recording} align="left" trigger={<Plus size={19} />}>{closeMenu => <>
+          <AssistantPopover label="添加内容" disabled={busy || recording} align="left" preferredSide="top" trigger={<Plus size={19} />}>{closeMenu => <>
             <Button role="menuitem" variant="ghost" disabled={!enabled || !capabilities.data?.supportsImage} onClick={() => { fileInput.current?.click(); closeMenu(); }}><SemanticIcon name="image" />选图</Button>
             <Button role="menuitem" variant="ghost" onClick={() => { closeMenu(); onClose(); navigate("/calendar?new=1"); }}>手动新建日程</Button>
             <Button role="menuitem" variant="ghost" onClick={() => { setLegacy(true); closeMenu(); }}>单次快录</Button>

@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -494,17 +495,10 @@ export function RescuePanel({
           <fieldset disabled={apply.isPending} className="calendar-drawer-stack">
             <label className="field">
               救援原因
-              <select
-                value={triggerReason}
-                onChange={event => {
-                  setTriggerReason(event.target.value as ApiComponents["RescueTriggerReason"]);
+              <Select variant="soft" value={triggerReason} onValueChange={value => {
+                  setTriggerReason(value as ApiComponents["RescueTriggerReason"]);
                   resetPreview();
-                }}
-              >
-                <option value="urgent_task">插入紧急任务</option>
-                <option value="wearable_fatigue">疲劳恢复与精力保护</option>
-                <option value="team_meeting_overload">团队会议后的负荷调整</option>
-              </select>
+                }} options={[{ value: "urgent_task", label: "插入紧急任务" }, { value: "wearable_fatigue", label: "疲劳恢复与精力保护" }, { value: "team_meeting_overload", label: "团队会议后的负荷调整" }]} />
             </label>
 
             {triggerReason === "urgent_task" ? (
@@ -550,20 +544,12 @@ export function RescuePanel({
                     <h3>预计执行耗时</h3>
                     <label className="field">
                       需要时长
-                      <select
-                        name="duration"
-                        value={duration}
-                        onChange={event => {
-                          setDuration(Number(event.target.value));
+                      <Select variant="soft" name="duration" value={String(duration)} onValueChange={value => {
+                          setDuration(Number(value));
                           resetPreview();
-                        }}
-                      >
-                        {[...new Set([15, 30, 45, 60, 75, 90, 120, 180, 240, duration])].sort((a, b) => a - b).map(minutes => (
-                          <option key={minutes} value={minutes}>
-                            {minutes} 分钟
-                          </option>
-                        ))}
-                      </select>
+                        }} options={[...new Set([15, 30, 45, 60, 75, 90, 120, 180, 240, duration])].sort((a, b) => a - b).map(minutes => (
+                          ({ value: String(minutes), label: `${minutes} 分钟` })
+                        ))} />
                     </label>
                     <div className="calendar-pills">
                       {[30, 45, 75, 90].map(minutes => (

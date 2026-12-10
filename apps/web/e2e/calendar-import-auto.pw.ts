@@ -76,7 +76,7 @@ test("detects GBK and Excel with a cover sheet while retaining manual correction
   });
   await input.setInputFiles({ name: "日程.els", mimeType: "application/octet-stream", buffer: Buffer.from(base64, "base64") });
   await expect(page.getByText("Excel 自动识别", { exact: true })).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "工作表", exact: true })).toHaveValue("日程明细");
+  await expect(page.getByRole("combobox", { name: "工作表", exact: true })).toHaveAttribute("data-value", "日程明细");
   await expect(page.getByText("2026-11-20 09:00 — 2026-11-20 10:30", { exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "文件格式", exact: true })).toHaveCount(0);
   await page.screenshot({ path: path.join(output, info.project.name + "-excel.png") });

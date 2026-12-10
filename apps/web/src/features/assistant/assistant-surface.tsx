@@ -2,6 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { preventFloatingOutside } from "@/components/ui/floating-menu";
 
 function useDesktopDock() {
   const [desktop, setDesktop] = useState(() => window.matchMedia?.("(min-width: 900px)").matches ?? window.innerWidth >= 900);
@@ -22,7 +23,8 @@ export function AssistantSurface({ children, footer, onClose, returnFocusTo }: {
     <DialogPrimitive.Portal>
       {!desktop && <DialogPrimitive.Overlay className="dialog-overlay assistant-mobile-overlay" />}
       <DialogPrimitive.Content className="assistant-modal assistant-side-dock" data-mode={wide ? "wide" : "sidebar"} data-layout={desktop ? "side" : "bottom"} aria-modal={desktop ? undefined : true}
-        onInteractOutside={event => { if (desktop) event.preventDefault(); }}
+        onPointerDownOutside={preventFloatingOutside} onFocusOutside={preventFloatingOutside}
+        onInteractOutside={event => { if (desktop) event.preventDefault(); else preventFloatingOutside(event); }}
         onCloseAutoFocus={event => {
           if (document.querySelector('[role="dialog"]:not([data-motion-state="closing"]):not([data-motion-state="closed"])')) { event.preventDefault(); return; }
           if (opener.current?.isConnected) { event.preventDefault(); opener.current.focus({ preventScroll: true }); }

@@ -1,3 +1,4 @@
+import { selectOption } from "./select-option";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -50,12 +51,12 @@ test("real registration, schedule, focus, replay, workspace and rescue round tri
   await screenshot(page,"settings-dark",info.project.name);
   for(const route of ["focus","calendar","team","energy"]){await page.goto(`/${route}`);await expect(page.locator(".workbench-content")).toBeVisible();await expect(page.locator(".state-panel[role=status]")).toHaveCount(0);await screenshot(page,`${route}-dark`,info.project.name);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);}
 
-  await page.goto("/calendar");await page.getByLabel("跳转日期",{exact:true}).fill(rescueDay);await page.getByRole("button",{name:"切换摘要与救援快照栏"}).click();await page.getByRole("button",{name:"计算并比较救援方案"}).click();dialog=page.getByRole("dialog",{name:"日程救援决策台"});await dialog.getByRole("textbox",{name:"紧急任务",exact:true}).fill("迁移验收·紧急任务");await dialog.getByLabel("需要时长").selectOption("30");await dialog.getByLabel("最晚完成时间",{exact:true}).fill(`${rescueDay}T18:00`);await dialog.getByRole("button",{name:"生成三套方案"}).click();
+  await page.goto("/calendar");await page.getByLabel("跳转日期",{exact:true}).fill(rescueDay);await page.getByRole("button",{name:"切换摘要与救援快照栏"}).click();await page.getByRole("button",{name:"计算并比较救援方案"}).click();dialog=page.getByRole("dialog",{name:"日程救援决策台"});await dialog.getByRole("textbox",{name:"紧急任务",exact:true}).fill("迁移验收·紧急任务");await selectOption(dialog.getByLabel("需要时长"), "30");await dialog.getByLabel("最晚完成时间",{exact:true}).fill(`${rescueDay}T18:00`);await dialog.getByRole("button",{name:"生成三套方案"}).click();
   const stage=page.getByRole("region",{name:"救援方案推演对比"});
   await expect(stage.getByRole("radiogroup",{name:"选择救援策略"}).getByRole("button")).toHaveCount(3);await screenshot(page,"rescue-options-dark",info.project.name);await expect(stage.getByRole("button",{name:"确认应用当前方案"})).toBeEnabled();await stage.getByRole("button",{name:"确认应用当前方案"}).click();await expect(stage).toHaveCount(0);
   await page.getByRole("button",{name:"撤销本次调整",exact:true}).first().click();const undo=page.getByRole("dialog",{name:"撤销这次日程调整？"});await undo.getByRole("button",{name:"确认撤销本次调整"}).click();await expect(undo).not.toBeVisible();await expect(page.locator(".rescue-history")).toContainText("已撤销");
   await page.getByRole("button",{name:"计算并比较救援方案"}).click();dialog=page.getByRole("dialog",{name:"日程救援决策台"});
-  await dialog.getByLabel("救援原因").selectOption("wearable_fatigue");await expect(dialog.getByRole("textbox",{name:"紧急任务",exact:true})).toHaveCount(0);
+  await selectOption(dialog.getByLabel("救援原因"), "wearable_fatigue");await expect(dialog.getByRole("textbox",{name:"紧急任务",exact:true})).toHaveCount(0);
   await dialog.getByRole("button",{name:"生成三套方案"}).click();
   await expect(stage.getByRole("radiogroup",{name:"选择救援策略"}).getByRole("button")).toHaveCount(3);await stage.getByRole("button",{name:/优先保留恢复缓冲/}).click();
   await screenshot(page,"fatigue-options-dark",info.project.name);
@@ -76,7 +77,7 @@ test("two accounts join, confirm, respond and cancel using the real shared works
   const secondContext=await browser.newContext({baseURL:info.project.use.baseURL,viewport:info.project.use.viewport,timezoneId:"Asia/Shanghai",locale:"zh-CN"});
   try{
     const secondPage=await secondContext.newPage();await secondPage.goto("/register");await secondPage.getByLabel("显示名称").fill("验收·参会人");await secondPage.getByLabel("邮箱地址").fill(secondEmail);await secondPage.getByLabel("密码",{exact:true}).fill(password);await secondPage.getByLabel("确认密码",{exact:true}).fill(password);await secondPage.getByRole("button",{name:"创建账号并开始使用"}).click();await expect(secondPage).toHaveURL(/\/focus$/);
-    await secondPage.goto("/team");await secondPage.getByRole("button",{name:"加入工作区",exact:true}).click();const join=secondPage.getByRole("dialog",{name:"加入工作区"});await join.getByLabel("工作区邀请码").fill(workspace.inviteCode);await join.getByLabel("我的共享范围").selectOption("energy_tier");await join.getByRole("button",{name:"确认加入工作区"}).click();await expect(join).not.toBeVisible();await expect(secondPage.locator(".team-member-card")).toHaveCount(2);
+    await secondPage.goto("/team");await secondPage.getByRole("button",{name:"加入工作区",exact:true}).click();const join=secondPage.getByRole("dialog",{name:"加入工作区"});await join.getByLabel("工作区邀请码").fill(workspace.inviteCode);await selectOption(join.getByLabel("我的共享范围"), "energy_tier");await join.getByRole("button",{name:"确认加入工作区"}).click();await expect(join).not.toBeVisible();await expect(secondPage.locator(".team-member-card")).toHaveCount(2);
     await page.goto("/team");await expect(page.locator(".team-member-card")).toHaveCount(2);await page.getByRole("button",{name:"发起智能排会",exact:true}).click();const planner=page.getByRole("dialog",{name:"寻找黄金协作窗口"});await planner.getByLabel("会议主题").fill("双账号确认回执测试");await planner.getByRole("button",{name:"计算黄金窗口"}).click();await planner.getByRole("button",{name:"预览并确认"}).first().click();const confirm=page.getByRole("dialog",{name:"确认这个会议窗口？"});await confirm.getByRole("button",{name:"确认创建会议"}).click();await expect(confirm).not.toBeVisible();
     await expect(secondPage.locator(".meeting-list")).toContainText("双账号确认回执测试");await secondPage.getByRole("button",{name:"接受会议",exact:true}).click();await expect(secondPage.locator(".meeting-list .response-accepted")).toContainText(["验收·参会人"]);
     await expect(page.locator(".meeting-list .response-accepted")).toContainText(["验收·参会人"]);await screenshot(page,"team-multiaccount-light",info.project.name);

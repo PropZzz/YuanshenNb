@@ -31,8 +31,8 @@ for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: revie
   await expect(page.getByRole("button", { name: "打开 AI 调度助手", exact: true })).toBeVisible();
   if (info.project.name === "desktop") await page.keyboard.press("Control+Shift+A");
   else await page.getByRole("button", { name: "打开 AI 调度助手", exact: true }).click();
-  await page.getByRole("button", { name: "更多操作", exact: true }).click();
-  await page.getByRole("button", { name: "单次快录", exact: true }).click();
+  await page.getByRole("button", { name: "添加内容", exact: true }).click();
+  await page.getByRole("menuitem", { name: "单次快录", exact: true }).click();
   const modal = page.getByRole("dialog", { name: "AI 快速录入", exact: true });
   await expect(modal.getByRole("button", { name: "解析为草稿" })).toBeDisabled();
   await modal.getByLabel("录入内容").fill("明早整理研究提纲，另外安排紧急修复发布故障");
@@ -47,7 +47,7 @@ for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: revie
   await modal.getByRole("button", { name: "进入救援重排", exact: true }).click();
   const rescue = page.getByRole("dialog", { name: "日程救援决策台", exact: true });
   await expect(rescue.getByRole("textbox", { name: "紧急任务", exact: true })).toHaveValue("紧急修复发布故障");
-  await expect(rescue.getByRole("combobox", { name: "需要时长", exact: true })).toHaveValue("60");
+  await expect(rescue.getByRole("combobox", { name: "需要时长", exact: true })).toHaveAttribute("data-value", "60");
   await expect(rescue.getByRole("textbox", { name: "最晚完成时间", exact: true })).toHaveValue("2026-12-07T18:00");
   expect(writes).toEqual([]); expect(errors).toEqual([]);
 });

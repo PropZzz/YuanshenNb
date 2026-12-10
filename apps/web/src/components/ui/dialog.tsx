@@ -3,6 +3,7 @@ import { X } from '@/components/ui/reference-icons';
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { useDialogMotion } from './use-dialog-motion';
+import { preventFloatingOutside } from './floating-menu';
 
 export interface DialogProps {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string;
@@ -27,6 +28,7 @@ export function Dialog({ open, onOpenChange, title, description, children, wide 
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay ref={setScrim} className={cn('dialog-overlay', drawer && 'drawer-overlay')} />
       <DialogPrimitive.Content ref={setPanel} data-surface={variant} data-drawer-edge={edge}
+        onPointerDownOutside={preventFloatingOutside} onInteractOutside={preventFloatingOutside} onFocusOutside={preventFloatingOutside}
         className={cn('dialog-content', wide && 'dialog-wide', drawer && 'drawer-content', className)}
         style={drawer ? { '--drawer-width': `${width}px` } as CSSProperties : undefined}
         onCloseAutoFocus={event => {

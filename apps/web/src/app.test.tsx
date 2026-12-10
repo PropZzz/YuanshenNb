@@ -129,7 +129,7 @@ it("opens fatigue protection directly without requiring an urgent task", async (
   }));
   render(<App />);
   await screen.findByRole("dialog", { name: "日程救援决策台" });
-  expect((screen.getByLabelText("救援原因") as HTMLSelectElement).value).toBe("wearable_fatigue");
+  expect(screen.getByLabelText("救援原因").getAttribute("data-value")).toBe("wearable_fatigue");
   expect(screen.queryByLabelText("紧急任务")).toBeNull();
 });
 

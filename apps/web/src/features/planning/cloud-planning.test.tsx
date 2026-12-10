@@ -1,3 +1,4 @@
+import { selectOption } from "@/test/select-option";
 import "@testing-library/jest-dom/vitest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -107,9 +108,9 @@ describe("cloud planning reliability", () => {
   it("edits goal association, restores completion, archives and restores a cloud task", async () => {
     server.goals.push({ id: "cloud-goal", userId: "local-user", title: "关联目标", description: "", deadline: null, priority: "P1", steps: [], createdAt: "2026-12-04T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z" });
     mount(<MicrotasksPage />, "/microtasks?panel=new"); const user = userEvent.setup(); let drawer = screen.getByRole("dialog");
-    await user.type(within(drawer).getByLabelText("任务标题"), "完整生命周期"); await user.selectOptions(within(drawer).getByLabelText("关联目标"), "cloud-goal"); await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
+    await user.type(within(drawer).getByLabelText("任务标题"), "完整生命周期"); await selectOption(user, within(drawer).getByLabelText("关联目标"), "cloud-goal"); await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
     await user.click(await screen.findByRole("button", { name: "查看微任务：完整生命周期" })); drawer = screen.getByRole("dialog"); await user.click(within(drawer).getByRole("button", { name: "标记完成" })); await user.click(await within(drawer).findByRole("button", { name: "恢复待处理" })); await waitFor(() => expect(server.tasks[0].completed).toBe(false));
-    await user.click(within(drawer).getByRole("button", { name: "编辑" })); await user.selectOptions(within(drawer).getByLabelText("关联目标"), ""); await user.click(within(drawer).getByRole("button", { name: "保存修改" })); await waitFor(() => expect(server.tasks[0].goalId).toBeNull());
+    await user.click(within(drawer).getByRole("button", { name: "编辑" })); await selectOption(user, within(drawer).getByLabelText("关联目标"), ""); await user.click(within(drawer).getByRole("button", { name: "保存修改" })); await waitFor(() => expect(server.tasks[0].goalId).toBeNull());
     await user.click(await within(drawer).findByRole("button", { name: "标记完成" })); await waitFor(() => expect(server.tasks[0].completed).toBe(true)); await user.click(within(drawer).getByRole("button", { name: "关闭" })); await user.click(await screen.findByRole("button", { name: "归档" })); await waitFor(() => expect(server.tasks[0].archived).toBe(true));
     await user.click(await screen.findByRole("button", { name: "取消归档：完整生命周期" })); await waitFor(() => expect(server.tasks[0].archived).toBe(false));
   });

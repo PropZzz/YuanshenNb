@@ -1,3 +1,4 @@
+import { selectOption } from "./select-option";
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -32,7 +33,7 @@ test('calendar selection persists through month boundaries, reloads and browser 
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2027-02-28');
  await page.getByRole('button',{name:'选择跳转日期',exact:true}).click();
  let picker=page.getByRole('dialog',{name:'选择日期',exact:true});
- await picker.getByLabel('年份').selectOption('2028');
+ await selectOption(picker.getByLabel('年份'), '2028');
  await picker.getByRole('button',{name:'2028-02-29',exact:true}).click();
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2027-02-28');
  await picker.getByRole('button',{name:'确认日期'}).click();
@@ -41,7 +42,7 @@ test('calendar selection persists through month boundaries, reloads and browser 
  picker=page.getByRole('dialog',{name:'选择日期',exact:true});
  await expect(picker.getByRole('button',{name:'2028-02-29',exact:true})).toBeFocused();
  await page.keyboard.press('ArrowRight');await page.keyboard.press('Enter');
- await expect(picker.getByLabel('月份')).toHaveValue('3');
+ await expect(picker.getByLabel('月份')).toHaveAttribute("data-value", '3');
  await picker.getByRole('button',{name:'取消',exact:true}).click();
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2028-02-29');
  await expect(page.getByRole('button',{name:'选择跳转日期',exact:true})).toBeFocused();
