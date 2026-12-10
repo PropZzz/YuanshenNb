@@ -1,5 +1,13 @@
 # Calm Precision Bento
 
+## Shared floating controls
+
+Select, editable suggestions, calendar filters, assistant action menus and date/time pickers share the porcelain material in `src/components/ui/floating-menu.css`. The rc surface/outline/primary tokens carry light/dark and gray/jade preferences through body portals. Select triggers use default, soft and compact densities; compact controls grow to at least 40px below 780px. ChevronDown is a real icon, independent of CSS background images.
+
+`useFloatingPosition` places menus at viewport layer 95 with 12px safe edges, side flipping, anchor-aligned origins and capture-scroll updates. Date/time dialogs retain layer 81. Enter uses a short zero-bounce spring, exit fades toward the anchor, and reduced motion/transparency and increased contrast have explicit fallbacks. Lists scroll independently and center their selected item when opened.
+
+Select and ComboboxInput keep DOM focus on their labelled native trigger/input and use aria-activedescendant. All portal panels register through the already-installed Radix focus-scope branch API, keeping modal wheel/touch scrolling and editable assistant titles within the parent scope. Escape dismisses only the topmost menu; exiting panels immediately become inert. Hidden named inputs preserve FormData and disabled fieldset inheritance. See [the design-system standard](../../docs/06-design-system-v2.md) and [the dropdown delivery record](../../docs/plans/2026-12-10-floating-menus-delivery.md).
+
 ## Assistant business confirmation extension
 
 Per-message proposal groups add a compact batch toolbar only when at least two safe pending create/update actions are available. The primary action names the exact count; nearby secondary copy names skipped actions, while running progress and the final result remain in that group. Existing semantic proposal stripes, type, spacing, detail editors and read-only calendar previews remain the visual authority.

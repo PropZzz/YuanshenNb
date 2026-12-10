@@ -200,7 +200,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"]')) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('input,textarea,select,[contenteditable="true"]')) return;
+      if (target?.closest('input,textarea,select,[contenteditable="true"],[role="combobox"],[data-floating-menu="true"]')) return;
       const key = event.key.toLowerCase();
       if (event.altKey && !event.ctrlKey && !event.metaKey && key === "s") { event.preventDefault(); go("/calendar?rescue=1"); }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && key === "k") { event.preventDefault(); go("/microtasks?panel=capture"); }

@@ -1,3 +1,4 @@
+import { selectOption } from "@/test/select-option";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -38,7 +39,7 @@ it("prefills a capture task without requesting or applying a rescue until the us
   const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } }); caches.push(cache);
   render(<QueryClientProvider client={cache}><RescuePanel day={day} forceOpen onClose={() => {}} initialUrgentTask={{ title: "来自快速录入的修复", notes: "先核对", durationMinutes: 45, cognitiveLoad: "medium", deadlineAt: "2026-11-20T10:00:00Z" }} /></QueryClientProvider>);
   await waitFor(() => expect((screen.getByLabelText("紧急任务") as HTMLTextAreaElement).value).toBe("来自快速录入的修复"));
-  expect((screen.getByLabelText("需要时长") as HTMLSelectElement).value).toBe("45");
+  expect(screen.getByLabelText("需要时长").getAttribute("data-value")).toBe("45");
   expect((screen.getByLabelText("最晚完成时间") as HTMLInputElement).value).toBe("2026-11-20T18:00");
   expect(writes).toEqual([]);
 });
@@ -51,7 +52,7 @@ it("previews fatigue recovery without inventing an urgent task and only applies 
     return json({ snapshots: [] });
   }));
   mount(); const user = userEvent.setup();
-  await user.selectOptions(screen.getByLabelText("救援原因"), "wearable_fatigue");
+  await selectOption(user, screen.getByLabelText("救援原因"), "wearable_fatigue");
   expect(screen.queryByLabelText("紧急任务")).toBeNull();
   await user.click(screen.getByRole("button", { name: "生成三套方案" }));
   await screen.findByRole("button", { name: "确认应用当前方案" });
@@ -89,7 +90,7 @@ it("retains one idempotency key when retrying the same rescue after a temporary 
 it("uses a secure v4 UUID fallback on HTTP and retains it when retrying",async()=>{
  const secureRandom=globalThis.crypto.getRandomValues.bind(globalThis.crypto),keys:(string|null)[]=[];vi.stubGlobal("crypto",{getRandomValues:secureRandom});
  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{if(request.url.endsWith("/options"))return json(options);if(request.url.endsWith("/apply")){keys.push(request.headers.get("Idempotency-Key"));return keys.length===1?json({type:"https://shixu.app/errors/SERVICE_UNAVAILABLE",code:"SERVICE_UNAVAILABLE",title:"Unavailable",status:503,detail:"临时故障，请重试"},503):json({snapshotId:"snapshot"});}return json({snapshots:[]});}));
- mount();const user=userEvent.setup();await user.selectOptions(screen.getByLabelText("救援原因"),"wearable_fatigue");await user.click(screen.getByRole("button",{name:"生成三套方案"}));await user.click(await screen.findByRole("button",{name:"确认应用当前方案"}));
+ mount();const user=userEvent.setup();await selectOption(user, screen.getByLabelText("救援原因"), "wearable_fatigue");await user.click(screen.getByRole("button",{name:"生成三套方案"}));await user.click(await screen.findByRole("button",{name:"确认应用当前方案"}));
  await waitFor(()=>expect(keys).toHaveLength(1));expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
  await screen.findByText(/临时故障，请重试/);await user.click(screen.getByRole("button",{name:"确认应用当前方案"}));await waitFor(()=>expect(keys).toHaveLength(2));expect(keys[1]).toBe(keys[0]);
 });
@@ -102,7 +103,7 @@ it("discards a delayed preview after the user changes its input", async () => {
   mount(); const user = userEvent.setup();
   await user.type(screen.getByLabelText("紧急任务"), "原始任务");
   await user.click(screen.getByRole("button", { name: "生成三套方案" }));
-  await user.selectOptions(screen.getByLabelText("救援原因"), "team_meeting_overload");
+  await selectOption(user, screen.getByLabelText("救援原因"), "team_meeting_overload");
   await act(async () => { resolvePreview(json(options)); });
   expect(screen.queryByRole("button", { name: "确认应用当前方案" })).toBeNull();
   expect(screen.queryByLabelText("紧急任务")).toBeNull();

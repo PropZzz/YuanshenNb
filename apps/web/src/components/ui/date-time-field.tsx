@@ -1,8 +1,12 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { useCallback, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useId, useRef, useState, type KeyboardEvent } from "react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { CalendarDays, Clock3, X } from "@/components/ui/reference-icons";
 import { isValidDay, localDate } from "@/lib/datetime";
 import { DatePickerCalendar } from "./date-picker-calendar";
+import { useFloatingPosition } from "./use-floating-position";
+import { preventFloatingOutside } from "./floating-menu";
 
 export interface DateTimeFieldProps {
   name?: string;
@@ -37,36 +41,11 @@ export function DateTimeField({
   const field = useRef<HTMLDivElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement | null>(null);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
   const current = value ?? local;
-  const [popupNode, setPopupNode] = useState<HTMLDivElement | null>(null);
-  const bindPopup = useCallback((node: HTMLDivElement | null) => {
-    popup.current = node;
-    setPopupNode(node);
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!picker || !popupNode) return;
-    const place = () => {
-      const anchor = field.current?.getBoundingClientRect();
-      if (!anchor) return;
-      const rect = popupNode.getBoundingClientRect();
-      const below = anchor.bottom + 6;
-      const top =
-        below + rect.height <= window.innerHeight - 12
-          ? below
-          : Math.max(12, anchor.top - rect.height - 6);
-      const left = Math.max(12, Math.min(anchor.right - rect.width, window.innerWidth - rect.width - 12));
-      setPosition(previous => (previous.top === top && previous.left === left ? previous : { top, left }));
-    };
-    place();
-    window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
-    return () => {
-      window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
-    };
-  }, [picker, popupNode]);
+  const { position, side, transformOrigin } = useFloatingPosition({ open: picker !== null, triggerRef: field, panelRef: popup, onClose: () => setPicker(null), align: "end", closeWhenHidden: false });
+  const reduced = useReducedMotion();
+  const retainedPicker = useRef(picker); if (picker) retainedPicker.current = picker;
+  const visiblePicker = picker ?? retainedPicker.current;
 
   function change(next: string) {
     setLocal(next);
@@ -80,12 +59,6 @@ export function DateTimeField({
     setMinute(Number(time.slice(3, 5)) || 0);
     const day = isValidDay(current.slice(0, 10)) ? current.slice(0, 10) : today;
     setSelectedDay(day);
-    const rect = field.current!.getBoundingClientRect();
-    const height = kind === "date" ? 408 : 320;
-    setPosition({
-      left: Math.max(12, Math.min(rect.right - 260, window.innerWidth - 272)),
-      top: rect.bottom + height > window.innerHeight ? Math.max(12, rect.top - height) : rect.bottom + 6,
-    });
     setPicker(kind);
   }
 
@@ -144,14 +117,12 @@ export function DateTimeField({
         )}
       </div>
       <DialogPrimitive.Root open={picker !== null} onOpenChange={open => { if (!open) setPicker(null); }}>
-        <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="time-picker-overlay" />
+        <AnimatePresence>{picker && <DialogPrimitive.Portal forceMount>
+          <DialogPrimitive.Overlay forceMount className="time-picker-overlay" />
           <DialogPrimitive.Content
-            ref={bindPopup}
-            data-picker={picker}
-            className="reference-time-popover"
-            style={position}
+            forceMount asChild
             aria-describedby={undefined}
+            onPointerDownOutside={preventFloatingOutside} onInteractOutside={preventFloatingOutside} onFocusOutside={preventFloatingOutside}
             onOpenAutoFocus={event => {
               event.preventDefault();
               if (picker === "date") {
@@ -169,8 +140,12 @@ export function DateTimeField({
                 opener.current.focus();
               }
             }}
-          >
-            {picker === "date" ? (
+          ><m.div ref={popup} data-picker={visiblePicker} className="reference-time-popover ui-floating-menu"
+            style={{ ...position, zIndex: 81, transformOrigin, pointerEvents: "auto" }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, scale: .96, y: side === "bottom" ? -6 : 6 }} animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={reduced ? { duration: .08 } : { type: "spring", bounce: 0, visualDuration: .18 }}
+            exit={{ ...(reduced ? { opacity: 0 } : { opacity: 0, scale: .97, y: side === "bottom" ? -4 : 4 }), transition: { duration: reduced ? .06 : .12 } }}>
+            {visiblePicker === "date" ? (
               <>
                 <header>
                   <DialogPrimitive.Title>选择日期</DialogPrimitive.Title>
@@ -227,8 +202,8 @@ export function DateTimeField({
                 </button>
               </>
             )}
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
+          </m.div></DialogPrimitive.Content>
+        </DialogPrimitive.Portal>}</AnimatePresence>
       </DialogPrimitive.Root>
     </div>
   );

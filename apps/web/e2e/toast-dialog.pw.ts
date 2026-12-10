@@ -1,3 +1,4 @@
+import { selectOption } from "./select-option";
 import { expect, test } from "@playwright/test";
 
 test("rescue feedback cannot cover the undo confirmation on mobile", async ({ page, request }, info) => {
@@ -19,7 +20,7 @@ test("rescue feedback cannot cover the undo confirmation on mobile", async ({ pa
   await page.getByRole("button", { name: "切换摘要与救援快照栏" }).click();
   await page.getByRole("button", { name: "计算并比较救援方案" }).click();
   const rescue = page.getByRole("dialog", { name: "日程救援决策台" });
-  await rescue.getByLabel("救援原因").selectOption("wearable_fatigue");
+  await selectOption(rescue.getByLabel("救援原因"), "wearable_fatigue");
   await rescue.getByRole("button", { name: "生成三套方案" }).click();
   const options = page.getByRole("region", { name: "救援方案推演对比" });
   await options.getByRole("button", { name: /优先保留恢复缓冲/ }).click();

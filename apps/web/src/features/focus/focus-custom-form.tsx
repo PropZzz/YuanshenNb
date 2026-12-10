@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { InlineError } from "@/components/ui/states";
@@ -16,7 +17,7 @@ export function FocusCustomForm({ ownerId, defaultMinutes, disabled }: { ownerId
       setOpen(false);
     }}>
       <label>专注名称<input aria-label="专注名称" value={title} maxLength={240} required disabled={disabled} onChange={event => setTitle(event.target.value)} /></label>
-      <label>关联目标<select aria-label="关联目标" value={goalId} disabled={disabled || goals.isPending} onChange={event => setGoalId(event.target.value)}><option value="">不关联目标</option>{(goals.data?.items ?? []).filter(goal => goal.userId === ownerId).map(goal => <option key={goal.id} value={goal.id}>{goal.title}</option>)}</select></label>
+      <label>关联目标<Select variant="default" aria-label="关联目标" value={goalId} disabled={disabled || goals.isPending} onValueChange={value => setGoalId(value)} options={[{ value: "", label: "不关联目标" }, ...((goals.data?.items ?? []).filter(goal => goal.userId === ownerId).map(goal => ({ value: String(goal.id), label: String(goal.title) })))]} /></label>
       <p>默认专注 {defaultMinutes} 分钟，可在「我的」中调整。</p>
       <InlineError error={goals.error} />
       <div><Button type="submit" size="sm" disabled={disabled || !title.trim()}>使用此专注</Button><Button variant="ghost" size="sm" onClick={() => setOpen(false)}>取消</Button></div>

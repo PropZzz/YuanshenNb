@@ -1,3 +1,4 @@
+import { selectOption } from "./select-option";
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -19,7 +20,7 @@ test('persists selected attributes, distinct event colors, goals and exclusive c
  await page.goto(`/calendar?day=${day}&view=week&new=1`);
  let editor=page.getByRole('dialog',{name:'新增日程',exact:true});await expect(editor).toHaveAttribute('data-motion-state','open');
  await editor.getByLabel('日程标题',{exact:true}).fill('课程属性验收');
- await editor.getByRole('button',{name:'上课学习',exact:true}).click();await editor.getByRole('combobox',{name:'关联目标',exact:true}).selectOption({label:'完成学期计划'});
+ await editor.getByRole('button',{name:'上课学习',exact:true}).click();await selectOption(editor.getByRole('combobox',{name:'关联目标',exact:true}), {label:'完成学期计划'});
  await editor.getByRole('radio',{name:/硬约束防挤压锁定/}).check();await expect(editor.getByRole('radio',{name:/排期灵活性微调/})).not.toBeChecked();
  const title=editor.getByLabel('日程标题',{exact:true});expect(await title.evaluate(el=>Number.parseFloat(getComputedStyle(el).paddingLeft))).toBeGreaterThanOrEqual(12);
  await editor.getByRole('button',{name:'保存日程',exact:true}).click();await expect(editor).toHaveCount(0);

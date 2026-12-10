@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import { DateTimeField } from "@/components/ui/date-time-field";
@@ -34,9 +35,9 @@ export function CaptureDraftCard({ row, index, timezone, busy, onChange, onRescu
         <DateTimeField label="结束时间" timezone={timezone} value={localInput(draft.endAt, timezone)} disabled={disabled} onChange={value => time("endAt", value)} />
       </div>
       <div className="capture-field-trio">
-        <label>分类<select value={draft.category} onChange={event => edit({ category: event.target.value as CaptureDraft["category"] })}>{Object.entries(categoryLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>认知负荷<select value={draft.cognitiveLoad} onChange={event => edit({ cognitiveLoad: event.target.value as CaptureDraft["cognitiveLoad"] })}>{Object.entries(loadLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-        <label>灵活度<select value={draft.flexibility} onChange={event => edit({ flexibility: event.target.value as CaptureDraft["flexibility"] })}><option value="flexible">可调整</option><option value="hard_locked">硬锁定</option><option value="focus_shield">专注保护</option></select></label>
+        <label>分类<Select variant="default" value={draft.category} onValueChange={value => edit({ category: value as CaptureDraft["category"] })} options={Object.entries(categoryLabels).map(([value, label]) => ({ value: String(value), label: String(label) }))} /></label>
+        <label>认知负荷<Select variant="default" value={draft.cognitiveLoad} onValueChange={value => edit({ cognitiveLoad: value as CaptureDraft["cognitiveLoad"] })} options={Object.entries(loadLabels).map(([value, label]) => ({ value: String(value), label: String(label) }))} /></label>
+        <label>灵活度<Select variant="default" value={draft.flexibility} onValueChange={value => edit({ flexibility: value as CaptureDraft["flexibility"] })} options={[{ value: "flexible", label: "可调整" }, { value: "hard_locked", label: "硬锁定" }, { value: "focus_shield", label: "专注保护" }]} /></label>
       </div>
       <DateTimeField label="截止时间（可选）" timezone={timezone} value={draft.deadlineAt ? localInput(draft.deadlineAt, timezone) : ""} disabled={disabled} onChange={value => { if (!value) edit({ deadlineAt: undefined }); else { try { edit({ deadlineAt: localDateTimeToISO(value, timezone) }); } catch (error) { onError(error); } } }} />
     </fieldset>

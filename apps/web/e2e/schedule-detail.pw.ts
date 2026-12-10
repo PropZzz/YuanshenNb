@@ -1,3 +1,4 @@
+import { selectOption } from "./select-option";
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -62,7 +63,7 @@ test('renders real saved details and persists complete, reopen, edit and confirm
   await editor.getByLabel('日程标题', { exact: true }).fill('Web 版本架构与交互方案评审');
   await editor.getByLabel('备注（可选）', { exact: true }).fill('确认日历交互与接口边界，梳理发布前待办。\n评审结论记入版本文档；与会人员会后补充各自的行动项。');
   await editor.getByRole('button', { name: '方案评审', exact: true }).click();
-  await editor.getByRole('combobox', { name: '关联目标', exact: true }).selectOption({ label: '完成版本架构评审' });
+  await selectOption(editor.getByRole('combobox', { name: '关联目标', exact: true }), { label: '完成版本架构评审' });
   await editor.getByRole('radio', { name: /硬约束防挤压锁定/ }).check();
   await editor.getByRole('button', { name: '高认知负荷', exact: true }).click();
   await editor.getByLabel('截止时间（可选）', { exact: true }).fill('2026-11-23T18:00');

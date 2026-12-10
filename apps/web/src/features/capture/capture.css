@@ -21,7 +21,7 @@
 .capture-state { color: var(--rc-tertiary); font-weight: 600; }
 .capture-fields { display: grid; gap: 12px; border: 0; padding: 0; margin: 0; min-width: 0; }
 .capture-fields label, .capture-input > label { display: grid; gap: 6px; font-size: 13px; font-weight: 500; min-width: 0; }
-.capture-fields :is(input, select), .capture-input textarea { width: 100%; min-width: 0; min-height: 40px; padding: 9px 10px; background: var(--rc-surface-container-lowest); color: var(--rc-on-surface); border: 1px solid var(--rc-outline-variant); border-radius: 8px; }
+.capture-fields :is(input, select), .capture-input textarea { width: 100%; min-width: 0; min-height: 40px; padding: 9px 10px; background-color: var(--rc-surface-container-lowest); color: var(--rc-on-surface); border: 1px solid var(--rc-outline-variant); border-radius: 8px; }
 .capture-field-pair, .capture-field-trio { display: grid; gap: 10px; min-width: 0; }
 .capture-field-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .capture-field-trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }

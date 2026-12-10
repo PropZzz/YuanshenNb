@@ -1,3 +1,4 @@
+import { Select } from "@/components/ui/select";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "@/components/ui/reference-icons";
 import { isValidDay, monthDays, shiftDay, shiftMonth, weekDays } from "@/lib/datetime";
@@ -79,28 +80,12 @@ export function DatePickerCalendar({
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <div className="date-picker-month-selects">
-          <select
-            aria-label="年份"
-            value={year}
-            onChange={event => changeMonth(Number(event.target.value), monthNumber)}
-          >
-            {years.map(value => (
-              <option key={value} value={value}>
-                {value} 年
-              </option>
-            ))}
-          </select>
-          <select
-            aria-label="月份"
-            value={monthNumber}
-            onChange={event => changeMonth(year, Number(event.target.value))}
-          >
-            {Array.from({ length: 12 }, (_, index) => (
-              <option key={index + 1} value={index + 1}>
-                {index + 1} 月
-              </option>
-            ))}
-          </select>
+          <Select variant="compact" aria-label="年份" value={String(year)} onValueChange={value => changeMonth(Number(value), monthNumber)} options={years.map(value => (
+              ({ value: String(value), label: `${value} 年` })
+            ))} />
+          <Select variant="compact" aria-label="月份" value={String(monthNumber)} onValueChange={value => changeMonth(year, Number(value))} options={Array.from({ length: 12 }, (_, index) => (
+              ({ value: String(index + 1), label: `${index + 1} 月` })
+            ))} />
         </div>
         <button
           type="button"

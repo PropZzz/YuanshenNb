@@ -3,18 +3,24 @@ import type { components } from "../src/api/schema";
 import { assertVisualRefinement } from "./visual-refinement-checks.mjs";
 import { emptyReviewSummary } from "../src/features/review/__fixtures__/summary";
 
-async function touchTargets(locator: Locator, violations: string[]) {
-  for (const button of await locator.all()) {
-    if (!await button.isVisible()) continue;
-    const box = (await button.boundingBox())!;
-    if (box.width < 40 || box.height < 40) violations.push(`${await button.getAttribute("aria-label") ?? await button.textContent()}: ${box.width} × ${box.height}`);
-  }
+async function touchTargets(locator: Locator) {
+  // Visibility precedes the floating panel's scale animation settling. Keep the
+  // 40px requirement, but allow the entrance animation to reach its final size.
+  await expect.poll(async () => {
+    const violations: string[] = [];
+    for (const button of await locator.all()) {
+      if (!await button.isVisible()) continue;
+      const box = (await button.boundingBox())!;
+      if (box.width < 40 || box.height < 40) violations.push(`${await button.getAttribute("aria-label") ?? await button.textContent()}: ${box.width} × ${box.height}`);
+    }
+    return violations;
+  }, { message: "Visible touch targets reach at least 40px after entrance motion" }).toEqual([]);
 }
 
 for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
   test(`${width}px ${theme}: frequent controls stay touchable without horizontal overflow`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
-    const errors: string[] = [], writes: string[] = [], violations: string[] = [];
+    const errors: string[] = [], writes: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     const user = { id: "touch-fixture", displayName: "热区验收", email: "touch@example.com", timezone: "Asia/Shanghai", themeMode: theme, createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
     await page.route("**/api/v1/**", async route => {
@@ -57,12 +63,12 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await expect(page.getByRole("img", { name: "近 7 天实际专注时长", exact: true })).toBeVisible();
         await expect(page.getByRole("slider", { name: "默认专注时长滑块", exact: true })).toBeEnabled();
         await expect(page.getByRole("checkbox", { name: "专注时段免打扰", exact: true })).toBeEnabled();
-        await touchTargets(page.locator(".focus-preferences-editor button, .profile-identity-actions button"), violations);
+        await touchTargets(page.locator(".focus-preferences-editor button, .profile-identity-actions button"));
         await page.getByRole("button", { name: "账号安全审计", exact: true }).click();
         const audit = page.getByRole("dialog", { name: "账号安全审计", exact: true });
         await expect(audit.getByText("独立 App 测试设备", { exact: true })).toBeVisible();
         await audit.getByRole("button", { name: /^撤销此设备会话/ }).click();
-        await touchTargets(audit.locator("button"), violations);
+        await touchTargets(audit.locator("button"));
         await audit.getByRole("button", { name: "保留会话", exact: true }).click();
         expect(await audit.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
         await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
@@ -70,7 +76,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       if (route === "/focus") {
         await page.getByRole("button", { name: "自定义专注", exact: true }).click();
         await expect(page.getByLabel("专注名称", { exact: true })).toBeVisible();
-        await touchTargets(page.locator(".focus-custom-tools button"), violations);
+        await touchTargets(page.locator(".focus-custom-tools button"));
         await page.getByRole("button", { name: "取消", exact: true }).click();
       }
       if (route === "/integrations") {
@@ -79,7 +85,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await integration.getByLabel("导入日历或协同消息").fill("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:touch-batch1\nDTSTART:20261205T150000\nDTEND:20261205T153000\nSUMMARY:手机 ICS 预览\nEND:VEVENT\nEND:VCALENDAR");
         await integration.getByRole("button", { name: "解析 ICS 文本", exact: true }).click();
         await expect(integration.getByRole("heading", { name: "已解析 1 条日程", exact: true })).toBeVisible();
-        await touchTargets(integration.locator("button"), violations);
+        await touchTargets(integration.locator("button"));
         expect(await integration.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
         await page.keyboard.press("Escape"); await expect(integration).toHaveCount(0);
       }
@@ -95,7 +101,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         expect(await select.evaluate(node => getComputedStyle(node).backgroundImage)).toContain("data:image/svg+xml");
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await touchTargets(page.locator(".calendar-toolbar button, .legacy-page button, .workbench-topbar button:visible"), violations);
+      await touchTargets(page.locator(".calendar-toolbar button, .legacy-page button, .workbench-topbar button:visible"));
       if (route === "/calendar") {
         await assertVisualRefinement(page, route, theme);
         await expect(page.locator(".mobile-quick-add")).toHaveCount(0);
@@ -117,7 +123,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
         const picker = page.getByRole("dialog", { name: "选择日期" });
         await expect(picker).toBeVisible();
-        await touchTargets(picker.locator("button"), violations);
+        await touchTargets(picker.locator("button"));
         const rect = (await picker.boundingBox())!;
         expect(rect.x).toBeGreaterThanOrEqual(0); expect(rect.x + rect.width).toBeLessThanOrEqual(width);
         await page.keyboard.press("Escape");
@@ -138,6 +144,6 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
     const quickEditor = page.getByRole("dialog", { name: "新增日程", exact: true });
     await expect(quickEditor).toHaveAttribute("data-motion-state", "open");
     await page.keyboard.press("Escape"); await expect(quickEditor).toHaveCount(0);
-    expect(violations).toEqual([]); expect(writes).toEqual([]); expect(errors).toEqual([]);
+    expect(writes).toEqual([]); expect(errors).toEqual([]);
   });
 }
