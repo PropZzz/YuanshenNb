@@ -277,6 +277,25 @@ func (p *rescuePlanner) insertFreeRecovery(occupied *[]rescuePlacement) bool {
 	return ok
 }
 
+type rescueMoveCost struct {
+	moved, deferred int
+	shift           time.Duration
+}
+
+func (c rescueMoveCost) less(other rescueMoveCost) bool {
+	if c.moved != other.moved {
+		return c.moved < other.moved
+	}
+	if c.deferred != other.deferred {
+		return c.deferred < other.deferred
+	}
+	return c.shift < other.shift
+}
+
+func (p *rescuePlanner) isDeferred(x rescuePlacement) bool {
+	return x.start.In(p.loc).Format("2006-01-02") > x.job.item.StartAt.In(p.loc).Format("2006-01-02")
+}
+
 func (p *rescuePlanner) minimize() ([]rescuePlacement, int, string) {
 	original := make([]rescuePlacement, 0, len(p.originals))
 	for _, job := range p.originals {
@@ -291,9 +310,9 @@ func (p *rescuePlanner) minimize() ([]rescuePlacement, int, string) {
 		return original, 0, ""
 	}
 	urgent := p.urgentJob()
-	var best []rescuePlacement
-	bestMoved, bestOverdue := int(^uint(0)>>1), int(^uint(0)>>1)
-	var bestAt time.Time
+	var best, fallback []rescuePlacement
+	var bestCost rescueMoveCost
+	var fallbackMoved, fallbackOverdue int
 	for at := ceilQuarter(later(p.in.Now, p.start)); at.Before(p.end); at = at.Add(15 * time.Minute) {
 		if p.ctx.Err() != nil {
 			break
@@ -305,6 +324,7 @@ func (p *rescuePlanner) minimize() ([]rescuePlacement, int, string) {
 		kept := []rescuePlacement{}
 		displaced := []rescueJob{}
 		blocked := false
+		hasOverlap := false
 		for _, x := range original {
 			if overlaps(at, end, x.start, x.end) {
 				if p.isFixed(x.job) {
@@ -313,10 +333,13 @@ func (p *rescuePlanner) minimize() ([]rescuePlacement, int, string) {
 				}
 				displaced = append(displaced, x.job)
 			} else {
+				// Original placements are in start-time order. New placements are
+				// checked against all occupied time by the existing slot search.
+				hasOverlap = hasOverlap || (len(kept) > 0 && x.start.Before(kept[len(kept)-1].end))
 				kept = append(kept, x)
 			}
 		}
-		if blocked || len(displaced) > bestMoved {
+		if blocked || (best != nil && len(displaced) > bestCost.moved) {
 			continue
 		}
 		kept = append(kept, rescuePlacement{job: urgent, start: at, end: end})
@@ -334,6 +357,7 @@ func (p *rescuePlanner) minimize() ([]rescuePlacement, int, string) {
 			return a.item.ID.String() < b.item.ID.String()
 		})
 		valid := true
+		cost := rescueMoveCost{moved: len(displaced)}
 		for _, job := range displaced {
 			x, ok := p.earliestSlot(job, kept, false)
 			if !ok {
@@ -341,22 +365,39 @@ func (p *rescuePlanner) minimize() ([]rescuePlacement, int, string) {
 				break
 			}
 			kept = append(kept, x)
+			cost.shift += x.start.Sub(job.item.StartAt).Abs()
+			if p.isDeferred(x) {
+				cost.deferred++
+			}
 		}
 		if !valid {
 			continue
 		}
 		overdue := placementOverdue(kept)
-		if len(displaced) < bestMoved || (len(displaced) == bestMoved && (overdue < bestOverdue || (overdue == bestOverdue && (bestAt.IsZero() || at.Before(bestAt))))) {
-			best, bestMoved, bestOverdue, bestAt = kept, len(displaced), overdue, at
+		if hasOverlap || overdue > 0 {
+			// Keep an explanatory preview if every candidate fails. It cannot
+			// prune the search or replace a feasible plan.
+			if best == nil && (fallback == nil || cost.moved < fallbackMoved ||
+				(cost.moved == fallbackMoved && overdue < fallbackOverdue)) {
+				fallback, fallbackMoved, fallbackOverdue = kept, cost.moved, overdue
+			}
+			continue
 		}
-		if bestMoved == 0 && bestOverdue == 0 {
+		// Start times are visited in ascending order, so ties keep the earlier one.
+		if best == nil || cost.less(bestCost) {
+			best, bestCost = kept, cost
+		}
+		if bestCost.moved == 0 {
 			break
 		}
 	}
-	if best == nil {
-		return original, 1, "保留锁定日程且不删除既有任务时，48小时内无法放入紧急任务"
+	if best != nil {
+		return best, 0, ""
 	}
-	return best, 0, ""
+	if fallback != nil {
+		return fallback, 0, ""
+	}
+	return original, 1, "保留锁定日程且不删除既有任务时，48小时内无法放入紧急任务"
 }
 
 func placementOverdue(placements []rescuePlacement) int {
@@ -426,7 +467,7 @@ func (p *rescuePlanner) summarize(strategy RescueStrategy, placements []rescuePl
 				diff.Op = DiffOpUnchanged
 				diff.ReasonCode = "RESCUE_PRESERVE_EXISTING"
 				diff.ReasonLabel = "保留既有计划及锁定约束"
-			} else if x.start.In(p.loc).Format("2006-01-02") > job.item.StartAt.In(p.loc).Format("2006-01-02") {
+			} else if p.isDeferred(x) {
 				diff.Op = DiffOpDefer
 				option.DeferredCount++
 				diff.ReasonCode = "RESCUE_DEFER_TO_NEXT_WORKDAY"
