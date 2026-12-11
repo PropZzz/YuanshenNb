@@ -241,3 +241,15 @@ Android 导入支持 XLSX、CSV、TSV、分隔文本、ICS 和 JSON，每个文�
 | 团队大屏排会时间轴矩阵 | **主力操作台**（多成员并排甘特/时间轴对比） | 简化版会议邀请、确认与移动发起 | 协同求解与冲突加锁 |
 | 精力曲线与日程重排算法 | 仅渲染服务端方案与发送确认 | 仅渲染服务端方案与发送确认 | **100% 算法归属** |
 | 离线能力 | 断网展示只读提示，禁止假装保存成功 | Room v3 缓存生理样本、完整日程区间与普通日程离线增删改队列，联网自动双向同步与冲突处理（团队排程/救援仍需联网） | 事务幂等与并发版本校验兜底 |
+
+### 提前提示与到点自动专注
+
+Web AppShell 与独立 FocusPage 通过嵌套上下文共用 FocusAutoStartHost；状态保存在内存，按 ownerId:sessionEpoch:itemId:startAt 标识 occurrence。Android 由 Activity 作用域 FocusViewModel 持有 ScheduledFocusAutoStart，首页和全局提示复用同一实例；settings 与 focus 共用 FocusPreferencesRepository，通过生成的 FocusApi 读取、完整保存云端偏好，网络恢复、前台返回、WS 重连和当前账户 planning.updated/preferences 事件时重读（校验 socket generation），偏好变化会重新对账闹钟。服务端未保存时默认开启、提前 5 分钟；Android 当前账户尚未成功读取偏好时仅显示提前提示、允许手动开始，不能凭默认开启值自动推进日程或覆盖云端设置。已加载的当前账户偏好可在断网期间继续使用。
+
+仅当前账户 planned / in_progress 的有效未过期区间参与，recovery 不自动专注，meeting 纳入并允许跳过。正数 reminderMinutes 优先，否则使用 focusLeadNoticeMinutes；关闭自动开始仍显示提示。Web 对 noticeAt/startAt/endAt 设精确边界，并监听 focus/visibilitychange；Android 使用注入 clock 对账并将休眠间隔限制在最近时间边界。倒计时按实际剩余秒显示。
+
+状态流为 prompted → starting → auto_started，或 skipped / failed；只有手动重试能离开 failed。跳过只作用于本次 startAt，改期重新参与；已启动的 occurrence 不因暂停、休息或完成重新启动。账户/登录批次变更立即清空；旧异步响应不会写入新会话。Web PATCH 使用版本前置条件，成功后更新缓存；Android 使用现有离线优先仓库，成功同步或本地入队后才开始计时。
+
+空闲且跨过开始边界或处于 60 秒宽限期时自动开始；刚进入且迟到超过 60 秒先询问。正在专注、自定义计时或休息时提示冲突，保持原计时，必须显式选择结束当前并切换，或继续当前并跳过。Web 显式切换保留原始测量片段。startedAt 始终取真实启动瞬间；自动倒计时为 max(60, floor((endAt-now)/1000))，不补记迟到时长。后台挂起期间未执行的计时不回填。
+
+Web 提前提示与现有桌面提醒共用 occurrence 去重键；通知权限仍须用户操作授权。Android 通知包含 itemId 与 ownerId，进入 focus 并定位日程，运行中不覆盖选择；认证批次切换同步失效闹钟注册，接收器验证当前有效批次及 occurrence。recovery 已显式设置的普通提醒继续保留。应用被系统终止时仅由系统通知提醒，重新打开后按晚到确认规则处理，不声称保证进程外自动计时。

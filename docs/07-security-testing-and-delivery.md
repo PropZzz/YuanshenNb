@@ -143,3 +143,7 @@ GitHub 门禁入口为 `.github/workflows/v2-web.yml`，V2 PR、V2 分支 push �
 四人详细职责矩阵（P1 服务端基座 / P2 算法引擎与联调验收 / P3 Web / P4 Android）、物理接口锁（`contracts/openapi.json` 与 `internal/engine/contracts.go`）、迭代里程碑及各角色工具链版本清单，已独立拆出维护于：
 
 - 👉 [08 · 四人团队协作分工、并行机制与开发环境清单](08-team-division-and-workflow.md)
+
+### 日程自动专注验证
+
+自动专注沿用对象归属 SQL 和乐观版本前置条件。测试需覆盖提前边界、item reminder 优先、跳过/改期、实际计时起点、暂停后不自动重启、已有专注/自定义/休息冲突、失败单次请求与手动重试、账号/epoch 隔离、游客本地计时、旧偏好默认兼容。Android 需同时验证纯状态机与真实 FocusViewModel 的离线入队和注销清理。数据库新增约束、默认值与幂等更新时间须在真实 PostgreSQL 下验证；最终执行 Go vet/race、Web typecheck/build/test、Android testDebugUnitTest/lintDebug。Windows Go race 按既有说明使用外部链接器。

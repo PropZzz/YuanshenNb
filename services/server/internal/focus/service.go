@@ -139,15 +139,15 @@ func (s *Service) Record(ctx context.Context, user uuid.UUID, in api.RecordFocus
 }
 
 func DefaultPreferences(user uuid.UUID) api.UserPreferencesDTO {
-	return api.UserPreferencesDTO{UserID: user, UpdateUserPreferencesRequest: api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 25, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}}
+	return api.UserPreferencesDTO{UserID: user, UpdateUserPreferencesRequest: api.UpdateUserPreferencesRequest{AutoStartScheduledFocus: true, FocusLeadNoticeMinutes: 5, DefaultFocusMinutes: 25, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}}
 }
 
-const preferenceColumns = "user_id,default_focus_minutes,short_break_minutes,long_break_minutes,long_break_interval,auto_start_next_focus,quiet_during_focus,browser_notifications_enabled,updated_at"
+const preferenceColumns = "user_id,default_focus_minutes,short_break_minutes,long_break_minutes,long_break_interval,auto_start_next_focus,quiet_during_focus,browser_notifications_enabled,auto_start_scheduled_focus,focus_lead_notice_minutes,updated_at"
 
 func scanPreferences(row pgx.Row) (api.UserPreferencesDTO, error) {
 	var out api.UserPreferencesDTO
 	var updated time.Time
-	err := row.Scan(&out.UserID, &out.DefaultFocusMinutes, &out.ShortBreakMinutes, &out.LongBreakMinutes, &out.LongBreakInterval, &out.AutoStartNextFocus, &out.QuietDuringFocus, &out.BrowserNotificationsEnabled, &updated)
+	err := row.Scan(&out.UserID, &out.DefaultFocusMinutes, &out.ShortBreakMinutes, &out.LongBreakMinutes, &out.LongBreakInterval, &out.AutoStartNextFocus, &out.QuietDuringFocus, &out.BrowserNotificationsEnabled, &out.AutoStartScheduledFocus, &out.FocusLeadNoticeMinutes, &updated)
 	if err == nil {
 		updated = updated.UTC()
 		out.UpdatedAt = &updated
@@ -163,7 +163,7 @@ func (s *Service) Preferences(ctx context.Context, user uuid.UUID) (api.UserPref
 }
 func (s *Service) UpdatePreferences(ctx context.Context, user uuid.UUID, in api.UpdateUserPreferencesRequest) (api.UserPreferencesDTO, bool, error) {
 	var empty api.UserPreferencesDTO
-	if in.DefaultFocusMinutes < 15 || in.DefaultFocusMinutes > 90 || in.ShortBreakMinutes < 1 || in.ShortBreakMinutes > 30 || in.LongBreakMinutes < 5 || in.LongBreakMinutes > 60 || in.LongBreakInterval < 2 || in.LongBreakInterval > 8 {
+	if in.FocusLeadNoticeMinutes < 1 || in.FocusLeadNoticeMinutes > 30 || in.DefaultFocusMinutes < 15 || in.DefaultFocusMinutes > 90 || in.ShortBreakMinutes < 1 || in.ShortBreakMinutes > 30 || in.LongBreakMinutes < 5 || in.LongBreakMinutes > 60 || in.LongBreakInterval < 2 || in.LongBreakInterval > 8 {
 		return empty, false, ErrValidation
 	}
 	tx, err := s.pool.Begin(ctx)
@@ -175,10 +175,10 @@ func (s *Service) UpdatePreferences(ctx context.Context, user uuid.UUID, in api.
 	if err = tx.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 FOR UPDATE", user).Scan(&locked); err != nil {
 		return empty, false, err
 	}
-	out, err := scanPreferences(tx.QueryRow(ctx, `INSERT INTO user_preferences(user_id,default_focus_minutes,short_break_minutes,long_break_minutes,long_break_interval,auto_start_next_focus,quiet_during_focus,browser_notifications_enabled) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-	ON CONFLICT(user_id) DO UPDATE SET default_focus_minutes=EXCLUDED.default_focus_minutes,short_break_minutes=EXCLUDED.short_break_minutes,long_break_minutes=EXCLUDED.long_break_minutes,long_break_interval=EXCLUDED.long_break_interval,auto_start_next_focus=EXCLUDED.auto_start_next_focus,quiet_during_focus=EXCLUDED.quiet_during_focus,browser_notifications_enabled=EXCLUDED.browser_notifications_enabled
-	WHERE (user_preferences.default_focus_minutes,user_preferences.short_break_minutes,user_preferences.long_break_minutes,user_preferences.long_break_interval,user_preferences.auto_start_next_focus,user_preferences.quiet_during_focus,user_preferences.browser_notifications_enabled) IS DISTINCT FROM (EXCLUDED.default_focus_minutes,EXCLUDED.short_break_minutes,EXCLUDED.long_break_minutes,EXCLUDED.long_break_interval,EXCLUDED.auto_start_next_focus,EXCLUDED.quiet_during_focus,EXCLUDED.browser_notifications_enabled)
-	RETURNING `+preferenceColumns, user, in.DefaultFocusMinutes, in.ShortBreakMinutes, in.LongBreakMinutes, in.LongBreakInterval, in.AutoStartNextFocus, in.QuietDuringFocus, in.BrowserNotificationsEnabled))
+	out, err := scanPreferences(tx.QueryRow(ctx, `INSERT INTO user_preferences(user_id,default_focus_minutes,short_break_minutes,long_break_minutes,long_break_interval,auto_start_next_focus,quiet_during_focus,browser_notifications_enabled,auto_start_scheduled_focus,focus_lead_notice_minutes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+	ON CONFLICT(user_id) DO UPDATE SET default_focus_minutes=EXCLUDED.default_focus_minutes,short_break_minutes=EXCLUDED.short_break_minutes,long_break_minutes=EXCLUDED.long_break_minutes,long_break_interval=EXCLUDED.long_break_interval,auto_start_next_focus=EXCLUDED.auto_start_next_focus,quiet_during_focus=EXCLUDED.quiet_during_focus,browser_notifications_enabled=EXCLUDED.browser_notifications_enabled,auto_start_scheduled_focus=EXCLUDED.auto_start_scheduled_focus,focus_lead_notice_minutes=EXCLUDED.focus_lead_notice_minutes
+	WHERE (user_preferences.default_focus_minutes,user_preferences.short_break_minutes,user_preferences.long_break_minutes,user_preferences.long_break_interval,user_preferences.auto_start_next_focus,user_preferences.quiet_during_focus,user_preferences.browser_notifications_enabled,user_preferences.auto_start_scheduled_focus,user_preferences.focus_lead_notice_minutes) IS DISTINCT FROM (EXCLUDED.default_focus_minutes,EXCLUDED.short_break_minutes,EXCLUDED.long_break_minutes,EXCLUDED.long_break_interval,EXCLUDED.auto_start_next_focus,EXCLUDED.quiet_during_focus,EXCLUDED.browser_notifications_enabled,EXCLUDED.auto_start_scheduled_focus,EXCLUDED.focus_lead_notice_minutes)
+	RETURNING `+preferenceColumns, user, in.DefaultFocusMinutes, in.ShortBreakMinutes, in.LongBreakMinutes, in.LongBreakInterval, in.AutoStartNextFocus, in.QuietDuringFocus, in.BrowserNotificationsEnabled, in.AutoStartScheduledFocus, in.FocusLeadNoticeMinutes))
 	changed := true
 	if errors.Is(err, pgx.ErrNoRows) {
 		changed = false

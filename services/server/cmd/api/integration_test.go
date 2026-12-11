@@ -235,7 +235,7 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	expect(call("GET", "/api/v1/mood/entries", tokens.AccessToken, nil), 200)
 	expect(call("DELETE", "/api/v1/mood/entries/"+mood.ID.String(), tokens.AccessToken, nil), 204)
 	expect(call("GET", "/api/v1/auth/preferences", tokens.AccessToken, nil), 200)
-	expect(call("PUT", "/api/v1/auth/preferences", tokens.AccessToken, api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 25, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}), 200)
+	expect(call("PUT", "/api/v1/auth/preferences", tokens.AccessToken, api.UpdateUserPreferencesRequest{AutoStartScheduledFocus: true, FocusLeadNoticeMinutes: 5, DefaultFocusMinutes: 25, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}), 200)
 	focusStart := time.Now().UTC().Add(-time.Minute)
 	expect(call("POST", "/api/v1/focus/sessions", tokens.AccessToken, api.RecordFocusSessionRequest{Title: "HTTP measured focus", Mode: "flow", StartedAt: focusStart, EndedAt: focusStart.Add(time.Minute), DurationSeconds: 60}), 201)
 	expect(call("GET", "/api/v1/focus/sessions", tokens.AccessToken, nil), 200)

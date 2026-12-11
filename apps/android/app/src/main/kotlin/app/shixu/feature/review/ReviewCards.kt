@@ -3,15 +3,20 @@ package app.shixu.feature.review
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -30,34 +35,39 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.shixu.core.network.generated.models.DataFreshness
 import app.shixu.core.network.generated.models.ReviewEnergySummary
 import app.shixu.core.network.generated.models.ReviewRescueSummary
 import app.shixu.core.network.generated.models.ReviewScheduleSummary
+import app.shixu.core.network.generated.models.ReviewSummaryResponse
 import app.shixu.core.network.generated.models.ReviewWearableSummary
 import app.shixu.core.ui.components.HairlineDivider
 import app.shixu.core.ui.components.LiquidGlassSurface
 import app.shixu.core.ui.components.ShixuFormatters
-import app.shixu.core.ui.components.WorkbenchEasing
+import app.shixu.core.ui.components.WorkbenchCard
+import app.shixu.core.ui.components.WorkbenchHero
 import app.shixu.core.ui.components.rememberFreshnessBadgeSpec
 import app.shixu.core.ui.components.rememberReducedMotion
 import app.shixu.core.ui.theme.LocalShixuGlassTokens
-import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -66,66 +76,72 @@ private val syncTime = DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm", Locale.RO
 
 @Composable
 internal fun ReviewCompletionCard(schedule: ReviewScheduleSummary) {
-    val rate = schedule.completionRate
-    val reducedMotion = rememberReducedMotion()
-    val colors = MaterialTheme.colorScheme
-    val semantic = LocalShixuSemanticColors.current
-    val progress by animateFloatAsState(
-        targetValue = rate?.toFloat() ?: 0f,
-        animationSpec = tween(if (reducedMotion) 0 else 460, easing = WorkbenchEasing),
-        label = "Completion progress",
-    )
-    LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        strong = true,
-        prismEdge = true,
-        elevation = 6.dp,
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    val glass = LocalShixuGlassTokens.current
+    val reduced = rememberReducedMotion()
+    val progress by
+        animateFloatAsState(
+            schedule.completionRate?.toFloat()?.coerceIn(0f, 1f) ?: 0f,
+            tween(if (reduced) 0 else 460),
+            label = "Completion blocks",
+        )
+    WorkbenchHero {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(
-                text = "计划完成率",
+                "计划完成率",
+                color = glass.heroOnSurfaceMuted,
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.onSurfaceVariant,
             )
             Row(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    text = rate?.let { "${(it * 100).roundToInt()}%" } ?: "—",
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontFamily = FontFamily.SansSerif,
-                        fontWeight = FontWeight.Light,
-                        fontSize = 52.sp,
-                        lineHeight = 56.sp,
-                        letterSpacing = (-1.6).sp,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = colors.onSurface,
+                    schedule.completionRate?.let { "${(it*100).roundToInt()}%" } ?: "—",
+                    style =
+                        TabularNumeralStyle.copy(
+                            fontSize = 62.sp,
+                            lineHeight = 68.sp,
+                            fontWeight = FontWeight.ExtraLight,
+                            letterSpacing = (-2).sp,
+                        ),
+                    modifier = Modifier.weight(1f),
                 )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    Modifier.weight(1f).padding(bottom = 7.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     Text(
-                        text = if (rate == null) "本周期暂无日程" else "完成 ${schedule.completedItems} / ${schedule.totalItems} 项",
-                        style = MaterialTheme.typography.titleSmall.merge(TabularNumeralStyle),
-                        color = colors.onSurface,
+                        if (schedule.completionRate == null) "本周期暂无日程"
+                        else "完成 ${schedule.completedItems} / ${schedule.totalItems} 项",
+                        style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
                     )
                     Text(
-                        text = "计划 ${plannedTime(schedule.totalPlannedMinutes)}",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle),
+                        "累计规划 ${plannedTime(schedule.totalPlannedMinutes)}",
+                        color = glass.heroOnSurfaceMuted,
+                        style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
                     )
                 }
             }
-            if (rate != null) {
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = semantic.peak,
-                    trackColor = colors.surfaceContainerHigh,
-                    strokeCap = StrokeCap.Round,
-                )
+            Row(
+                Modifier.fillMaxWidth().semantics {
+                    contentDescription =
+                        schedule.completionRate?.let { "完成率 ${(it*100).roundToInt()}%" } ?: "无完成率数据"
+                },
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                repeat(20) { i ->
+                    Box(
+                        Modifier.weight(1f)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(
+                                if (i < (progress * 20).roundToInt()) glass.heroAccent
+                                else Color.White.copy(alpha = .18f)
+                            )
+                    )
+                }
             }
         }
     }
@@ -153,7 +169,9 @@ internal fun ReviewEnergyCard(energy: ReviewEnergySummary, window: ReviewWindow)
             val peak = energy.peakDay
             val lowest = energy.lowestDay
             if (peak != null && lowest != null) {
-                ReviewNote("最高 ${peak.score} 分（${axisDay.format(peak.localDay)}） · 最低 ${lowest.score} 分（${axisDay.format(lowest.localDay)}）")
+                ReviewNote(
+                    "最高 ${peak.score} 分（${axisDay.format(peak.localDay)}） · 最低 ${lowest.score} 分（${axisDay.format(lowest.localDay)}）"
+                )
             }
         }
     }
@@ -161,94 +179,190 @@ internal fun ReviewEnergyCard(energy: ReviewEnergySummary, window: ReviewWindow)
 
 @Composable
 private fun ReviewEnergyChart(energy: ReviewEnergySummary, window: ReviewWindow) {
-    val dates = remember(window) { List(window.dayCount.toInt()) { window.from.plusDays(it.toLong()) } }
+    val dates =
+        remember(window) { List(window.dayCount.toInt()) { window.from.plusDays(it.toLong()) } }
     val points = remember(energy.daily) { energy.daily.associateBy { it.localDay } }
-    var selectedDay by rememberSaveable(window.from.toString(), window.to.toString()) { mutableStateOf<String?>(null) }
+    var selectedDay by
+        rememberSaveable(window.from.toString(), window.to.toString()) {
+            mutableStateOf<String?>(null)
+        }
     val selected = selectedDay?.let(LocalDate::parse) ?: energy.daily.last().localDay
-    val index = ChronoUnit.DAYS.between(window.from, selected).toInt()
-    val reducedMotion = rememberReducedMotion()
-    val highlight by animateFloatAsState(
-        targetValue = index.toFloat(),
-        animationSpec = tween(if (reducedMotion) 0 else 220, easing = WorkbenchEasing),
-        label = "Selected energy day",
-    )
     val palette = MaterialTheme.colorScheme
-    val semantic = LocalShixuSemanticColors.current
     val glass = LocalShixuGlassTokens.current
-    val side = 10.dp
-    val left = 34.dp
-
-    Box {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(138.dp)
-                .semantics { contentDescription = "周期精力曲线，分数范围 0 至 100，未记录日期留空" }
-                .pointerInput(window) {
-                    detectTapGestures { touch ->
-                        val usableWidth = (size.width - left.toPx() - side.toPx()).coerceAtLeast(1f)
-                        val fraction = ((touch.x - left.toPx()) / usableWidth).coerceIn(0f, 1f)
-                        selectedDay = dates[(fraction * dates.lastIndex).roundToInt()].toString()
+    val measurer = rememberTextMeasurer()
+    val textStyle = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle)
+    val scroll = androidx.compose.foundation.rememberScrollState()
+    // Keep long periods readable without compressing a month into seven labels.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val plotWidth = maxOf(maxWidth, (dates.size * 34).dp)
+        Box(Modifier.fillMaxWidth().horizontalScroll(scroll)) {
+            Canvas(
+                Modifier.width(plotWidth)
+                    .height(164.dp)
+                    .semantics { contentDescription = "周期精力柱状图，0 至 100 分，无记录日期留空" }
+                    .pointerInput(window) {
+                        detectTapGestures { touch ->
+                            val cell = size.width / dates.size.toFloat()
+                            selectedDay =
+                                dates[(touch.x / cell).toInt().coerceIn(dates.indices)].toString()
+                        }
                     }
-                },
-        ) {
-            val h = size.height - side.toPx() * 2
-            val w = size.width - left.toPx() - side.toPx()
-            val steps = dates.lastIndex.coerceAtLeast(1)
-            fun x(dayIndex: Float): Float = left.toPx() + if (dates.size == 1) w / 2 else w * dayIndex / steps
-            fun coord(dayIndex: Int, score: Long) = Offset(x(dayIndex.toFloat()), side.toPx() + h * (1 - score / 100f))
-
-            for (level in listOf(0L, 50L, 100L)) {
-                val y = coord(0, level).y
-                drawLine(glass.hairline, Offset(left.toPx(), y), Offset(size.width - side.toPx(), y), 1.dp.toPx())
-            }
-            val cursor = x(highlight)
-            drawLine(palette.secondary.copy(alpha = 0.28f), Offset(cursor, side.toPx()), Offset(cursor, size.height - side.toPx()), 1.5.dp.toPx())
-            dates.forEachIndexed { i, day ->
-                val point = points[day] ?: return@forEachIndexed
-                val center = coord(i, point.score)
-                val previous = points[day.minusDays(1)]
-                if (i > 0 && previous != null) {
-                    drawLine(palette.secondary, coord(i - 1, previous.score), center, 2.2.dp.toPx(), StrokeCap.Round)
+            ) {
+                val top = 27.dp.toPx()
+                val baseline = size.height - 26.dp.toPx()
+                val h = baseline - top
+                val cell = size.width / dates.size
+                val barWidth = minOf(12.dp.toPx(), cell * .40f)
+                listOf(25, 75).forEach { level ->
+                    val y = baseline - h * level / 100f
+                    drawLine(
+                        glass.hairline,
+                        Offset(0f, y),
+                        Offset(size.width, y),
+                        1.dp.toPx(),
+                        pathEffect =
+                            PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())),
+                    )
                 }
-                val color = when (point.dataFreshness) {
-                    DataFreshness.baseline_only -> palette.outline
-                    DataFreshness.replay_demo -> semantic.warning
-                    else -> semantic.peak
+                dates.forEachIndexed { i, day ->
+                    val cx = cell * (i + .5f)
+                    val point = points[day]
+                    if (point != null) {
+                        val barHeight = h * point.score.coerceIn(0, 100) / 100f
+                        drawRoundRect(
+                            if (day == selected) palette.primary
+                            else palette.primary.copy(alpha = .14f),
+                            Offset(cx - barWidth / 2, baseline - barHeight),
+                            Size(barWidth, barHeight),
+                            CornerRadius(barWidth / 2),
+                        )
+                        if (day == selected) {
+                            val label =
+                                measurer.measure(
+                                    "${point.score} 分",
+                                    textStyle.copy(
+                                        color = palette.onPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                )
+                            val bubbleW = label.size.width + 18.dp.toPx()
+                            val bubbleH = label.size.height + 6.dp.toPx()
+                            val bx =
+                                (cx - bubbleW / 2).coerceIn(
+                                    0f,
+                                    (size.width - bubbleW).coerceAtLeast(0f),
+                                )
+                            val by =
+                                (baseline - barHeight - bubbleH - 5.dp.toPx()).coerceAtLeast(0f)
+                            drawRoundRect(
+                                palette.primary,
+                                Offset(bx, by),
+                                Size(bubbleW, bubbleH),
+                                CornerRadius(bubbleH / 2),
+                            )
+                            drawText(label, topLeft = Offset(bx + 9.dp.toPx(), by + 3.dp.toPx()))
+                        }
+                    }
+                    val label =
+                        measurer.measure(
+                            axisDay.format(day),
+                            textStyle.copy(
+                                color =
+                                    if (day == selected) palette.primary
+                                    else palette.onSurfaceVariant,
+                                fontWeight =
+                                    if (day == selected) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                        )
+                    drawText(
+                        label,
+                        topLeft = Offset(cx - label.size.width / 2, baseline + 8.dp.toPx()),
+                    )
                 }
-                if (day == selected) {
-                    drawCircle(palette.secondary.copy(alpha = 0.22f), 8.dp.toPx(), center)
-                    drawCircle(palette.surface, 4.5.dp.toPx(), center)
-                }
-                drawCircle(color, 3.dp.toPx(), center)
             }
-        }
-        Column(Modifier.height(138.dp).padding(vertical = 2.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            listOf("100", "50", "0").forEach { value ->
-                Text(value, style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle), color = palette.onSurfaceVariant)
-            }
-        }
-    }
-    Row(Modifier.fillMaxWidth().padding(start = left, end = side), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(axisDay.format(window.from), style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle), color = palette.onSurfaceVariant)
-        if (window.from != window.to) {
-            Text(axisDay.format(window.to), style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle), color = palette.onSurfaceVariant)
         }
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = { selectedDay = selected.minusDays(1).toString() }, enabled = selected > window.from) {
+        IconButton(
+            onClick = { selectedDay = selected.minusDays(1).toString() },
+            enabled = selected > window.from,
+        ) {
             Icon(Icons.Outlined.ChevronLeft, "前一天精力")
         }
         Column(Modifier.weight(1f)) {
             val point = points[selected]
             Text(
                 "${axisDay.format(selected)}  ${point?.let { "${it.score} 分" } ?: "暂无记录"}",
-                style = MaterialTheme.typography.titleSmall.merge(TabularNumeralStyle),
+                style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
             )
-            if (point != null) ReviewNote(rememberFreshnessBadgeSpec(point.dataFreshness).shortLabel)
+            point?.let { ReviewNote(rememberFreshnessBadgeSpec(it.dataFreshness).shortLabel) }
         }
-        IconButton(onClick = { selectedDay = selected.plusDays(1).toString() }, enabled = selected < window.to) {
+        IconButton(
+            onClick = { selectedDay = selected.plusDays(1).toString() },
+            enabled = selected < window.to,
+        ) {
             Icon(Icons.Outlined.ChevronRight, "后一天精力")
+        }
+    }
+}
+
+@Composable
+internal fun ReviewMetricsGrid(data: ReviewSummaryResponse) {
+    val cards =
+        listOf(
+            Triple(
+                "待完成日程",
+                "${data.schedule.pendingItems} 项",
+                "已取消 ${data.schedule.cancelledItems} 项",
+            ),
+            Triple(
+                "日程救援与重排",
+                "${data.rescue.totalCount} 次",
+                "生效 ${data.rescue.appliedCount} · 撤销 ${data.rescue.revertedCount}",
+            ),
+            Triple(
+                "精力记录",
+                "${data.energy.recordedDays} 天",
+                data.energy.averageScore?.let { "均值 %.1f 分".format(it) } ?: "暂无精力记录",
+            ),
+            Triple(
+                "已完成规划时长",
+                plannedTime(data.schedule.completedPlannedMinutes),
+                "累计 ${plannedTime(data.schedule.totalPlannedMinutes)}",
+            ),
+        )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        cards.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (label, value, note) ->
+                    WorkbenchCard(Modifier.weight(1f)) {
+                        Column(
+                            Modifier.padding(16.dp).heightIn(min = 114.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                value,
+                                style =
+                                    MaterialTheme.typography.headlineSmall.merge(
+                                        TabularNumeralStyle
+                                    ),
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                note,
+                                style =
+                                    MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                color = MaterialTheme.colorScheme.secondary,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -262,7 +376,10 @@ internal fun ReviewScheduleCard(schedule: ReviewScheduleSummary) {
         } else {
             schedule.byCategory.forEach { category ->
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    ReviewValue(ShixuFormatters.categoryLabel(category.category), plannedTime(category.plannedMinutes))
+                    ReviewValue(
+                        ShixuFormatters.categoryLabel(category.category),
+                        plannedTime(category.plannedMinutes),
+                    )
                     val total = schedule.totalPlannedMinutes
                     if (total > 0) {
                         LinearProgressIndicator(
@@ -288,7 +405,9 @@ internal fun ReviewRescueCard(rescue: ReviewRescueSummary) {
         if (rescue.totalCount == 0L) {
             ReviewNote("本周期暂无救援记录。")
         } else {
-            ReviewNote("共 ${rescue.totalCount} 次 · 生效 ${rescue.appliedCount} 次 · 撤销 ${rescue.revertedCount} 次")
+            ReviewNote(
+                "共 ${rescue.totalCount} 次 · 生效 ${rescue.appliedCount} 次 · 撤销 ${rescue.revertedCount} 次"
+            )
             HairlineDivider()
             Text("触发原因", style = MaterialTheme.typography.labelLarge)
             ReviewValue("紧急任务", "${rescue.byReason.urgentTask} 次")
@@ -304,22 +423,34 @@ internal fun ReviewRescueCard(rescue: ReviewRescueSummary) {
 }
 
 @Composable
-internal fun ReviewWearableCard(wearable: ReviewWearableSummary, zone: ZoneId, onOpenEnergy: () -> Unit) {
-    val hasWearableData = wearable.primaryWearableSource != ReviewWearableSummary.PrimaryWearableSource.none ||
-        wearable.latestWearableSyncAt != null ||
-        wearable.latestWearableRecordedAt != null
+internal fun ReviewWearableCard(
+    wearable: ReviewWearableSummary,
+    zone: ZoneId,
+    onOpenEnergy: () -> Unit,
+) {
+    val hasWearableData =
+        wearable.primaryWearableSource != ReviewWearableSummary.PrimaryWearableSource.none ||
+            wearable.latestWearableSyncAt != null ||
+            wearable.latestWearableRecordedAt != null
     if (!hasWearableData) return
 
     ReviewCard("设备同步") {
-        val source = when (wearable.primaryWearableSource) {
-            ReviewWearableSummary.PrimaryWearableSource.health_connect -> "系统健康数据"
-            ReviewWearableSummary.PrimaryWearableSource.ble_gatt -> "蓝牙心率设备"
-            ReviewWearableSummary.PrimaryWearableSource.none -> "穿戴设备"
-        }
-        Text(source, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        val source =
+            when (wearable.primaryWearableSource) {
+                ReviewWearableSummary.PrimaryWearableSource.health_connect -> "系统健康数据"
+                ReviewWearableSummary.PrimaryWearableSource.ble_gatt -> "蓝牙心率设备"
+                ReviewWearableSummary.PrimaryWearableSource.none -> "穿戴设备"
+            }
+        Text(
+            source,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.secondary,
+        )
         val syncTimeAt = wearable.latestWearableSyncAt ?: wearable.latestWearableRecordedAt
         ReviewValue("最近同步", syncTimeAt.localTime(zone))
-        TextButton(onClick = onOpenEnergy, modifier = Modifier.align(Alignment.End)) { Text("查看精力") }
+        TextButton(onClick = onOpenEnergy, modifier = Modifier.align(Alignment.End)) {
+            Text("查看精力")
+        }
     }
 }
 
@@ -345,21 +476,35 @@ private fun ReviewValue(label: String, value: String) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle), color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.labelLarge.merge(TabularNumeralStyle),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
 @Composable
 private fun ReviewNote(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
-private fun plannedTime(minutes: Long): String = when {
-    minutes < 60 -> "$minutes 分钟"
-    minutes % 60 == 0L -> "${minutes / 60} 小时"
-    else -> "${minutes / 60} 小时 ${minutes % 60} 分"
-}
+private fun plannedTime(minutes: Long): String =
+    when {
+        minutes < 60 -> "$minutes 分钟"
+        minutes % 60 == 0L -> "${minutes / 60} 小时"
+        else -> "${minutes / 60} 小时 ${minutes % 60} 分"
+    }
 
 private fun OffsetDateTime?.localTime(zone: ZoneId): String =
     this?.atZoneSameInstant(zone)?.let(syncTime::format) ?: "暂无"

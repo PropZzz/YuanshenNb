@@ -2348,9 +2348,12 @@ export interface components {
         };
         UpdateUserPreferencesRequest: {
             autoStartNextFocus: boolean;
+            autoStartScheduledFocus: boolean;
             browserNotificationsEnabled: boolean;
             /** Format: int64 */
             defaultFocusMinutes: number;
+            /** Format: int64 */
+            focusLeadNoticeMinutes: number;
             /** Format: int64 */
             longBreakInterval: number;
             /** Format: int64 */
@@ -2373,9 +2376,12 @@ export interface components {
         };
         UserPreferencesDTO: {
             autoStartNextFocus: boolean;
+            autoStartScheduledFocus: boolean;
             browserNotificationsEnabled: boolean;
             /** Format: int64 */
             defaultFocusMinutes: number;
+            /** Format: int64 */
+            focusLeadNoticeMinutes: number;
             /** Format: int64 */
             longBreakInterval: number;
             /** Format: int64 */

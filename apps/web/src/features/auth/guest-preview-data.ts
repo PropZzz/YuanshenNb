@@ -38,7 +38,7 @@ export function guestFocusSessions(): ApiComponents["FocusSessionDTO"][] {
 }
 
 export function guestPreferences(): ApiComponents["UserPreferencesDTO"] {
-  return { userId: guestSampleContext().user.id, defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false, updatedAt: null };
+  return { userId: guestSampleContext().user.id, autoStartScheduledFocus: true, focusLeadNoticeMinutes: 5, defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false, updatedAt: null };
 }
 
 export function guestMicrotasks(): ApiComponents["MicrotaskDTO"][] {

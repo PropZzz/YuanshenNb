@@ -7,7 +7,7 @@ import { queryKeys } from "@/api/query-keys";
 import { DEFAULT_USER_PREFERENCES, usePreferencesEditor, useUserPreferences } from "./user-preferences";
 
 const user = { id: "preferences-owner", displayName: "偏好用户", email: "preferences@example.com", timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-12-01T00:00:00Z", updatedAt: "2026-12-01T00:00:00Z" };
-const defaults = { defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false };
+const defaults = { autoStartScheduledFocus: true, focusLeadNoticeMinutes: 5, defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false };
 const dto = (patch = {}, ownerId = user.id) => ({ userId: ownerId, ...defaults, ...patch, updatedAt: null });
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 let cache: QueryClient;
@@ -38,7 +38,7 @@ describe("account cloud preferences", () => {
     expect(cache.getQueryData(queryKeys.preferences.all(user.id, useAuthStore.getState().sessionEpoch))).toEqual(dto({ defaultFocusMinutes: 40, quietDuringFocus: true }));
     expect(hook.result.current.dirty).toBe(false);
   });
-  it.each([ ["defaultFocusMinutes", 14], ["defaultFocusMinutes", 91], ["shortBreakMinutes", 0], ["shortBreakMinutes", 31], ["longBreakMinutes", 4], ["longBreakMinutes", 61], ["longBreakInterval", 1], ["longBreakInterval", 9], ["longBreakInterval", 2.5] ])("rejects invalid %s=%s before a request", async (field, value) => {
+  it.each([ ["focusLeadNoticeMinutes", 0], ["focusLeadNoticeMinutes", 31], ["defaultFocusMinutes", 14], ["defaultFocusMinutes", 91], ["shortBreakMinutes", 0], ["shortBreakMinutes", 31], ["longBreakMinutes", 4], ["longBreakMinutes", 61], ["longBreakInterval", 1], ["longBreakInterval", 9], ["longBreakInterval", 2.5] ])("rejects invalid %s=%s before a request", async (field, value) => {
     const fetch = vi.fn(async () => json(dto())); vi.stubGlobal("fetch", fetch);
     const hook = renderHook(() => usePreferencesEditor(), { wrapper });
     await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
@@ -98,4 +98,13 @@ describe("account cloud preferences", () => {
     await act(async () => { await expect(hook.result.current.save()).rejects.toMatchObject({ status: 403 }); });
     expect(fetch).not.toHaveBeenCalled();
   });
+});
+
+it("normalizes old cloud responses with explicit scheduled-focus defaults", async () => {
+ const legacy: Record<string, unknown> = dto(); delete legacy.autoStartScheduledFocus; delete legacy.focusLeadNoticeMinutes;
+ vi.stubGlobal("fetch", vi.fn(async () => json(legacy)));
+ const hook = renderHook(() => useUserPreferences(), {wrapper});
+ await waitFor(() => expect(hook.result.current.isSuccess).toBe(true));
+ expect(hook.result.current.preferences.autoStartScheduledFocus).toBe(true);
+ expect(hook.result.current.preferences.focusLeadNoticeMinutes).toBe(5);
 });

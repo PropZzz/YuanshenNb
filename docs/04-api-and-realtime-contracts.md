@@ -489,3 +489,9 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
   }
 }
 ```
+
+### 自动专注偏好契约
+
+GET/PUT /api/v1/auth/preferences 的 Huma DTO 新增必填 autoStartScheduledFocus 与 focusLeadNoticeMinutes。未保存默认值分别为 true、5；PUT 为完整替换，提前时长仅接受 1..30（0、31 返回 422）。更新 SQL 的 IS DISTINCT FROM 比较包含两列，重复保存不改变 updatedAt、不重复发布 planning.updated。接口类型以 contracts/openapi.json 生成，Web 与 Android 均已重新生成。
+
+日程自动开始沿用 PATCH /api/v1/schedule/items/{id}，提交 status=in_progress，并携带 X-Expected-Updated-At 避免旧日程快照覆盖另一端改期/完成。服务端继续按当前 user_id 校验对象归属。请求失败不会启动本地计时或自动重试该 occurrence；用户可手动重试。

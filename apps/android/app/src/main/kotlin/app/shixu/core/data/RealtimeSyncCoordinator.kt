@@ -15,6 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,6 +42,7 @@ internal fun WsEvent.AssistantUpdated.forAccount(userId: UUID, epoch: Long, gene
 @Singleton
 class RealtimeSyncCoordinator @Inject constructor(
     private val authRepository: AuthRepository,
+    private val focusPreferences: FocusPreferencesRepository,
     private val energyRepository: EnergyRepository,
     private val scheduleRepository: ScheduleRepository,
     private val workspaceRepository: WorkspaceRepository,
@@ -71,6 +74,15 @@ class RealtimeSyncCoordinator @Inject constructor(
         bound = true
 
         scope.launch {
+            focusPreferences.state.map { listOf(it.ownerId, it.epoch, it.value.focusLeadNoticeMinutes, it.loaded) }
+                .distinctUntilChanged().collect {
+                    val prefs = focusPreferences.state.value
+                    val session = authRepository.sessionState.value as? AppSessionState.Authenticated
+                    if (prefs.loaded && prefs.ownerId == session?.user?.id && prefs.epoch == authRepository.sessionEpoch.value) scheduleRepository.reconcileAlarmsFromCache()
+                }
+        }
+
+        scope.launch {
             authRepository.sessionState.collect { session ->
                 when (session) {
                     is AppSessionState.Authenticated -> {
@@ -97,7 +109,8 @@ class RealtimeSyncCoordinator @Inject constructor(
                 if (session.isOfflineMode || connectivityObserver.isOnline.value) {
                     authRepository.refreshProfile()
                 }
-                scheduleRepository.flushPendingMutations()
+                focusPreferences.refresh()
+            scheduleRepository.flushPendingMutations()
                 scheduleRepository.refreshRollingWindow()
                 energyRepository.fetchTodayEnergy()
                 wsManager.reconnectNow()
@@ -111,6 +124,7 @@ class RealtimeSyncCoordinator @Inject constructor(
                 if (session?.isOfflineMode == true) {
                     authRepository.refreshProfile()
                 }
+                focusPreferences.refresh()
                 // WS 每次重连成功后先补传本地离线队列，再对齐最新精力电量、今日日程基线与本地提醒闹钟
                 scheduleRepository.flushPendingMutations()
                 energyRepository.fetchTodayEnergy()
@@ -142,6 +156,7 @@ class RealtimeSyncCoordinator @Inject constructor(
         wsManager.ensureConnected()
         if (foregroundSyncJob?.isActive == true) return
         foregroundSyncJob = scope.launch {
+            focusPreferences.refresh()
             if (session.isOfflineMode) {
                 authRepository.refreshProfile()
             }
@@ -186,6 +201,11 @@ class RealtimeSyncCoordinator @Inject constructor(
 
     private suspend fun handleWsEvent(event: WsEvent) {
         when (event) {
+            is WsEvent.PlanningUpdated -> {
+                val session = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
+                if (event.appliesToPreferences(session.user.id, tokenStore.snapshot().generation)) focusPreferences.refresh()
+            }
+
             is WsEvent.AssistantUpdated -> {
                 val session = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
                 val invalidation = event.forAccount(session.user.id, authRepository.sessionEpoch.value, tokenStore.snapshot().generation) ?: return

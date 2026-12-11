@@ -174,7 +174,10 @@ describe("focus follows the live calendar", () => {
     items = [current(), next()]; deferPatch = true;
     mount(); await screen.findByRole("heading", { name: current().title });
     fireEvent.click(screen.getByRole("button", { name: "开始专注" }));
-    await waitFor(() => expect(pendingPatch).toBeTypeOf("function"));
+    // setInterval is intentionally mocked for the focus timer. Poll pending I/O
+    // with real setTimeout rather than waitFor's mocked interval.
+    await act(async () => { for (let i = 0; i < 100 && !pendingPatch; i++) await new Promise(resolve => setTimeout(resolve, 5)); });
+    expect(pendingPatch).toBeTypeOf("function");
     await moveTo("2026-11-24T03:00:01Z");
     await act(async () => { pendingPatch!(); });
     await screen.findByRole("button", { name: "暂停专注" });
@@ -186,7 +189,10 @@ describe("focus follows the live calendar", () => {
     items = [current()]; deferPatch = true;
     mount(); await screen.findByRole("heading", { name: current().title });
     fireEvent.click(screen.getByRole("button", { name: "开始专注" }));
-    await waitFor(() => expect(pendingPatch).toBeTypeOf("function"));
+    // setInterval is intentionally mocked for the focus timer. Poll pending I/O
+    // with real setTimeout rather than waitFor's mocked interval.
+    await act(async () => { for (let i = 0; i < 100 && !pendingPatch; i++) await new Promise(resolve => setTimeout(resolve, 5)); });
+    expect(pendingPatch).toBeTypeOf("function");
     await act(async () => { useAuthStore.getState().setSession("other-token", { ...profile, id: "other-account" }); pendingPatch!(); });
     await waitFor(() => expect(useFocusSession.getState().startedAt).toBeNull());
     expect(useFocusSession.getState().ownerId).toBeNull();

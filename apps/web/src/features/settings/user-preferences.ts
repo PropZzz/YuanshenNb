@@ -11,7 +11,7 @@ export type PreferencesIdentity = { ownerId: string; sessionEpoch: number };
 
 export const DEFAULT_USER_PREFERENCES: Readonly<UserPreferencesInput> = Object.freeze({
   defaultFocusMinutes: 25, shortBreakMinutes: 5, longBreakMinutes: 15, longBreakInterval: 4,
-  autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false,
+  autoStartScheduledFocus: true, focusLeadNoticeMinutes: 5, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: false,
 });
 
 export function isCurrentPreferencesIdentity(identity: PreferencesIdentity) {
@@ -25,6 +25,7 @@ function assertIdentity(identity: PreferencesIdentity) {
 
 export function preferencesInput(value: UserPreferencesInput): UserPreferencesInput {
   return {
+    autoStartScheduledFocus: value.autoStartScheduledFocus ?? true, focusLeadNoticeMinutes: value.focusLeadNoticeMinutes ?? 5,
     defaultFocusMinutes: value.defaultFocusMinutes, shortBreakMinutes: value.shortBreakMinutes,
     longBreakMinutes: value.longBreakMinutes, longBreakInterval: value.longBreakInterval,
     autoStartNextFocus: value.autoStartNextFocus, quietDuringFocus: value.quietDuringFocus,
@@ -33,20 +34,21 @@ export function preferencesInput(value: UserPreferencesInput): UserPreferencesIn
 }
 
 function validateInput(input: UserPreferencesInput) {
-  const ranges = { defaultFocusMinutes: [15, 90], shortBreakMinutes: [1, 30], longBreakMinutes: [5, 60], longBreakInterval: [2, 8] } as const;
+  const ranges = { focusLeadNoticeMinutes: [1, 30], defaultFocusMinutes: [15, 90], shortBreakMinutes: [1, 30], longBreakMinutes: [5, 60], longBreakInterval: [2, 8] } as const;
   for (const field of Object.keys(ranges) as (keyof typeof ranges)[]) {
     const value = input[field], [min, max] = ranges[field];
     if (!Number.isInteger(value) || value < min || value > max) throw new Error(`偏好数值须为范围 ${min}–${max} 内的整数。`);
   }
-  for (const field of ["autoStartNextFocus", "quietDuringFocus", "browserNotificationsEnabled"] as const) {
+  for (const field of ["autoStartScheduledFocus", "autoStartNextFocus", "quietDuringFocus", "browserNotificationsEnabled"] as const) {
     if (typeof input[field] !== "boolean") throw new Error("偏好开关格式无效，请重新加载。");
   }
 }
 
 function validateResponse(value: UserPreferences, identity: PreferencesIdentity) {
   if (value.userId !== identity.ownerId) throw new Error("偏好响应不属于当前账户，请重新加载。");
-  validateInput(value);
-  return value;
+  const normalized = {...value, ...preferencesInput(value)};
+  validateInput(normalized);
+  return normalized;
 }
 
 export function useUserPreferences({ enabled = true }: { enabled?: boolean } = {}) {

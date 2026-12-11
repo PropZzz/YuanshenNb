@@ -226,3 +226,7 @@ Go 严格校验目标步骤最多 100 项，结构 `{id,title,completed}` 且 ID
    - 校验快照 `status`：若已为 `'reverted'`，回滚并返回 `409 ALREADY_REVERTED`。
    - **还原时间窗冲突校验**：提取 `before_items` 中每条待还原日程的原始时间区间 `[start_at, end_at)`，在数据库中检查该用户在相应时段内是否存在**快照应用之后新产生**（即不属于本次快照 `after_items` 集合）且 `status <> 'cancelled'` 的 `hard_locked` 或 `category = 'meeting'` 日程重叠。
    - 若存在冲突，严禁强行覆盖新确认的会议或硬锁定日程，立即回滚并返回 `409 SNAPSHOT_RESTORE_CONFLICT`（附带冲突日程详情）；若无冲突，则按 `before_items` 原子还原 `schedule_items`（并将快照新增的紧急任务标记为 `cancelled` 或回退），同时更新 `rescue_snapshots` 为 `status = 'reverted', reverted_at = NOW()`。
+
+### 日程自动专注偏好（0009）
+
+迁移 0009_focus_auto_start_preferences.sql 为 user_preferences 新增 auto_start_scheduled_focus BOOLEAN NOT NULL DEFAULT TRUE 与 focus_lead_notice_minutes INTEGER NOT NULL DEFAULT 5，数据库约束为 1..30。Up 为既有行补齐默认值；Down 仅移除新增两列。日程到点只修改归属当前用户的状态；专注开始时间仍是客户端实际开始测量的物理时间，不以计划 start_at 回填。

@@ -3,6 +3,7 @@ import { Notice } from "@/components/ui/states";
 import { formatTimer, remainingSeconds } from "./focus-clock";
 import { playFocusCompleteChime } from "./focus-chime";
 import { useFocusTick } from "./focus-timing";
+import { registerFocusTimerMount, unregisterFocusTimerMount } from "./focus-session";
 
 type Timing = { startedAt: number | null; savedSeconds: number };
 function elapsedAt({ startedAt, savedSeconds }: Timing, now: number) {
@@ -22,6 +23,10 @@ export const FocusTimer = memo(function FocusTimer(props: Timing & { total: numb
   const previousCountdown = useRef<{ startedAt: number; displayed: number } | null>(null);
   const chimedSessions = useRef(new Set<number>());
   const completedSegments = useRef(new Set<string | number>());
+  useEffect(() => {
+    registerFocusTimerMount();
+    return () => unregisterFocusTimerMount();
+  }, []);
   useEffect(() => {
     originalTitle.current = document.title || "时序智配 · Temporal Intelligence Scheduler";
     return () => { document.title = originalTitle.current; };

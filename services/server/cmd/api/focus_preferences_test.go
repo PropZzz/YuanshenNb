@@ -56,20 +56,29 @@ func TestPostgresFocusPreferencesHTTP(t *testing.T) {
 	token, foreignToken := owner["accessToken"].(string), other["accessToken"].(string)
 	user := owner["user"].(map[string]any)["id"]
 	defaults := call("GET", "/auth/preferences", token, "", nil, 200)
-	if defaults["userId"] != user || defaults["defaultFocusMinutes"] != float64(25) || defaults["shortBreakMinutes"] != float64(5) || defaults["longBreakMinutes"] != float64(15) || defaults["longBreakInterval"] != float64(4) || defaults["autoStartNextFocus"] != false || defaults["quietDuringFocus"] != false || defaults["browserNotificationsEnabled"] != false || defaults["updatedAt"] != nil {
+	if defaults["autoStartScheduledFocus"] != true || defaults["focusLeadNoticeMinutes"] != float64(5) || defaults["userId"] != user || defaults["defaultFocusMinutes"] != float64(25) || defaults["shortBreakMinutes"] != float64(5) || defaults["longBreakMinutes"] != float64(15) || defaults["longBreakInterval"] != float64(4) || defaults["autoStartNextFocus"] != false || defaults["quietDuringFocus"] != false || defaults["browserNotificationsEnabled"] != false || defaults["updatedAt"] != nil {
 		t.Fatalf("unsafe defaults %v", defaults)
 	}
 	var n int
 	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM user_preferences").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("GET should not create preferences %d %v", n, err)
 	}
-	prefs := map[string]any{"defaultFocusMinutes": 45, "shortBreakMinutes": 7, "longBreakMinutes": 20, "longBreakInterval": 5, "autoStartNextFocus": true, "quietDuringFocus": true, "browserNotificationsEnabled": true}
+	prefs := map[string]any{"autoStartScheduledFocus": true, "focusLeadNoticeMinutes": 1, "defaultFocusMinutes": 45, "shortBreakMinutes": 7, "longBreakMinutes": 20, "longBreakInterval": 5, "autoStartNextFocus": true, "quietDuringFocus": true, "browserNotificationsEnabled": true}
 	saved := call("PUT", "/auth/preferences", token, "", prefs, 200)
 	if saved["updatedAt"] == nil || saved["defaultFocusMinutes"] != float64(45) {
 		t.Fatalf("preferences not saved %v", saved)
 	}
 	if call("GET", "/auth/preferences", foreignToken, "", nil, 200)["defaultFocusMinutes"] != float64(25) {
 		t.Fatal("preferences leaked")
+	}
+	prefs["focusLeadNoticeMinutes"] = 30
+	prefs["autoStartScheduledFocus"] = false
+	leadSaved := call("PUT", "/auth/preferences", token, "", prefs, 200)
+	if leadSaved["focusLeadNoticeMinutes"] != float64(30) || leadSaved["autoStartScheduledFocus"] != false {
+		t.Fatal("new fields did not persist")
+	}
+	if again := call("PUT", "/auth/preferences", token, "", prefs, 200); again["updatedAt"] != leadSaved["updatedAt"] {
+		t.Fatal("unchanged update is not idempotent")
 	}
 	prefs["defaultFocusMinutes"] = 60
 	call("PUT", "/auth/preferences", token, "", prefs, 200)
@@ -79,7 +88,7 @@ func TestPostgresFocusPreferencesHTTP(t *testing.T) {
 	for _, field := range []struct {
 		name  string
 		value int
-	}{{"defaultFocusMinutes", 14}, {"shortBreakMinutes", 31}, {"longBreakMinutes", 4}, {"longBreakInterval", 9}} {
+	}{{"focusLeadNoticeMinutes", 0}, {"focusLeadNoticeMinutes", 31}, {"defaultFocusMinutes", 14}, {"shortBreakMinutes", 31}, {"longBreakMinutes", 4}, {"longBreakInterval", 9}} {
 		invalid := map[string]any{}
 		for k, v := range prefs {
 			invalid[k] = v

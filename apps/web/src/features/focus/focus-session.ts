@@ -76,3 +76,9 @@ export const useFocusSession = create<FocusSession>((set, get) => ({
   clear: () => set({ownerId:null,itemId:undefined,itemStartAt:null,startedAt:null,savedSeconds:0,countdownCycleId:null,run:null,stoppedRun:null,custom:null,rest:null,completedPeriods:0}),
 }));
 useAuthStore.subscribe((state,previous) => { if(state.sessionEpoch!==previous.sessionEpoch||state.user?.id!==previous.user?.id)useFocusSession.getState().clear(); });
+
+
+let focusTimerMounts = 0;
+export function registerFocusTimerMount() { focusTimerMounts += 1; }
+export function unregisterFocusTimerMount() { focusTimerMounts = Math.max(0, focusTimerMounts - 1); }
+export function hasFocusTimerMounted() { return focusTimerMounts > 0; }

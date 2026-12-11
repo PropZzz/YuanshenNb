@@ -174,6 +174,7 @@ internal fun ReviewScreen(
             if (loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             item { ReviewCompletionCard(data.schedule) }
             item { ReviewEnergyCard(data.energy, window) }
+            item { ReviewMetricsGrid(data) }
             item { ReviewScheduleCard(data.schedule) }
             item { ReviewRescueCard(data.rescue) }
             item { ReviewWearableCard(data.wearable, zone, onOpenEnergy = onBack) }

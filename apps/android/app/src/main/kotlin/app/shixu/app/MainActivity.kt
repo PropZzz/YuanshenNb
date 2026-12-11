@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -132,6 +133,8 @@ import app.shixu.feature.auth.AuthScreen
 import app.shixu.feature.capture.QuickCaptureActivity
 import app.shixu.feature.energy.EnergyScreen
 import app.shixu.feature.focus.FocusScreen
+import app.shixu.feature.focus.FocusViewModel
+import app.shixu.feature.focus.FocusAutoStartPrompt
 import app.shixu.feature.review.ReviewScreen
 import app.shixu.feature.schedule.CalendarScreen
 import app.shixu.feature.schedule.ScheduleViewModel
@@ -177,6 +180,8 @@ private data class DeepLinkRequest(
     val rescuePrefill: RescueOptionsRequest? = null,
     val sessionKey: String? = null,
     val assistantCalendarToken: String? = null,
+    val focusItemId: String? = null,
+    val focusOwnerId: String? = null,
 )
 
 @AndroidEntryPoint
@@ -218,6 +223,8 @@ class MainActivity : ComponentActivity() {
         val reason = reasonRaw?.let { RescueTriggerReason.decode(it) }
         pendingDeepLink = DeepLinkRequest(
             route = route,
+            focusItemId = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_FOCUS_ITEM_ID),
+            focusOwnerId = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_FOCUS_OWNER_ID),
             assistantCalendarToken = calendarToken,
             openRescue = openRescue,
             rescueReason = reason,
@@ -323,6 +330,7 @@ private fun ShixuMainScaffold(
     scheduleViewModel: ScheduleViewModel = activityHiltViewModel(),
     assistantNavigator: AssistantHostNavigator = activityHiltViewModel(),
     teamViewModel: TeamViewModel = activityHiltViewModel(),
+    focusViewModel: FocusViewModel = activityHiltViewModel(),
 ) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -330,6 +338,14 @@ private fun ShixuMainScaffold(
     val calendar by scheduleViewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val team by teamViewModel.uiState.collectAsStateWithLifecycle()
+    val focus by focusViewModel.uiState.collectAsStateWithLifecycle()
+    val focusLifecycle = LocalLifecycleOwner.current
+    DisposableEffect(focusLifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) focusViewModel.onForegrounded() }
+        focusLifecycle.lifecycle.addObserver(observer)
+        onDispose { focusLifecycle.lifecycle.removeObserver(observer) }
+    }
+    FocusAutoStartPrompt(focus.upcomingAutoStartPrompt, focus.autoStartScheduledFocus, focus.todayItems.firstOrNull { it.id == focus.timer.selectedTaskId }?.title, focus.userZoneId, focusViewModel::startUpcomingFocus, focusViewModel::skipUpcomingAutoStart)
     val reducedMotion = rememberReducedMotion()
 
     fun openAssistant(request: AssistantLaunchRequest) {
@@ -354,6 +370,10 @@ private fun ShixuMainScaffold(
 
     LaunchedEffect(pendingDeepLink) {
         val dl = pendingDeepLink ?: return@LaunchedEffect
+        if (dl.focusItemId != null) {
+            if (dl.focusOwnerId != currentUser.id.toString()) { onDeepLinkConsumed(); return@LaunchedEffect }
+            runCatching { java.util.UUID.fromString(dl.focusItemId) }.getOrNull()?.let { focusViewModel.selectNotificationTask(it, currentUser.id, null) }
+        }
         if (dl.assistantCalendarToken != null) {
             assistantNavigator.consumeCalendar(dl.assistantCalendarToken)?.let { day ->
                 scheduleViewModel.openDay(day)
@@ -440,13 +460,16 @@ private fun ShixuMainScaffold(
                         navController = navController,
                         startDestination = DESTINATIONS.first().route,
                         modifier = Modifier.weight(1f),
-                        enterTransition = { workbenchSlideIn(tabDirection(initialState.destination.route, targetState.destination.route)) },
-                        exitTransition = { workbenchSlideOut(tabDirection(initialState.destination.route, targetState.destination.route)) },
-                        popEnterTransition = { workbenchSlideIn(tabDirection(initialState.destination.route, targetState.destination.route)) },
-                        popExitTransition = { workbenchSlideOut(tabDirection(initialState.destination.route, targetState.destination.route)) },
+                        enterTransition = { if(reducedMotion) androidx.compose.animation.EnterTransition.None else workbenchSlideIn(tabDirection(initialState.destination.route, targetState.destination.route)) },
+                        exitTransition = { if(reducedMotion) androidx.compose.animation.ExitTransition.None else workbenchSlideOut(tabDirection(initialState.destination.route, targetState.destination.route)) },
+                        popEnterTransition = { if(reducedMotion) androidx.compose.animation.EnterTransition.None else workbenchSlideIn(tabDirection(initialState.destination.route, targetState.destination.route)) },
+                        popExitTransition = { if(reducedMotion) androidx.compose.animation.ExitTransition.None else workbenchSlideOut(tabDirection(initialState.destination.route, targetState.destination.route)) },
                     ) {
                         composable("focus") {
                             FocusScreen(
+                                viewModel = focusViewModel,
+                                showAutoStartPrompt = false,
+                                accountKey = currentUser.id.toString(),
                                 onOpenEnergy = { navigateToTab("energy") },
                                 onOpenCalendar = { navigateToTab("calendar") },
                                 onOpenRescueFromOverload = {
@@ -584,7 +607,7 @@ private fun GlacierTopBar(
             val assistantInteraction = remember { MutableInteractionSource() }
             LiquidGlassSurface(
                 modifier = Modifier
-                    .heightIn(min = 38.dp)
+                    .heightIn(min = 44.dp)
                     .liquidPressScale(interactionSource = assistantInteraction, pressedScale = 0.96f)
                     .clip(CircleShape)
                     .clickable(
@@ -596,7 +619,7 @@ private fun GlacierTopBar(
                     .semantics { contentDescription = "智能助手" },
                 shape = CircleShape,
                 strong = true,
-                prismEdge = true,
+                prismEdge = false,
                 elevation = 4.dp,
             ) {
                 Row(
@@ -623,8 +646,9 @@ private fun GlacierTopBar(
                 LiquidGlassOrb(
                     onClick = onOpenSettings,
                     contentDescription = "个人设置",
-                    size = 38.dp,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    size = 44.dp,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.primary,
                 ) {
                     if (userInitial != null) {
                         Text(
@@ -728,6 +752,7 @@ private fun SyncStatusDotWithPopover(
                     onClick = { expanded = !expanded },
                 )
                 .semantics { contentDescription = "同步状态：${summary.title}" }
+                .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
                 .then(pillModifier),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -761,7 +786,7 @@ private fun SyncStatusDotWithPopover(
                         .widthIn(min = 228.dp, max = 280.dp),
                     shape = RoundedCornerShape(20.dp),
                     strong = true,
-                    prismEdge = true,
+                    prismEdge = false,
                     elevation = 12.dp,
                 ) {
                     Column(
@@ -836,7 +861,7 @@ private fun FloatingSplitGlassDock(
             modifier = Modifier.weight(1f),
             shape = CircleShape,
             strong = true,
-            prismEdge = true,
+            prismEdge = false,
             elevation = 10.dp,
             containerColor = glass.dockFill,
         ) {
@@ -865,13 +890,6 @@ private fun FloatingSplitGlassDock(
                             .offset { IntOffset(offset.roundToPx(), 0) }
                             .width(cellWidth)
                             .fillMaxHeight()
-                            .shadow(
-                                elevation = 3.dp,
-                                shape = CircleShape,
-                                clip = false,
-                                ambientColor = glass.glassShadow,
-                                spotColor = glass.glassShadow,
-                            )
                             .clip(CircleShape)
                             .background(glass.dockIndicatorFill)
                             .border(

@@ -54,6 +54,12 @@ class AuthRepository @Inject constructor(
 
     private val _sessionState = MutableStateFlow<AppSessionState>(AppSessionState.Bootstrapping)
     val sessionState: StateFlow<AppSessionState> = _sessionState.asStateFlow()
+    private val sessionInvalidators = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+    fun onSessionInvalidated(listener: () -> Unit) { sessionInvalidators.add(listener) }
+    private fun advanceSessionEpoch() {
+        sessionInvalidators.forEach { runCatching(it) }
+        _sessionEpoch.value += 1
+    }
     private val _sessionEpoch = MutableStateFlow(0L)
     val sessionEpoch: StateFlow<Long> = _sessionEpoch.asStateFlow()
 
@@ -61,7 +67,7 @@ class AuthRepository @Inject constructor(
         scope.launch {
             sessionEventBus.events.collect { event ->
                 if (tokenStore.snapshot().generation != event.generation) return@collect
-                _sessionEpoch.value += 1
+                advanceSessionEpoch()
                 syncPreferencesStore.clearUserScopedData { tokenStore.snapshot().generation == event.generation }
                 if (tokenStore.snapshot().generation != event.generation) return@collect
                 _sessionState.value = AppSessionState.Unauthenticated(alertMessage = event.detail)
@@ -191,7 +197,7 @@ class AuthRepository @Inject constructor(
     }
 
     suspend fun logout() {
-        _sessionEpoch.value += 1
+        advanceSessionEpoch()
         val logoutEpoch = _sessionEpoch.value
         _sessionState.value = AppSessionState.Unauthenticated()
         val refresh = tokenStore.refreshToken()
@@ -216,7 +222,7 @@ class AuthRepository @Inject constructor(
     private suspend fun handleAuthSuccess(result: ApiResult<app.shixu.core.network.generated.models.AuthTokensResponse>): ApiResult<UserProfile> =
         when (result) {
             is ApiResult.Success -> {
-                _sessionEpoch.value += 1
+                advanceSessionEpoch()
                 tokenStore.saveTokens(result.data.accessToken, result.data.refreshToken)
                 syncPreferencesStore.saveCachedUserJson(ShixuJson.json.encodeToString(result.data.user))
                 _sessionState.value = AppSessionState.Authenticated(user = result.data.user, isOfflineMode = false)

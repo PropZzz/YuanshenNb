@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { dayRange, localDate } from "@/lib/datetime";
 
-type Boundary = { startAt: string; endAt: string };
+type Boundary = { startAt: string; endAt: string; noticeAt?: string };
 
 // Calendar cards need wall-clock boundaries, not a render every second.
 export function useFocusBoundaryClock(tick: (now: number) => void, items: readonly Boundary[] | undefined, timezone: string) {
@@ -10,8 +10,8 @@ export function useFocusBoundaryClock(tick: (now: number) => void, items: readon
     function schedule() {
       const now = Date.now();
       let next = Math.min(now - now % 60_000 + 60_000, Date.parse(dayRange(localDate(now, timezone), timezone).to));
-      for (const item of items ?? []) for (const value of [item.startAt, item.endAt]) {
-        const boundary = Date.parse(value);
+      for (const item of items ?? []) for (const value of [item.noticeAt, item.startAt, item.endAt]) {
+        const boundary = Date.parse(value ?? "");
         if (boundary > now) next = Math.min(next, boundary);
       }
       timeout = window.setTimeout(refresh, Math.max(1, next - now));

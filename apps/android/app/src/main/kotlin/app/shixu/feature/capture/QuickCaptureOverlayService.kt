@@ -199,7 +199,7 @@ class QuickCaptureOverlayService : Service(), LifecycleOwner, ViewModelStoreOwne
                             onClick = { updateExpanded(true) },
                             contentDescription = "智能助手悬浮球",
                             size = 56.dp,
-                            prismEdge = true,
+                            prismEdge = false,
                             contentColor = MaterialTheme.colorScheme.secondary,
                         ) {
                             Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(26.dp))

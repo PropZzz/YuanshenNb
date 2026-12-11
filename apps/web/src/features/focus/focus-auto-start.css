@@ -1,0 +1,6 @@
+.focus-auto-start-prompt { position: fixed; z-index: 75; right: 24px; bottom: 24px; width: min(480px, calc(100vw - 32px)); padding: 24px; border: 2px solid var(--rc-primary); box-shadow: var(--rc-shadow-active); }
+.focus-auto-start-prompt h2 { font-size: 1.1rem; font-weight: 700; margin-bottom: 12px; }
+.focus-auto-start-prompt p { margin: 10px 0; }
+.focus-auto-start-countdown { font-variant-numeric: tabular-nums; font-weight: 600; }
+.focus-auto-start-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
+@media (max-width: 600px) { .focus-auto-start-prompt { right: 16px; bottom: 84px; padding: 18px; max-height: calc(100dvh - 110px); overflow-y: auto; } }

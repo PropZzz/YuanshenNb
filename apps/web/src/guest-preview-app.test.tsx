@@ -128,7 +128,7 @@ it("opens a dismissible real-account modal and clears guest identity, storage an
   const user = await enter(); await screen.findByRole("heading", { name: "演示 · 深度专注" });
   await user.click(screen.getByRole("button", { name: "登录 / 注册正式账号" }));
   let dialog = await screen.findByRole("dialog", { name: "登录正式账号" }); expect(within(dialog).queryByRole("button", { name: "以游客身份预览" })).toBeNull();
-  await user.keyboard("{Escape}"); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); expect(window.location.pathname).toBe("/focus");
+  await user.keyboard("{Escape}"); await waitFor(() => expect(screen.queryByRole("dialog", { name: "登录正式账号" })).toBeNull()); expect(window.location.pathname).toBe("/focus");
   await user.click(screen.getByRole("button", { name: "登录正式账号" })); dialog = await screen.findByRole("dialog", { name: "登录正式账号" });
   const realUser = { id: "actual-user", displayName: "正式账户", email: "real@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-11-30T00:00:00Z", updatedAt: "2026-11-30T00:00:00Z" };
   fetcher.mockImplementation(async (request: Request) => {
@@ -164,7 +164,7 @@ it("discards a late successful login after the visitor cancels it and exits prev
   await user.type(within(dialog).getByLabelText("密码", { exact: true }), "Valid-Password-1");
   await user.click(within(dialog).getByRole("button", { name: "登录并进入工作台" }));
   await waitFor(() => expect(complete).toBeTypeOf("function"));
-  await user.keyboard("{Escape}"); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await user.keyboard("{Escape}"); await waitFor(() => expect(screen.queryByRole("dialog", { name: "登录正式账号" })).toBeNull());
   await user.click(screen.getByRole("button", { name: "退出预览" }));
   await act(async () => {
     complete(new Response(JSON.stringify({ accessToken: "late-token", user: { id: "late-user", email: "late@example.com", displayName: "迟到账号", timezone: "Asia/Shanghai", themeMode: "dark" } }), { headers: { "Content-Type": "application/json" } }));

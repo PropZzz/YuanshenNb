@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,8 +66,8 @@ import androidx.compose.ui.window.DialogProperties
 import app.shixu.core.ui.theme.LocalShixuGlassTokens
 
 /**
- * Bottom clearance provided by the floating split glass dock so scrollable
- * screens can glide softly beneath the translucent dock without clipping items.
+ * Bottom clearance provided by the floating split glass dock so scrollable screens can glide softly
+ * beneath the translucent dock without clipping items.
  */
 val LocalShixuDockBottomPadding = staticCompositionLocalOf { 0.dp }
 
@@ -75,12 +76,13 @@ fun rememberReducedMotion(): Boolean {
     val context = LocalContext.current
     return remember(context) {
         runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
+                Settings.Global.getFloat(
+                    context.contentResolver,
+                    Settings.Global.ANIMATOR_DURATION_SCALE,
+                    1f,
+                ) == 0f
+            }
+            .getOrDefault(false)
     }
 }
 
@@ -91,67 +93,71 @@ fun Modifier.liquidPressScale(
 ): Modifier = composed {
     val reducedMotion = rememberReducedMotion()
     var pointerPressed by remember { mutableStateOf(false) }
-    val sourcePressed = if (interactionSource != null) {
-        interactionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
+    val sourcePressed =
+        if (interactionSource != null) {
+            interactionSource.collectIsPressedAsState().value
+        } else {
+            false
+        }
     val isPressed = enabled && !reducedMotion && (sourcePressed || pointerPressed)
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.72f,
-            stiffness = Spring.StiffnessMedium,
-        ),
-        label = "Liquid press scale",
-    )
-    val trackerModifier = if (interactionSource == null && enabled && !reducedMotion) {
-        Modifier.pointerInput(enabled) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    pointerPressed = event.changes.any { it.pressed }
+    val scale by
+        animateFloatAsState(
+            targetValue = if (isPressed) pressedScale else 1f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
+            label = "Liquid press scale",
+        )
+    val trackerModifier =
+        if (interactionSource == null && enabled && !reducedMotion) {
+            Modifier.pointerInput(enabled) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        pointerPressed = event.changes.any { it.pressed }
+                    }
                 }
             }
+        } else {
+            Modifier
         }
-    } else {
-        Modifier
+    this.then(trackerModifier).graphicsLayer {
+        scaleX = scale
+        scaleY = scale
     }
-    this
-        .then(trackerModifier)
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
-        }
 }
 
 @Composable
-fun GlacierAuraBackdrop(
-    modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit,
-) {
+fun GlacierAuraBackdrop(modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val glass = LocalShixuGlassTokens.current
     Box(modifier = modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(glass.backdropTop, glass.backdropBottom),
-                ),
+                brush =
+                    Brush.verticalGradient(colors = listOf(glass.backdropTop, glass.backdropBottom))
             )
             // Restrained top glacier morning-mist diffusion (never cartoon blobs)
             drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.auraPrimary, Color.Transparent),
-                    center = Offset(size.width * 0.22f, -size.height * 0.04f),
-                    radius = size.maxDimension * 0.68f,
-                ),
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                glass.auraPrimary.copy(alpha = glass.auraPrimary.alpha * 0.30f),
+                                Color.Transparent,
+                            ),
+                        center = Offset(size.width * 0.22f, -size.height * 0.04f),
+                        radius = size.maxDimension * 0.68f,
+                    )
             )
             drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(glass.auraSecondary, Color.Transparent),
-                    center = Offset(size.width * 0.88f, size.height * 0.08f),
-                    radius = size.maxDimension * 0.56f,
-                ),
+                brush =
+                    Brush.radialGradient(
+                        colors =
+                            listOf(
+                                glass.auraSecondary.copy(alpha = glass.auraSecondary.alpha * 0.30f),
+                                Color.Transparent,
+                            ),
+                        center = Offset(size.width * 0.88f, size.height * 0.08f),
+                        radius = size.maxDimension * 0.56f,
+                    )
             )
         }
         content()
@@ -164,45 +170,49 @@ fun LiquidGlassSurface(
     shape: Shape = MaterialTheme.shapes.large,
     strong: Boolean = false,
     prismEdge: Boolean = false,
-    elevation: Dp = 4.dp,
+    elevation: Dp = 3.dp,
     containerColor: Color? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val glass = LocalShixuGlassTokens.current
     val fillColor = containerColor ?: if (strong) glass.glassFillStrong else glass.glassFill
-    val borderBrush = if (prismEdge) {
-        Brush.linearGradient(colors = glass.prismStops)
-    } else {
-        Brush.verticalGradient(colors = listOf(glass.glassBorderTop, glass.glassBorderBottom))
-    }
-    val shadowModifier = if (elevation > 0.dp) {
-        Modifier.shadow(
-            elevation = elevation,
-            shape = shape,
-            clip = false,
-            ambientColor = glass.glassShadow,
-            spotColor = glass.glassShadow,
-        )
-    } else {
-        Modifier
-    }
+    val borderBrush =
+        if (prismEdge) {
+            Brush.linearGradient(colors = glass.prismStops)
+        } else {
+            Brush.verticalGradient(colors = listOf(glass.glassBorderTop, glass.glassBorderBottom))
+        }
+    val shadowModifier =
+        if (elevation > 0.dp) {
+            Modifier.shadow(
+                elevation = elevation,
+                shape = shape,
+                clip = false,
+                ambientColor = glass.glassShadow,
+                spotColor = glass.glassShadow,
+            )
+        } else {
+            Modifier
+        }
 
     Box(
-        modifier = modifier
-            .then(shadowModifier)
-            .clip(shape)
-            .background(fillColor)
-            .drawWithContent {
-                drawContent()
-                // Inner top specular rim highlight
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to glass.specularTop,
-                        0.22f to Color.Transparent,
-                    ),
-                )
-            }
-            .border(width = 1.dp, brush = borderBrush, shape = shape),
+        modifier =
+            modifier
+                .then(shadowModifier)
+                .clip(shape)
+                .background(fillColor)
+                .drawWithContent {
+                    drawContent()
+                    // Inner top specular rim highlight
+                    drawRect(
+                        brush =
+                            Brush.verticalGradient(
+                                0.0f to glass.specularTop,
+                                0.14f to Color.Transparent,
+                            )
+                    )
+                }
+                .border(width = 0.85.dp, brush = borderBrush, shape = shape),
         content = content,
     )
 }
@@ -221,45 +231,50 @@ fun LiquidGlassOrb(
 ) {
     val glass = LocalShixuGlassTokens.current
     val interactionSource = remember { MutableInteractionSource() }
-    val semanticsModifier = if (contentDescription != null) {
-        Modifier.semantics { this.contentDescription = contentDescription }
-    } else {
-        Modifier
-    }
+    val semanticsModifier =
+        if (contentDescription != null) {
+            Modifier.semantics { this.contentDescription = contentDescription }
+        } else {
+            Modifier
+        }
 
-    val clickableModifier = Modifier
-        .size(size)
-        .liquidPressScale(enabled = enabled, interactionSource = interactionSource)
-        .clip(CircleShape)
-        .clickable(
-            interactionSource = interactionSource,
-            indication = null,
-            enabled = enabled,
-            role = Role.Button,
-            onClick = onClick,
-        )
-        .then(semanticsModifier)
+    val clickableModifier =
+        Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .size(size)
+            .liquidPressScale(enabled = enabled, interactionSource = interactionSource)
+            .clip(CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .then(semanticsModifier)
 
     CompositionLocalProvider(LocalContentColor provides contentColor) {
         if (containerColor != null) {
             Box(
-                modifier = modifier
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = glass.glassShadow,
-                        spotColor = glass.glassShadow,
-                    )
-                    .then(clickableModifier)
-                    .background(containerColor)
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                modifier =
+                    modifier
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            clip = false,
+                            ambientColor = glass.glassShadow,
+                            spotColor = glass.glassShadow,
+                        )
+                        .then(clickableModifier)
+                        .background(containerColor)
+                        .border(
+                            width = 1.dp,
+                            brush =
+                                Brush.verticalGradient(
+                                    colors =
+                                        listOf(Color.White.copy(alpha = 0.22f), Color.Transparent)
+                                ),
+                            shape = CircleShape,
                         ),
-                        shape = CircleShape,
-                    ),
                 contentAlignment = Alignment.Center,
                 content = content,
             )
@@ -271,7 +286,11 @@ fun LiquidGlassOrb(
                 prismEdge = prismEdge,
                 elevation = 4.dp,
                 content = {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center, content = content)
+                    Box(
+                        Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                        content = content,
+                    )
                 },
             )
         }
@@ -298,18 +317,18 @@ fun HairlineRow(
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    val rowModifier = if (onClick != null) {
-        Modifier
-            .fillMaxWidth()
-            .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.985f)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick,
-            )
-    } else {
-        Modifier.fillMaxWidth()
-    }
+    val rowModifier =
+        if (onClick != null) {
+            Modifier.fillMaxWidth()
+                .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.985f)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    onClick = onClick,
+                )
+        } else {
+            Modifier.fillMaxWidth()
+        }
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = rowModifier.padding(vertical = 12.dp),
@@ -364,29 +383,31 @@ fun GlacierChoicePill(
     val interactionSource = remember { MutableInteractionSource() }
     val bgColor = if (selected) colors.primary else glass.glassFill
     val fgColor = if (selected) colors.onPrimary else colors.onSurface
-    val borderModifier = if (selected) {
-        Modifier
-    } else {
-        Modifier.border(width = 0.75.dp, color = glass.hairline, shape = CircleShape)
-    }
+    val borderModifier =
+        if (selected) {
+            Modifier
+        } else {
+            Modifier.border(width = 0.75.dp, color = glass.hairline, shape = CircleShape)
+        }
 
     Row(
-        modifier = modifier
-            .heightIn(min = 36.dp)
-            .graphicsLayer { alpha = if (enabled) 1f else 0.48f }
-            .liquidPressScale(enabled = enabled, interactionSource = interactionSource)
-            .clip(CircleShape)
-            .background(bgColor)
-            .then(borderModifier)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .semantics { this.selected = selected }
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+        modifier =
+            modifier
+                .heightIn(min = 44.dp)
+                .graphicsLayer { alpha = if (enabled) 1f else 0.48f }
+                .liquidPressScale(enabled = enabled, interactionSource = interactionSource)
+                .clip(CircleShape)
+                .background(bgColor)
+                .then(borderModifier)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .semantics { this.selected = selected }
+                .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -416,6 +437,7 @@ fun GlacierSheetHeader(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     Row(
@@ -423,10 +445,8 @@ fun GlacierSheetHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
+        leading?.invoke()
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,

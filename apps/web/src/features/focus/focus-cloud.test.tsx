@@ -8,7 +8,7 @@ import { FocusPage } from "./focus-page";
 import { useFocusSession } from "./focus-session";
 
 const notify = vi.hoisted(() => vi.fn());
-vi.mock("@/features/settings/use-browser-notifications", () => ({ notifyFocusCompletion: notify }));
+vi.mock("@/features/settings/use-browser-notifications", () => ({ notifyFocusCompletion: notify, notifySchedulePreStart: vi.fn() }));
 const user: ApiComponents["UserProfile"] = { id: "cloud-focus-user", displayName: "Focus", email: "focus@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-12-05T00:00:00Z", updatedAt: "2026-12-05T00:00:00Z" };
 const task: ApiComponents["ScheduleItemDTO"] = { id: "task-1", userId: user.id, title: "真实专注任务", notes: "", category: "deep_work", cognitiveLoad: "high", flexibility: "flexible", status: "planned", startAt: "2026-12-05T02:00:00Z", endAt: "2026-12-05T03:00:00Z", durationMinutes: 60, reminderMinutes: 0, createdAt: user.createdAt, updatedAt: user.updatedAt };
 let cache: QueryClient, requests: Request[], items: ApiComponents["ScheduleItemDTO"][], failPatch: boolean, failRecord: boolean;
@@ -21,7 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-12-05T02:30:00Z"));
   useAuthStore.getState().setSession("focus-access", user); useFocusSession.getState().clear(); useFocusSession.getState().setMode("flow");
   requests = []; items = [{ ...task }]; failPatch = false; failRecord = false; notify.mockClear();
-  preferences = { userId: user.id, defaultFocusMinutes: 35, shortBreakMinutes: 1, longBreakMinutes: 7, longBreakInterval: 2, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: true, updatedAt: user.updatedAt };
+  preferences = { userId: user.id, autoStartScheduledFocus: true, focusLeadNoticeMinutes: 5, defaultFocusMinutes: 35, shortBreakMinutes: 1, longBreakMinutes: 7, longBreakInterval: 2, autoStartNextFocus: false, quietDuringFocus: false, browserNotificationsEnabled: true, updatedAt: user.updatedAt };
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
     requests.push(request.clone()); const path = new URL(request.url).pathname;
     if (path.endsWith("/auth/preferences")) return json(preferences);

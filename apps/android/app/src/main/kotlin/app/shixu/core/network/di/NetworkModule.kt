@@ -12,6 +12,7 @@ import app.shixu.core.network.ShixuJson
 import app.shixu.core.network.TokenAuthenticator
 import app.shixu.core.network.TokenStore
 import app.shixu.core.network.SessionBoundCallFactory
+import app.shixu.core.network.generated.apis.FocusApi
 import app.shixu.core.network.generated.apis.AuthApi
 import app.shixu.core.network.generated.apis.AssistantApi
 import app.shixu.core.network.generated.apis.BiometricsApi
@@ -130,6 +131,10 @@ object NetworkModule {
         json: Json,
         tokenStore: TokenStore,
     ): Retrofit = newRetrofit(okHttpClient, json, tokenStore)
+
+    @Provides
+    @Singleton
+    fun provideFocusApi(retrofit: Retrofit): FocusApi = retrofit.create(FocusApi::class.java)
 
     @Provides
     @Singleton

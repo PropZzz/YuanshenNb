@@ -30,8 +30,10 @@ import kotlinx.serialization.Contextual
 
 /**
  * @param autoStartNextFocus
+ * @param autoStartScheduledFocus
  * @param browserNotificationsEnabled
  * @param defaultFocusMinutes
+ * @param focusLeadNoticeMinutes
  * @param longBreakInterval
  * @param longBreakMinutes
  * @param quietDuringFocus
@@ -46,11 +48,17 @@ data class UserPreferencesDTO (
     @SerialName(value = "autoStartNextFocus")
     val autoStartNextFocus: kotlin.Boolean,
 
+    @SerialName(value = "autoStartScheduledFocus")
+    val autoStartScheduledFocus: kotlin.Boolean,
+
     @SerialName(value = "browserNotificationsEnabled")
     val browserNotificationsEnabled: kotlin.Boolean,
 
     @SerialName(value = "defaultFocusMinutes")
     val defaultFocusMinutes: kotlin.Long,
+
+    @SerialName(value = "focusLeadNoticeMinutes")
+    val focusLeadNoticeMinutes: kotlin.Long,
 
     @SerialName(value = "longBreakInterval")
     val longBreakInterval: kotlin.Long,

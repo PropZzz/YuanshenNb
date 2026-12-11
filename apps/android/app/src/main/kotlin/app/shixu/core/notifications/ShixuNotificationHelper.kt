@@ -113,6 +113,7 @@ class ShixuNotificationHelper @Inject constructor(
     @SuppressLint("MissingPermission")
     fun showScheduleReminder(
         itemId: String,
+        ownerId: String,
         title: String,
         timeLabel: String,
         categoryLabel: String,
@@ -120,7 +121,9 @@ class ShixuNotificationHelper @Inject constructor(
         if (!canPostNotifications()) return
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            putExtra(EXTRA_NAV_ROUTE, "calendar")
+            putExtra(EXTRA_NAV_ROUTE, "focus")
+            putExtra(EXTRA_FOCUS_ITEM_ID, itemId)
+            putExtra(EXTRA_FOCUS_OWNER_ID, ownerId)
         }
         val pendingIntent = PendingIntent.getActivity(
             context,
@@ -141,6 +144,8 @@ class ShixuNotificationHelper @Inject constructor(
     }
 
     companion object {
+        const val EXTRA_FOCUS_ITEM_ID = "shixu_focus_item_id"
+        const val EXTRA_FOCUS_OWNER_ID = "shixu_focus_owner_id"
         const val EXTRA_NAV_ROUTE = "shixu_nav_route"
         const val EXTRA_OPEN_RESCUE = "shixu_open_rescue"
         const val EXTRA_RESCUE_REASON = "shixu_rescue_reason"

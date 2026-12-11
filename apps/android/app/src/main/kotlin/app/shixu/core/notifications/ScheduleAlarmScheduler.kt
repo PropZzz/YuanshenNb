@@ -24,33 +24,46 @@ import javax.inject.Singleton
 class ScheduleAlarmScheduler @Inject constructor(
     @ApplicationContext private val context: Context,
     private val clock: () -> Instant,
+    private val preferences: app.shixu.core.data.FocusPreferencesRepository,
+    private val auth: app.shixu.core.data.AuthRepository,
 ) {
     private val alarmManager: AlarmManager? = context.getSystemService(AlarmManager::class.java)
     private val registry = context.getSharedPreferences("shixu_alarm_registry", Context.MODE_PRIVATE)
+
+    init { auth.onSessionInvalidated { cancelAll() } }
 
     @Synchronized
     fun reconcile(items: List<ScheduleItemDTO>, zoneId: ZoneId = ZoneId.systemDefault()) {
         val manager = alarmManager ?: return
         val nowMs = clock().toEpochMilli()
+        val owner = (auth.sessionState.value as? app.shixu.core.data.AppSessionState.Authenticated)?.user?.id ?: return
+        val epoch = auth.sessionEpoch.value
+        val fallback = preferences.state.value.takeIf { it.ownerId == owner && it.epoch == epoch }?.value?.focusLeadNoticeMinutes ?: 5L
+        fun lead(item: ScheduleItemDTO) = if (item.reminderMinutes > 0) item.reminderMinutes else fallback
+
+        registry.edit { putString("active_session", owner.toString() + ":" + epoch) }
         val previousIds = registry.getStringSet(KEY_ACTIVE_IDS, emptySet()).orEmpty()
 
         val activeTargets = items.filter { item ->
-            (item.status == ScheduleStatus.planned || item.status == ScheduleStatus.in_progress) &&
-                item.reminderMinutes > 0L &&
-                item.startAt.toInstant().minusSeconds(item.reminderMinutes * 60L).toEpochMilli() > nowMs
+            item.userId == owner && (item.category != ScheduleCategory.recovery || item.reminderMinutes > 0) && (item.status == ScheduleStatus.planned || item.status == ScheduleStatus.in_progress) &&
+                item.startAt.toInstant().toEpochMilli() > nowMs && item.endAt.toInstant().isAfter(item.startAt.toInstant())
         }
         val nextIds = activeTargets.map { it.id.toString() }.toSet()
 
         for (staleId in previousIds - nextIds) {
             cancelAlarmForId(manager, staleId)
+            registry.edit { remove("occurrence:" + staleId) }
         }
 
         for (item in activeTargets) {
             val triggerAtMs = item.startAt.toInstant()
-                .minusSeconds(item.reminderMinutes * 60L)
+                .minusSeconds(lead(item) * 60L)
                 .toEpochMilli()
-            val pendingIntent = buildPendingIntent(item, zoneId)
-            scheduleAlarmSafely(manager, triggerAtMs, pendingIntent)
+            val occurrence = owner.toString() + ":" + epoch + ":" + item.id + ":" + item.startAt.toInstant()
+            registry.edit { putString("occurrence:" + item.id, occurrence) }
+            if (registry.getBoolean("delivered:" + occurrence, false)) continue
+            val pendingIntent = buildPendingIntent(item, zoneId, owner.toString(), occurrence)
+            scheduleAlarmSafely(manager, maxOf(nowMs, triggerAtMs), pendingIntent)
         }
 
         registry.edit { putStringSet(KEY_ACTIVE_IDS, nextIds) }
@@ -63,7 +76,7 @@ class ScheduleAlarmScheduler @Inject constructor(
         for (id in previousIds) {
             cancelAlarmForId(manager, id)
         }
-        registry.edit { remove(KEY_ACTIVE_IDS) }
+        registry.edit { clear() }
     }
 
     @SuppressLint("MissingPermission")
@@ -84,7 +97,7 @@ class ScheduleAlarmScheduler @Inject constructor(
     }
 
     private fun cancelAlarmForId(manager: AlarmManager, itemId: String) {
-        val intent = Intent(context, ScheduleReminderReceiver::class.java)
+        val intent = Intent(context, ScheduleReminderReceiver::class.java).setData(android.net.Uri.parse("shixu://schedule/" + itemId))
         val existing = PendingIntent.getBroadcast(
             context,
             itemId.hashCode(),
@@ -97,10 +110,13 @@ class ScheduleAlarmScheduler @Inject constructor(
         }
     }
 
-    private fun buildPendingIntent(item: ScheduleItemDTO, zone: ZoneId): PendingIntent {
+    private fun buildPendingIntent(item: ScheduleItemDTO, zone: ZoneId, ownerId: String, occurrence: String): PendingIntent {
         val startLocal = TIME_FORMAT.format(item.startAt.atZoneSameInstant(zone))
         val endLocal = TIME_FORMAT.format(item.endAt.atZoneSameInstant(zone))
         val intent = Intent(context, ScheduleReminderReceiver::class.java).apply {
+            data = android.net.Uri.parse("shixu://schedule/" + item.id)
+            putExtra(ScheduleReminderReceiver.EXTRA_OWNER_ID, ownerId)
+            putExtra(ScheduleReminderReceiver.EXTRA_OCCURRENCE, occurrence)
             putExtra(ScheduleReminderReceiver.EXTRA_ITEM_ID, item.id.toString())
             putExtra(ScheduleReminderReceiver.EXTRA_TITLE, item.title)
             putExtra(ScheduleReminderReceiver.EXTRA_TIME_LABEL, "$startLocal - $endLocal")
