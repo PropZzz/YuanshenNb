@@ -28,6 +28,8 @@ Android 通知点击进入 focus 并按当前账户定位 itemId，已有运行�
 
 本次提交前重新验证（包含 Android V2 UI 的合并工作区）：Go vet、445 项 race 测试（107 项 PostgreSQL，零测试跳过）、OpenAPI 导出比对；Web typecheck、build、80 文件共 829 项单元测试、接口类型比对、31 项部署脚本测试；Android testDebugUnitTest/lintDebug/assembleDebug，39 suites 共 194 项测试，零失败/错误/跳过，Lint 0 errors / 17 warnings，均通过。Web 与云端相同的浏览器测试组 39 项通过、3 项按原有设备条件跳过。本轮原始日志为 ignored `.appdata/qa/submit-20261212-*`；不包含真机完整视觉验收或生产部署。
 
+首次分支云端检查发现游客单测把当地 09:00 写死为北京时间对应的 UTC 时刻，与游客实际使用浏览器时区的规则不一致；设置 `TZ=UTC` 可在本地稳定复现。测试改为根据明确的游客时区构造开始时刻，并覆盖 UTC、Asia/Shanghai、America/New_York，继续断言真实计时起点与零网络请求，未改动运行时代码或放宽断言。
+
 ## 实际执行结果
 
 | 端 | 命令 | 结果 |

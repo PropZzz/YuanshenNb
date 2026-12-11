@@ -10,6 +10,7 @@ import { playFocusCompleteChime } from "./focus-chime";
 vi.mock("./focus-chime", () => ({playFocusCompleteChime: vi.fn().mockResolvedValue(undefined)}));
 import { FocusAutoStartHost } from "./focus-auto-start";
 import { DEFAULT_USER_PREFERENCES } from "@/features/settings/user-preferences";
+import { localDateTimeToISO } from "@/lib/datetime";
 
 const user: ApiComponents["UserProfile"] = { id: "auto-owner", displayName: "测试", email: "auto@example.com", timezone: "Asia/Shanghai", themeMode: "light", createdAt: "2026-12-11T00:00:00Z", updatedAt: "2026-12-11T00:00:00Z" };
 const start = Date.parse("2026-12-11T04:00:13Z");
@@ -88,12 +89,15 @@ it("filters recovery, foreign accounts, invalid and completed intervals", async 
  mount(); await settle(); await at(start + 1000); expect(patches).toHaveLength(0); expect(screen.queryByRole("dialog")).toBeNull();
 });
 
-it("guest auto start is local and makes no network writes", async () => {
+it.each(["UTC", "Asia/Shanghai", "America/New_York"])("guest auto start respects %s and makes no network writes", async timezone => {
  useAuthStore.getState().enterGuestPreview();
- const guest = useAuthStore.getState().user!;
- vi.setSystemTime(new Date("2026-12-11T00:59:30Z"));
- mount(); await settle(); await at(Date.parse("2026-12-11T01:00:01Z"));
+ const guest = {...useAuthStore.getState().user!, timezone};
+ useAuthStore.setState({user: guest});
+ const guestStart = Date.parse(localDateTimeToISO("2026-12-11T09:00", timezone));
+ vi.setSystemTime(guestStart - 30000);
+ mount(); await settle(); await at(guestStart + 1000);
  expect(useFocusSession.getState().run?.ownerId).toBe(guest.id);
+ expect(useFocusSession.getState().run?.startedAt).toBeGreaterThanOrEqual(guestStart);
  expect(vi.mocked(fetch)).not.toHaveBeenCalled();
 });
 it("explicit conflict switch records the measured segment before starting the new task", async () => {
