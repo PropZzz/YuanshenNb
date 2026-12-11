@@ -83,6 +83,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val authRepository: AuthRepository,
+    private val focusPreferences: app.shixu.core.data.FocusPreferencesRepository,
     private val energyRepository: EnergyRepository,
     private val scheduleRepository: ScheduleRepository,
     private val workspaceRepository: WorkspaceRepository,
@@ -91,6 +92,14 @@ class SettingsViewModel @Inject constructor(
     private val wsManager: ShixuWebSocketManager,
     private val connectivityObserver: ConnectivityObserver,
 ) : ViewModel() {
+
+    val focusPreferencesState = focusPreferences.state
+    fun saveFocusPreferences(autoStart: Boolean, lead: Long) {
+        viewModelScope.launch {
+            focusPreferences.save(focusPreferences.state.value.value.copy(autoStartScheduledFocus = autoStart, focusLeadNoticeMinutes = lead))
+            scheduleRepository.reconcileAlarmsFromCache()
+        }
+    }
 
     private data class ScheduleDiagnostics(
         val isOnline: Boolean,
@@ -205,6 +214,7 @@ class SettingsViewModel @Inject constructor(
 
     fun refreshAllSettings() {
         viewModelScope.launch {
+            focusPreferences.refresh()
             energyRepository.fetchEnergyProfile()
             val wsRes = workspaceRepository.listWorkspaces()
             if (wsRes is ApiResult.Success) {

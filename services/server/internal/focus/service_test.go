@@ -22,6 +22,21 @@ func focusUser(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
 	}
 	return id
 }
+
+func TestFocusPreferencesDefaultsAndLeadValidation(t *testing.T) {
+	user := uuid.New()
+	defaults := DefaultPreferences(user)
+	if !defaults.AutoStartScheduledFocus || defaults.FocusLeadNoticeMinutes != 5 {
+		t.Fatalf("unexpected scheduled focus defaults: %+v", defaults)
+	}
+	for _, minutes := range []int{0, 31} {
+		in := defaults.UpdateUserPreferencesRequest
+		in.FocusLeadNoticeMinutes = minutes
+		if _, _, err := NewService(nil).UpdatePreferences(context.Background(), user, in); !errors.Is(err, ErrValidation) {
+			t.Fatalf("lead %d must be rejected before DB access: %v", minutes, err)
+		}
+	}
+}
 func measuredFocus() api.RecordFocusSessionRequest {
 	start := time.Date(2026, 12, 5, 12, 0, 0, 123456789, time.UTC)
 	return api.RecordFocusSessionRequest{Title: "Measured focus", Mode: "flow", StartedAt: start, EndedAt: start.Add(90 * time.Second), DurationSeconds: 60}
@@ -187,7 +202,7 @@ func TestPostgresFocusListLimitsOrderAndPreferenceConcurrency(t *testing.T) {
 	if err != nil || len(items) != 0 {
 		t.Fatalf("cross-user list %d %v", len(items), err)
 	}
-	prefs := api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 90, ShortBreakMinutes: 30, LongBreakMinutes: 60, LongBreakInterval: 8, AutoStartNextFocus: true, QuietDuringFocus: true, BrowserNotificationsEnabled: true}
+	prefs := api.UpdateUserPreferencesRequest{AutoStartScheduledFocus: true, FocusLeadNoticeMinutes: 30, DefaultFocusMinutes: 90, ShortBreakMinutes: 30, LongBreakMinutes: 60, LongBreakInterval: 8, AutoStartNextFocus: true, QuietDuringFocus: true, BrowserNotificationsEnabled: true}
 	type result struct {
 		out     api.UserPreferencesDTO
 		changed bool
@@ -228,6 +243,8 @@ func TestPostgresFocusListLimitsOrderAndPreferenceConcurrency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	prefs.AutoStartScheduledFocus = false
+	prefs.FocusLeadNoticeMinutes = 1
 	prefs.DefaultFocusMinutes = 15
 	prefs.ShortBreakMinutes = 1
 	prefs.LongBreakMinutes = 5
@@ -244,5 +261,23 @@ func TestPostgresFocusListLimitsOrderAndPreferenceConcurrency(t *testing.T) {
 	}
 	if err = pool.QueryRow(ctx, "SELECT (SELECT count(*) FROM focus_sessions WHERE user_id=$1)+(SELECT count(*) FROM user_preferences WHERE user_id=$1)", user).Scan(&count); err != nil || count != 0 {
 		t.Fatalf("user deletion did not cascade: %d %v", count, err)
+	}
+}
+
+func TestPostgresScheduledFocusDefaultsAndDatabaseConstraint(t *testing.T) {
+	pool := testutil.Postgres(t)
+	user := focusUser(t, pool)
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, "INSERT INTO user_preferences(user_id) VALUES($1)", user); err != nil {
+		t.Fatal(err)
+	}
+	got, err := NewService(pool).Preferences(ctx, user)
+	if err != nil || !got.AutoStartScheduledFocus || got.FocusLeadNoticeMinutes != 5 {
+		t.Fatalf("stored defaults: %+v %v", got, err)
+	}
+	for _, minutes := range []int{0, 31} {
+		if _, err = pool.Exec(ctx, "UPDATE user_preferences SET focus_lead_notice_minutes=$2 WHERE user_id=$1", user, minutes); err == nil {
+			t.Fatalf("database accepted invalid lead %d", minutes)
+		}
 	}
 }

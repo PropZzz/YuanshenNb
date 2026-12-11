@@ -149,10 +149,11 @@ describe("explicit browser notifications", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4 * 60_000); });
     expect(notifications).toHaveBeenCalledTimes(2); expect(requestPermission).toHaveBeenCalledTimes(1);
   });
-  it("treats a zero-minute schedule reminder as disabled even at the exact start boundary", async () => {
+  it("uses the cloud lead fallback for zero-minute reminders and deduplicates at start", async () => {
     await mount([item({ startAt: "2026-12-05T04:01:00Z", reminderMinutes: 0 })]);
     await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
-    expect(notifications).not.toHaveBeenCalled();
+    expect(notifications).toHaveBeenCalledTimes(1);
+    expect(notifications.mock.calls[0][1].body).toContain("5 分钟");
   });
   it("does not notify a completed countdown again when the same work cycle resumes", async () => {
     await mount([]);

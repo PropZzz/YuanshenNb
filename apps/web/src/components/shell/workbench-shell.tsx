@@ -1,3 +1,4 @@
+import { FocusAutoStartHost } from "@/features/focus/focus-auto-start";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGroup, useReducedMotion } from "motion/react";
@@ -323,7 +324,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   }
 
   return (
-    <LayoutGroup id={navigationId}>
+    <FocusAutoStartHost enabled={!previewLocked}><LayoutGroup id={navigationId}>
       <div
         ref={shellRef}
         className={`workbench-shell ${collapsed ? "sidebar-collapsed" : ""} ${previewLocked ? "is-recessed" : ""}`}
@@ -573,6 +574,6 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
           returnFocusTo={accountOrigin.current}
         />
       )}
-    </LayoutGroup>
+    </LayoutGroup></FocusAutoStartHost>
   );
 }

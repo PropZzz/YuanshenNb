@@ -2,6 +2,8 @@ package app.shixu.core.network
 
 import app.shixu.core.network.generated.models.WsAvailabilityChangedPayload
 import app.shixu.core.network.generated.models.WsAssistantUpdatedPayload
+import app.shixu.core.network.generated.models.WsPlanningUpdatedPayload
+import app.shixu.core.network.generated.models.PlanningUpdateScope
 import app.shixu.core.network.generated.models.WsEnergyOverloadAlertPayload
 import app.shixu.core.network.generated.models.WsEnergyUpdatedPayload
 import app.shixu.core.network.generated.models.WsEnvelope
@@ -18,6 +20,17 @@ sealed interface WsEvent {
     val version: Long
     val eventId: UUID
     val occurredAt: OffsetDateTime
+
+    data class PlanningUpdated(
+        override val version: Long,
+        override val eventId: UUID,
+        override val occurredAt: OffsetDateTime,
+        val payload: WsPlanningUpdatedPayload,
+        val socketGeneration: Long? = null,
+    ) : WsEvent {
+        fun appliesToPreferences(owner: UUID, generation: Long): Boolean =
+            payload.userId == owner && socketGeneration == generation && payload.scope == PlanningUpdateScope.preferences
+    }
 
     data class AssistantUpdated(
         override val version: Long,
@@ -140,7 +153,12 @@ object WsEventParser {
                     occurredAt = envelope.occurredAt,
                     payload = json.decodeFromJsonElement<WsAvailabilityChangedPayload>(payloadElement),
                 )
-                WsEventType.planningPeriodUpdated -> null // No planning screens exist in this Android client yet.
+                WsEventType.planningPeriodUpdated -> WsEvent.PlanningUpdated(
+                    version = envelope.version,
+                    eventId = envelope.eventId,
+                    occurredAt = envelope.occurredAt,
+                    payload = json.decodeFromJsonElement<WsPlanningUpdatedPayload>(payloadElement),
+                )
             }
         }.getOrNull()
 }

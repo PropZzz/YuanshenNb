@@ -1,0 +1,19 @@
+// Optional native Compose rendering harness; never applied by the standard build.
+allprojects { p ->
+    afterEvaluate {
+        if (p.path == ':app') {
+            android.testOptions.unitTests.includeAndroidResources = true
+            android.sourceSets.test.java.srcDir(new File(p.rootDir, 'visual-tests'))
+            dependencies.add('testImplementation', 'org.robolectric:robolectric:4.14.1')
+            dependencies.add('testImplementation', 'androidx.compose.ui:ui-test-junit4:1.7.4')
+            dependencies.add('debugImplementation', 'androidx.compose.ui:ui-test-manifest:1.7.4')
+            // This test-only source set adds no Hilt bindings. Avoid KSP's external-source cache bug.
+            tasks.matching { it.name == 'kspDebugUnitTestKotlin' }.configureEach { enabled = false }
+            tasks.withType(Test).configureEach {
+                systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+                systemProperty 'shixu.visualOutputDir', new File(p.rootProject.buildDir, 'reports/v2-ui/screenshots').absolutePath
+                maxHeapSize = '4g'
+            }
+        }
+    }
+}

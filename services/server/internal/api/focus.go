@@ -56,6 +56,8 @@ type FocusSessionOutput struct{ Body FocusSessionDTO }
 type FocusSessionListOutput struct{ Body FocusSessionListResponse }
 
 type UpdateUserPreferencesRequest struct {
+	AutoStartScheduledFocus     bool `json:"autoStartScheduledFocus"`
+	FocusLeadNoticeMinutes      int  `json:"focusLeadNoticeMinutes" minimum:"1" maximum:"30"`
 	DefaultFocusMinutes         int  `json:"defaultFocusMinutes" minimum:"15" maximum:"90"`
 	ShortBreakMinutes           int  `json:"shortBreakMinutes" minimum:"1" maximum:"30"`
 	LongBreakMinutes            int  `json:"longBreakMinutes" minimum:"5" maximum:"60"`

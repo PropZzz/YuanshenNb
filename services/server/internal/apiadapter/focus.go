@@ -21,7 +21,7 @@ func NewFocus(service *focus.Service, publisher EventPublisher) *Focus {
 func focusProblem(err error) error {
 	switch {
 	case errors.Is(err, focus.ErrValidation):
-		return api.NewProblem(422, api.ErrValidationFailed, "focus duration, time range or preference values are invalid")
+		return api.NewProblem(422, api.ErrValidationFailed, "focus duration, time range or preference values are invalid; focusLeadNoticeMinutes must be 1..30")
 	case errors.Is(err, focus.ErrLink):
 		return api.NewProblem(422, api.ErrValidationFailed, "scheduleItemId and goalId must belong to the current user")
 	case errors.Is(err, focus.ErrIdempotency):

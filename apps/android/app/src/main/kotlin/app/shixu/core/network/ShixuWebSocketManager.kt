@@ -142,7 +142,11 @@ class ShixuWebSocketManager @Inject constructor(
                         override fun onMessage(webSocket: WebSocket, text: String) {
                             if (!connectionJob.isActive || tokenStore.snapshot().generation != generation) return
                             WsEventParser.parse(text)?.let { parsed ->
-                                _events.tryEmit(if (parsed is WsEvent.AssistantUpdated) parsed.copy(socketGeneration = generation) else parsed)
+                                _events.tryEmit(when (parsed) {
+                                    is WsEvent.AssistantUpdated -> parsed.copy(socketGeneration = generation)
+                                    is WsEvent.PlanningUpdated -> parsed.copy(socketGeneration = generation)
+                                    else -> parsed
+                                })
                             }
                         }
 

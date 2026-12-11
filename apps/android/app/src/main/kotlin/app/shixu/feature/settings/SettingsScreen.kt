@@ -41,7 +41,6 @@ import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
@@ -77,32 +76,28 @@ import app.shixu.core.network.generated.models.ThemeMode
 import app.shixu.core.ui.activityHiltViewModel
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.HairlineDivider
-import app.shixu.core.ui.components.LiquidGlassOrb
 import app.shixu.core.ui.components.LiquidGlassSurface
 import app.shixu.core.ui.components.LocalShixuDockBottomPadding
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
-import app.shixu.core.ui.components.WorkbenchSegments
+import app.shixu.core.ui.components.WorkbenchCard
 import app.shixu.core.ui.components.liquidPressScale
 import app.shixu.core.ui.components.rememberReducedMotion
+import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import app.shixu.feature.assistant.AssistantSettingsCard
 import app.shixu.feature.capture.CaptureSettingsCard
 import app.shixu.feature.capture.OverlayPermissionHelper
 
-private val THEME_OPTIONS = listOf(
-    ThemeMode.system to "跟随系统",
-    ThemeMode.light to "浅色",
-    ThemeMode.dark to "深色",
-)
+private val THEME_OPTIONS =
+    listOf(ThemeMode.system to "跟随系统", ThemeMode.light to "浅色模式", ThemeMode.dark to "深色模式")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(
-    viewModel: SettingsViewModel = activityHiltViewModel(),
-) {
+fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val focusPreferences by viewModel.focusPreferencesState.collectAsStateWithLifecycle()
     val draft = state.draft
     val colors = MaterialTheme.colorScheme
     val semantic = LocalShixuSemanticColors.current
@@ -115,15 +110,66 @@ fun SettingsScreen(
     var syncExpanded by rememberSaveable { mutableStateOf(false) }
 
     val overlayAllowed = remember(aiOverlayExpanded) { OverlayPermissionHelper.canDraw(context) }
-    val overlayEnabled = remember(aiOverlayExpanded) { OverlayPermissionHelper.enabled(context) && overlayAllowed }
+    val overlayEnabled =
+        remember(aiOverlayExpanded) { OverlayPermissionHelper.enabled(context) && overlayAllowed }
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 6.dp, bottom = LocalShixuDockBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        item {
+            SettingsIdentityCard(
+                state.user?.displayName.orEmpty(),
+                state.user?.email.orEmpty(),
+                state.user?.timezone ?: draft.timezone,
+                draft.themeMode,
+                viewModel::selectThemeMode,
+                profileExpanded,
+                { profileExpanded = !profileExpanded },
+            ) {
+                OutlinedTextField(
+                    value = draft.displayName,
+                    onValueChange = { txt -> viewModel.updateDraft { it.copy(displayName = txt) } },
+                    label = { Text("昵称") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = draft.timezone,
+                    onValueChange = { txt -> viewModel.updateDraft { it.copy(timezone = txt) } },
+                    label = { Text("时区") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = viewModel::saveUserProfile,
+                    enabled = !draft.isSavingProfile,
+                    shape = CircleShape,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary,
+                        ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (draft.isSavingProfile) "保存中…" else "保存")
+                }
+            }
+        }
+        item {
+            SettingsFocusPreferenceCard(
+                focusPreferences.value.autoStartScheduledFocus,
+                focusPreferences.value.focusLeadNoticeMinutes,
+                focusPreferences.loaded,
+                focusPreferences.saving,
+                focusPreferences.error,
+                viewModel::saveFocusPreferences,
+            )
+        }
+
         draft.feedbackMessage?.let { msg ->
             item {
                 StateBanner(
@@ -150,362 +196,322 @@ fun SettingsScreen(
             }
         }
 
-        // Top clean profile card + 3-way theme mode pill
         item {
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                strong = true,
-                prismEdge = true,
-                elevation = 5.dp,
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        LiquidGlassOrb(
-                            onClick = { profileExpanded = !profileExpanded },
-                            contentDescription = "个人头像",
-                            size = 56.dp,
-                            prismEdge = true,
-                            contentColor = colors.onSurface,
-                        ) {
-                            Text(
-                                text = state.user?.displayName?.trim()?.take(1).orEmpty().ifEmpty { "时" },
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = state.user?.displayName.orEmpty().ifBlank { "时序用户" },
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            state.user?.email?.takeIf { it.isNotBlank() }?.let { email ->
-                                Text(
-                                    text = email,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+            WorkbenchCard {
+                Column {
+                    // 2. Circadian Rhythm & Focus Window
 
-                    WorkbenchSegments(
-                        options = THEME_OPTIONS,
-                        selection = draft.themeMode,
-                        onSelect = viewModel::selectThemeMode,
-                    )
-                }
-            }
-        }
-
-        // 1. Profile
-        item {
-            val profileSummary = draft.displayName.trim().ifBlank { state.user?.displayName }
-                ?.takeIf { it.isNotBlank() } ?: "设置昵称与时区"
-
-            AccordionGlassSection(
-                icon = Icons.Outlined.PersonOutline,
-                title = "个人资料",
-                summary = profileSummary,
-                expanded = profileExpanded,
-                onToggle = { profileExpanded = !profileExpanded },
-            ) {
-                OutlinedTextField(
-                    value = draft.displayName,
-                    onValueChange = { txt -> viewModel.updateDraft { it.copy(displayName = txt) } },
-                    label = { Text("昵称") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedTextField(
-                    value = draft.timezone,
-                    onValueChange = { txt -> viewModel.updateDraft { it.copy(timezone = txt) } },
-                    label = { Text("时区") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Button(
-                    onClick = viewModel::saveUserProfile,
-                    enabled = !draft.isSavingProfile,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (draft.isSavingProfile) "保存中…" else "保存")
-                }
-            }
-        }
-
-        // 2. Circadian Rhythm & Focus Window
-        item {
-            val chronotypeShort = ShixuFormatters.chronotypeLabel(draft.chronotype).substringBefore("（")
-            val rhythmSummary = "${ShixuFormatters.formatMinuteOfDay(draft.workStartMinute)}–${
+                    val chronotypeShort =
+                        ShixuFormatters.chronotypeLabel(draft.chronotype).substringBefore("（")
+                    val rhythmSummary =
+                        "${ShixuFormatters.formatMinuteOfDay(draft.workStartMinute)}–${
                 ShixuFormatters.formatMinuteOfDay(draft.workEndMinute)
             } · $chronotypeShort"
 
-            AccordionGlassSection(
-                icon = Icons.Outlined.AccessTime,
-                title = "作息与专注节奏",
-                summary = rhythmSummary,
-                expanded = rhythmExpanded,
-                onToggle = { rhythmExpanded = !rhythmExpanded },
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "工作开始：${ShixuFormatters.formatMinuteOfDay(draft.workStartMinute)}",
-                        style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.updateDraft {
-                                    it.copy(workStartMinute = (it.workStartMinute - 30L).coerceAtLeast(0L))
-                                }
-                            },
-                            shape = CircleShape,
-                        ) { Text("-30m") }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.updateDraft {
-                                    it.copy(workStartMinute = (it.workStartMinute + 30L).coerceAtMost(1410L))
-                                }
-                            },
-                            shape = CircleShape,
-                        ) { Text("+30m") }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "工作结束：${ShixuFormatters.formatMinuteOfDay(draft.workEndMinute)}",
-                        style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.updateDraft {
-                                    it.copy(workEndMinute = (it.workEndMinute - 30L).coerceAtLeast(60L))
-                                }
-                            },
-                            shape = CircleShape,
-                        ) { Text("-30m") }
-                        OutlinedButton(
-                            onClick = {
-                                viewModel.updateDraft {
-                                    it.copy(workEndMinute = (it.workEndMinute + 30L).coerceAtMost(1440L))
-                                }
-                            },
-                            shape = CircleShape,
-                        ) { Text("+30m") }
-                    }
-                }
-
-                Text("作息偏好", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Chronotype.entries.forEach { ct ->
-                        GlacierChoicePill(
-                            label = ShixuFormatters.chronotypeLabel(ct),
-                            selected = draft.chronotype == ct,
-                            onClick = { viewModel.updateDraft { it.copy(chronotype = ct) } },
-                        )
-                    }
-                }
-
-                Text("高强度任务后休息间隔", style = MaterialTheme.typography.labelLarge)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    listOf(10L, 15L, 20L, 30L, 45L).forEach { buf ->
-                        GlacierChoicePill(
-                            label = "${buf} 分钟",
-                            selected = draft.minRecoveryBufferMin == buf,
-                            onClick = { viewModel.updateDraft { it.copy(minRecoveryBufferMin = buf) } },
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("偏好专注时段 (${draft.preferredFocusWindows.size})", style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = viewModel::addDefaultFocusWindow) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text("添加上午时段", modifier = Modifier.padding(start = 4.dp))
-                    }
-                }
-
-                draft.preferredFocusWindows.forEachIndexed { idx, win ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    AccordionGlassSection(
+                        embedded = true,
+                        icon = Icons.Outlined.AccessTime,
+                        title = "作息节律与工作时间窗",
+                        summary = rhythmSummary,
+                        expanded = rhythmExpanded,
+                        onToggle = { rhythmExpanded = !rhythmExpanded },
                     ) {
-                        Text(
-                            text = "${ShixuFormatters.formatMinuteOfDay(win.startMinute)} ~ ${
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text =
+                                    "工作开始：${ShixuFormatters.formatMinuteOfDay(draft.workStartMinute)}",
+                                style =
+                                    MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateDraft {
+                                            it.copy(
+                                                workStartMinute =
+                                                    (it.workStartMinute - 30L).coerceAtLeast(0L)
+                                            )
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("-30m")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateDraft {
+                                            it.copy(
+                                                workStartMinute =
+                                                    (it.workStartMinute + 30L).coerceAtMost(1410L)
+                                            )
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("+30m")
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text =
+                                    "工作结束：${ShixuFormatters.formatMinuteOfDay(draft.workEndMinute)}",
+                                style =
+                                    MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateDraft {
+                                            it.copy(
+                                                workEndMinute =
+                                                    (it.workEndMinute - 30L).coerceAtLeast(60L)
+                                            )
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("-30m")
+                                }
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.updateDraft {
+                                            it.copy(
+                                                workEndMinute =
+                                                    (it.workEndMinute + 30L).coerceAtMost(1440L)
+                                            )
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                ) {
+                                    Text("+30m")
+                                }
+                            }
+                        }
+
+                        Text("作息偏好", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Chronotype.entries.forEach { ct ->
+                                GlacierChoicePill(
+                                    label = ShixuFormatters.chronotypeLabel(ct),
+                                    selected = draft.chronotype == ct,
+                                    onClick = { viewModel.updateDraft { it.copy(chronotype = ct) } },
+                                )
+                            }
+                        }
+
+                        Text("高强度任务后休息间隔", style = MaterialTheme.typography.labelLarge)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(10L, 15L, 20L, 30L, 45L).forEach { buf ->
+                                GlacierChoicePill(
+                                    label = "${buf} 分钟",
+                                    selected = draft.minRecoveryBufferMin == buf,
+                                    onClick = {
+                                        viewModel.updateDraft {
+                                            it.copy(minRecoveryBufferMin = buf)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "偏好专注时段 (${draft.preferredFocusWindows.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            TextButton(onClick = viewModel::addDefaultFocusWindow) {
+                                Icon(
+                                    Icons.Outlined.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text("添加上午时段", modifier = Modifier.padding(start = 4.dp))
+                            }
+                        }
+
+                        draft.preferredFocusWindows.forEachIndexed { idx, win ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text =
+                                        "${ShixuFormatters.formatMinuteOfDay(win.startMinute)} ~ ${
                                 ShixuFormatters.formatMinuteOfDay(win.endMinute)
                             }",
-                            style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                        )
-                        IconButton(onClick = { viewModel.removeFocusWindowAt(idx) }) {
-                            Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除时段")
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.merge(
+                                            TabularNumeralStyle
+                                        ),
+                                )
+                                IconButton(onClick = { viewModel.removeFocusWindowAt(idx) }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除时段")
+                                }
+                            }
+                        }
+
+                        state.energyProfile?.let { ep ->
+                            val hrvText = ep.hrvBaselineMs?.let { "%.1f ms".format(it) } ?: "暂无"
+                            val rhrText = ep.rhrBaselineBpm?.let { "%.0f 次/分".format(it) } ?: "暂无"
+                            Text(
+                                text = "近期状态参考 · HRV $hrvText · 静息心率 $rhrText",
+                                style =
+                                    MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+
+                        Button(
+                            onClick = viewModel::saveEnergyProfile,
+                            enabled = !draft.isSavingEnergyProfile,
+                            shape = CircleShape,
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (draft.isSavingEnergyProfile) "保存中..." else "保存设置")
                         }
                     }
-                }
 
-                state.energyProfile?.let { ep ->
-                    val hrvText = ep.hrvBaselineMs?.let { "%.1f ms".format(it) } ?: "暂无"
-                    val rhrText = ep.rhrBaselineBpm?.let { "%.0f 次/分".format(it) } ?: "暂无"
-                    Text(
-                        text = "近期状态参考 · HRV $hrvText · 静息心率 $rhrText",
-                        style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
-                        color = colors.onSurfaceVariant,
-                    )
-                }
+                    // 3. Assistant & Floating Capture
 
-                Button(
-                    onClick = viewModel::saveEnergyProfile,
-                    enabled = !draft.isSavingEnergyProfile,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (draft.isSavingEnergyProfile) "保存中..." else "保存设置")
-                }
-            }
-        }
+                    val aiSummary = "悬浮球${if (overlayEnabled) "已开启" else "未开启"}"
+                    AccordionGlassSection(
+                        embedded = true,
+                        icon = Icons.Outlined.AutoAwesome,
+                        title = "AI 模型与快捷悬浮球",
+                        summary = aiSummary,
+                        expanded = aiOverlayExpanded,
+                        onToggle = { aiOverlayExpanded = !aiOverlayExpanded },
+                    ) {
+                        CaptureSettingsCard(embedded = true)
+                        HairlineDivider()
+                        AssistantSettingsCard(embedded = true)
+                    }
 
-        // 3. Assistant & Floating Capture
-        item {
-            val aiSummary = "悬浮球${if (overlayEnabled) "已开启" else "未开启"}"
-            AccordionGlassSection(
-                icon = Icons.Outlined.AutoAwesome,
-                title = "智能助手与悬浮球",
-                summary = aiSummary,
-                expanded = aiOverlayExpanded,
-                onToggle = { aiOverlayExpanded = !aiOverlayExpanded },
-            ) {
-                CaptureSettingsCard(embedded = true)
-                HairlineDivider()
-                AssistantSettingsCard(embedded = true)
-            }
-        }
+                    // 4. Team Visibility
+                    if (state.workspaces.isNotEmpty()) {
 
-        // 4. Team Visibility
-        if (state.workspaces.isNotEmpty()) {
-            item {
-                val firstWs = state.workspaces.first()
-                val privacySummary = if (state.workspaces.size == 1) {
-                    "${firstWs.name} · ${ShixuFormatters.privacyLevelLabel(firstWs.myPrivacyLevel)}"
-                } else {
-                    "${state.workspaces.size} 个团队"
-                }
+                        val firstWs = state.workspaces.first()
+                        val privacySummary =
+                            if (state.workspaces.size == 1) {
+                                "${firstWs.name} · ${ShixuFormatters.privacyLevelLabel(firstWs.myPrivacyLevel)}"
+                            } else {
+                                "${state.workspaces.size} 个团队"
+                            }
 
-                AccordionGlassSection(
-                    icon = Icons.Outlined.Groups,
-                    title = "团队可见范围",
-                    summary = privacySummary,
-                    expanded = privacyExpanded,
-                    onToggle = { privacyExpanded = !privacyExpanded },
-                ) {
-                    state.workspaces.forEachIndexed { index, ws ->
-                        if (index > 0) HairlineDivider()
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(ws.name, style = MaterialTheme.typography.titleSmall)
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                PrivacyLevel.entries.forEach { level ->
-                                    GlacierChoicePill(
-                                        label = ShixuFormatters.privacyLevelLabel(level),
-                                        selected = ws.myPrivacyLevel == level,
-                                        onClick = { viewModel.updateWorkspacePrivacy(ws.id, level) },
-                                    )
+                        AccordionGlassSection(
+                            embedded = true,
+                            icon = Icons.Outlined.Groups,
+                            title = "团队默认脱敏共享",
+                            summary = privacySummary,
+                            expanded = privacyExpanded,
+                            onToggle = { privacyExpanded = !privacyExpanded },
+                        ) {
+                            state.workspaces.forEachIndexed { index, ws ->
+                                if (index > 0) HairlineDivider()
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(ws.name, style = MaterialTheme.typography.titleSmall)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        PrivacyLevel.entries.forEach { level ->
+                                            GlacierChoicePill(
+                                                label = ShixuFormatters.privacyLevelLabel(level),
+                                                selected = ws.myPrivacyLevel == level,
+                                                onClick = {
+                                                    viewModel.updateWorkspacePrivacy(ws.id, level)
+                                                },
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // 5. Sync Status
-        item {
-            val statusPart = if (state.isOnline) "已联网" else "当前未联网"
-            val pendingPart = if (state.pendingScheduleSyncCount > 0) " · ${state.pendingScheduleSyncCount} 项待同步" else ""
-            val conflictPart = if (state.conflictScheduleCount > 0) " · ${state.conflictScheduleCount} 项待确认" else ""
-            val syncSummary = "$statusPart · 已保存 ${state.cachedScheduleCount} 条日程$pendingPart$conflictPart"
+                    // 5. Sync Status
 
-            AccordionGlassSection(
-                icon = Icons.Outlined.Storage,
-                title = "同步状态",
-                summary = syncSummary,
-                expanded = syncExpanded,
-                onToggle = { syncExpanded = !syncExpanded },
-            ) {
-                Text(
-                    text = syncSummary,
-                    style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle),
-                    color = colors.onSurface,
-                )
-                val secondLine = buildList {
-                    if (state.pendingQueueCount > 0) add("待同步健康数据 ${state.pendingQueueCount} 条")
-                    state.syncMetadata.lastHealthSyncSummary?.takeIf { it.isNotBlank() }?.let { add(it) }
-                }.joinToString(" · ")
-                if (secondLine.isNotEmpty()) {
-                    Text(
-                        text = secondLine,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.onSurfaceVariant,
-                    )
-                }
-                Button(
-                    onClick = viewModel::syncNow,
-                    enabled = !draft.isSyncing,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.primary,
-                        contentColor = colors.onPrimary,
-                    ),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (draft.isSyncing) "同步中…" else "立即同步")
+                    val statusPart = if (state.isOnline) "已联网" else "当前未联网"
+                    val pendingPart =
+                        if (state.pendingScheduleSyncCount > 0)
+                            " · ${state.pendingScheduleSyncCount} 项待同步"
+                        else ""
+                    val conflictPart =
+                        if (state.conflictScheduleCount > 0)
+                            " · ${state.conflictScheduleCount} 项待确认"
+                        else ""
+                    val syncSummary =
+                        "$statusPart · 已保存 ${state.cachedScheduleCount} 条日程$pendingPart$conflictPart"
+
+                    AccordionGlassSection(
+                        embedded = true,
+                        icon = Icons.Outlined.Storage,
+                        title = "离线缓存与同步诊断",
+                        summary = syncSummary,
+                        expanded = syncExpanded,
+                        onToggle = { syncExpanded = !syncExpanded },
+                    ) {
+                        Text(
+                            text = syncSummary,
+                            style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle),
+                            color = colors.onSurface,
+                        )
+                        val secondLine =
+                            buildList {
+                                    if (state.pendingQueueCount > 0)
+                                        add("待同步健康数据 ${state.pendingQueueCount} 条")
+                                    state.syncMetadata.lastHealthSyncSummary
+                                        ?.takeIf { it.isNotBlank() }
+                                        ?.let { add(it) }
+                                }
+                                .joinToString(" · ")
+                        if (secondLine.isNotEmpty()) {
+                            Text(
+                                text = secondLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                        Button(
+                            onClick = viewModel::syncNow,
+                            enabled = !draft.isSyncing,
+                            shape = CircleShape,
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = colors.primary,
+                                    contentColor = colors.onPrimary,
+                                ),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (draft.isSyncing) "同步中…" else "立即同步")
+                        }
+                    }
                 }
             }
         }
@@ -515,12 +521,24 @@ fun SettingsScreen(
             OutlinedButton(
                 onClick = viewModel::logout,
                 shape = CircleShape,
-                border = BorderStroke(1.dp, semantic.depleted.copy(alpha = 0.35f)),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = semantic.depleted),
+                border = BorderStroke(0.85.dp, LocalShixuGlassTokens.current.hairline),
+                colors =
+                    ButtonDefaults.outlinedButtonColors(
+                        containerColor = LocalShixuGlassTokens.current.glassFill,
+                        contentColor = semantic.depleted,
+                    ),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("退出登录", modifier = Modifier.padding(start = 8.dp))
+                Icon(
+                    Icons.AutoMirrored.Outlined.Logout,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    "退出当前账号",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
         }
 
@@ -535,43 +553,44 @@ private fun AccordionGlassSection(
     summary: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    embedded: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val reducedMotion = rememberReducedMotion()
-    val arrowRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = if (reducedMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 400f),
-        label = "Accordion arrow",
-    )
+    val arrowRotation by
+        animateFloatAsState(
+            targetValue = if (expanded) 180f else 0f,
+            animationSpec =
+                if (reducedMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 400f),
+            label = "Accordion arrow",
+        )
     val interactionSource = remember { MutableInteractionSource() }
 
-    LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        strong = false,
-        elevation = 3.dp,
-    ) {
+    val sectionContent: @Composable () -> Unit = {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.985f)
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onToggle,
-                    )
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .liquidPressScale(
+                            interactionSource = interactionSource,
+                            pressedScale = 0.985f,
+                        )
+                        .clickable(
+                            interactionSource = interactionSource,
+                            indication = null,
+                            role = Role.Button,
+                            onClick = onToggle,
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(colors.secondaryContainer.copy(alpha = 0.65f)),
+                    modifier =
+                        Modifier.size(32.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.secondaryContainer.copy(alpha = 0.65f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -602,21 +621,25 @@ private fun AccordionGlassSection(
                     imageVector = Icons.Outlined.KeyboardArrowDown,
                     contentDescription = if (expanded) "收起$title" else "展开$title",
                     tint = colors.onSurfaceVariant,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .graphicsLayer { rotationZ = arrowRotation },
+                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = arrowRotation },
                 )
             }
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = if (reducedMotion) EnterTransition.None else expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) + fadeIn(tween(180)),
-                exit = if (reducedMotion) ExitTransition.None else shrinkVertically(tween(180)) + fadeOut(tween(120)),
+                enter =
+                    if (reducedMotion) EnterTransition.None
+                    else
+                        expandVertically(
+                            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                        ) + fadeIn(tween(180)),
+                exit =
+                    if (reducedMotion) ExitTransition.None
+                    else shrinkVertically(tween(180)) + fadeOut(tween(120)),
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    modifier =
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     HairlineDivider()
@@ -625,4 +648,15 @@ private fun AccordionGlassSection(
             }
         }
     }
+    if (embedded) {
+        sectionContent()
+        HairlineDivider(Modifier.padding(horizontal = 16.dp))
+    } else
+        LiquidGlassSurface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(22.dp),
+            elevation = 3.dp,
+        ) {
+            sectionContent()
+        }
 }

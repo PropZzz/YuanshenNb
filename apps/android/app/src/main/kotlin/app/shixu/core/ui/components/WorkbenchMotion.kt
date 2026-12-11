@@ -51,30 +51,30 @@ import kotlin.math.roundToInt
 internal val WorkbenchEasing = CubicBezierEasing(0.20f, 0.80f, 0.20f, 1f)
 
 internal fun workbenchSlideIn(direction: Int, distance: Float = 0.14f): EnterTransition {
-    val scaleFade = scaleIn(
-        initialScale = 0.97f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
-    ) + fadeIn(tween(220, delayMillis = 20, easing = WorkbenchEasing))
+    val scaleFade =
+        scaleIn(
+            initialScale = 0.97f,
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+        ) + fadeIn(tween(220, delayMillis = 20, easing = WorkbenchEasing))
     return if (direction == 0) {
         scaleFade
     } else {
-        slideInHorizontally(
-            animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
-        ) { (it * distance * direction).roundToInt() } + scaleFade
+        slideInHorizontally(animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f)) {
+            (it * distance * direction).roundToInt()
+        } + scaleFade
     }
 }
 
 internal fun workbenchSlideOut(direction: Int, distance: Float = 0.08f): ExitTransition {
-    val scaleFade = scaleOut(
-        targetScale = 0.985f,
-        animationSpec = tween(190, easing = WorkbenchEasing),
-    ) + fadeOut(tween(145, easing = WorkbenchEasing))
+    val scaleFade =
+        scaleOut(targetScale = 0.985f, animationSpec = tween(190, easing = WorkbenchEasing)) +
+            fadeOut(tween(145, easing = WorkbenchEasing))
     return if (direction == 0) {
         scaleFade
     } else {
-        slideOutHorizontally(
-            animationSpec = tween(210, easing = WorkbenchEasing),
-        ) { (-it * distance * direction).roundToInt() } + scaleFade
+        slideOutHorizontally(animationSpec = tween(210, easing = WorkbenchEasing)) {
+            (-it * distance * direction).roundToInt()
+        } + scaleFade
     }
 }
 
@@ -84,9 +84,9 @@ internal fun <T> WorkbenchSegments(
     selection: T,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    track: Color = LocalShixuGlassTokens.current.glassFill.copy(alpha = 0.56f),
-    indicator: Color = LocalShixuGlassTokens.current.dockIndicatorFill,
-    activeText: Color = MaterialTheme.colorScheme.onSurface,
+    track: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
+    indicator: Color = LocalShixuGlassTokens.current.glassFillStrong,
+    activeText: Color = MaterialTheme.colorScheme.primary,
     inactiveText: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
     val glass = LocalShixuGlassTokens.current
@@ -101,22 +101,23 @@ internal fun <T> WorkbenchSegments(
             .background(track)
             .border(0.75.dp, glass.hairline, shape)
             .selectableGroup()
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = 4.dp)
     ) {
         val itemWidth = maxWidth / options.size.coerceAtLeast(1)
-        val indicatorOffset by animateDpAsState(
-            targetValue = itemWidth * selectedIndex,
-            animationSpec = if (reducedMotion) {
-                tween(0)
-            } else {
-                spring(dampingRatio = 0.76f, stiffness = 420f)
-            },
-            label = "Segment indicator",
-        )
+        val indicatorOffset by
+            animateDpAsState(
+                targetValue = itemWidth * selectedIndex,
+                animationSpec =
+                    if (reducedMotion) {
+                        tween(0)
+                    } else {
+                        spring(dampingRatio = 0.76f, stiffness = 420f)
+                    },
+                label = "Segment indicator",
+            )
         Box(Modifier.matchParentSize()) {
             Box(
-                Modifier
-                    .offset { IntOffset(indicatorOffset.roundToPx(), 0) }
+                Modifier.offset { IntOffset(indicatorOffset.roundToPx(), 0) }
                     .width(itemWidth)
                     .fillMaxHeight()
                     .padding(vertical = 4.dp)
@@ -131,36 +132,42 @@ internal fun <T> WorkbenchSegments(
                     .background(indicator)
                     .border(
                         width = 0.75.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(glass.glassBorderTop, glass.glassBorderBottom),
-                        ),
+                        brush =
+                            Brush.verticalGradient(
+                                colors = listOf(glass.glassBorderTop, glass.glassBorderBottom)
+                            ),
                         shape = shape,
-                    ),
+                    )
             )
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             options.forEach { (value, label) ->
                 val selected = value == selection
-                val color by animateColorAsState(
-                    targetValue = if (selected) activeText else inactiveText,
-                    animationSpec = tween(if (reducedMotion) 0 else 165),
-                    label = "Segment text",
-                )
+                val color by
+                    animateColorAsState(
+                        targetValue = if (selected) activeText else inactiveText,
+                        animationSpec = tween(if (reducedMotion) 0 else 165),
+                        label = "Segment text",
+                    )
                 val interactionSource = remember { MutableInteractionSource() }
                 Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 46.dp)
-                        .liquidPressScale(enabled = !selected, interactionSource = interactionSource, pressedScale = 0.97f)
-                        .clip(shape)
-                        .selectable(
-                            selected = selected,
-                            interactionSource = interactionSource,
-                            indication = null,
-                            role = Role.Tab,
-                            onClick = { if (!selected) onSelect(value) },
-                        )
-                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    modifier =
+                        Modifier.weight(1f)
+                            .heightIn(min = 46.dp)
+                            .liquidPressScale(
+                                enabled = !selected,
+                                interactionSource = interactionSource,
+                                pressedScale = 0.97f,
+                            )
+                            .clip(shape)
+                            .selectable(
+                                selected = selected,
+                                interactionSource = interactionSource,
+                                indication = null,
+                                role = Role.Tab,
+                                onClick = { if (!selected) onSelect(value) },
+                            )
+                            .padding(horizontal = 6.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

@@ -22,7 +22,10 @@ import { useUserPreferences } from "@/features/settings/user-preferences";
 import { notifyFocusCompletion } from "@/features/settings/use-browser-notifications";
 import { FocusCustomForm } from "./focus-custom-form";
 
-export function FocusPage() {
+import { FocusAutoStartHost, beginScheduledFocus, useScheduledFocusStarting } from "./focus-auto-start";
+
+export function FocusPage() { return <FocusAutoStartHost><FocusPageContent /></FocusAutoStartHost>; }
+function FocusPageContent() {
   const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
   const session=useFocusSession(),ownerId=useAuthStore(s=>s.user?.id??"");
   const sessionEpoch = useAuthStore(s => s.sessionEpoch), guest = useAuthStore(s => s.status === "guest");
@@ -68,13 +71,14 @@ export function FocusPage() {
   }, onError: (_error, variables) => {
     if (variables.status === "completed" && isCurrent(variables)) recordFocusSegment(variables.segment, false, cache);
   }});
-  const updatePending = update.isPending && update.variables?.ownerId === ownerId && update.variables.epoch === sessionEpoch;
+  const scheduledStarting = useScheduledFocusStarting();
+  const updatePending = scheduledStarting || update.isPending && update.variables?.ownerId === ownerId && update.variables.epoch === sessionEpoch;
   function pause() { recordFocusSegment(session.pause(), false, cache); }
   function startWork() {
     if (useFocusSession.getState().startedAt !== null || updatePending) return;
     if (custom) session.start(ownerId, custom.id, new Date().toISOString(), { title: custom.title, goalId: custom.goalId, custom: true, totalSeconds: custom.totalSeconds });
     else if (guest && current) session.start(ownerId, current.id, current.startAt, { title: current.title, totalSeconds: total });
-    else if (current) update.mutate({ itemId: current.id, ownerId, epoch: sessionEpoch, status: "in_progress", title: current.title, total, segment: null });
+    else if (current) void beginScheduledFocus(current, cache, {totalSeconds: total});
   }
   function complete() {
     if (updatePending) return;

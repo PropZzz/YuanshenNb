@@ -56,6 +56,12 @@ export function notifyFocusCompletion(event: PreferencesIdentity & { segmentId: 
   return deliver(context, notificationKey(event, "focus", event.segmentId), "专注倒计时已结束", `「${event.title}」已到达本轮专注时长。`);
 }
 
+export function notifySchedulePreStart(event: PreferencesIdentity & { item: ApiComponents["ScheduleItemDTO"] }) {
+ const context = activeContext;
+ if (!context || context.ownerId !== event.ownerId || context.sessionEpoch !== event.sessionEpoch) return false;
+ return deliver(context, notificationKey(event, "schedule", event.item.id + ":" + event.item.startAt), "日程即将开始", "《" + event.item.title + "》即将开始，可在应用内立即开始或跳过本次自动开始。");
+}
+
 /** Mounted once in the shell, so reminders survive navigation while this page stays open. */
 export function useBrowserNotifications(previewLocked = false) {
   const cache = useQueryClient();
@@ -109,13 +115,14 @@ export function useBrowserNotifications(previewLocked = false) {
       const timestamp = Date.now();
       let next = Infinity;
       for (const item of cache.getQueryData<ApiComponents["ScheduleItemListResponse"]>(scheduleKey)?.items ?? []) {
-        if (item.userId !== ownerId || item.status === "completed" || item.status === "cancelled" || item.reminderMinutes === undefined || item.reminderMinutes === null || item.reminderMinutes <= 0) continue;
-        const start = Date.parse(item.startAt), reminderAt = start - item.reminderMinutes * 60_000;
+        if (item.userId !== ownerId || (item.category === "recovery" && item.reminderMinutes <= 0) || item.status === "completed" || item.status === "cancelled") continue;
+        const lead = item.reminderMinutes > 0 ? item.reminderMinutes : preferences.focusLeadNoticeMinutes;
+        const start = Date.parse(item.startAt), reminderAt = start - lead * 60_000;
         if (!Number.isFinite(reminderAt) || timestamp > start) continue;
         const key = notificationKey(context, "schedule", `${item.id}:${item.startAt}`);
         if (wasDelivered(key)) continue;
         if (timestamp >= reminderAt) {
-          deliver(context, key, "日程即将开始", `「${item.title}」将在 ${item.reminderMinutes} 分钟内开始。`);
+          deliver(context, key, "日程即将开始", `「${item.title}」将在 ${lead} 分钟内开始。`);
         } else next = Math.min(next, reminderAt);
       }
       if (Number.isFinite(next)) timer = setTimeout(schedule, Math.min(MAX_TIMER_DELAY, Math.max(1, next - Date.now())));
@@ -132,7 +139,7 @@ export function useBrowserNotifications(previewLocked = false) {
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("focus", onVisible);
     return () => { disposed = true; clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", onVisible); };
-  }, [ownerId, sessionEpoch, enabled, permission, schedules.data, schedules.refetch, range.from, range.to, cache]);
+  }, [ownerId, sessionEpoch, enabled, permission, schedules.data, schedules.refetch, preferences.focusLeadNoticeMinutes, range.from, range.to, cache]);
 
   useEffect(() => {
     if (!enabled || permission !== "granted" || !run || run.mode !== "countdown" || run.ownerId !== ownerId || run.epoch !== sessionEpoch || !run.totalSeconds || !Number.isFinite(run.totalSeconds)) return;

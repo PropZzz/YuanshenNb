@@ -4652,6 +4652,9 @@
           "autoStartNextFocus": {
             "type": "boolean"
           },
+          "autoStartScheduledFocus": {
+            "type": "boolean"
+          },
           "browserNotificationsEnabled": {
             "type": "boolean"
           },
@@ -4659,6 +4662,12 @@
             "format": "int64",
             "maximum": 90,
             "minimum": 15,
+            "type": "integer"
+          },
+          "focusLeadNoticeMinutes": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
             "type": "integer"
           },
           "longBreakInterval": {
@@ -4684,6 +4693,8 @@
           }
         },
         "required": [
+          "autoStartScheduledFocus",
+          "focusLeadNoticeMinutes",
           "defaultFocusMinutes",
           "shortBreakMinutes",
           "longBreakMinutes",
@@ -4745,6 +4756,9 @@
           "autoStartNextFocus": {
             "type": "boolean"
           },
+          "autoStartScheduledFocus": {
+            "type": "boolean"
+          },
           "browserNotificationsEnabled": {
             "type": "boolean"
           },
@@ -4752,6 +4766,12 @@
             "format": "int64",
             "maximum": 90,
             "minimum": 15,
+            "type": "integer"
+          },
+          "focusLeadNoticeMinutes": {
+            "format": "int64",
+            "maximum": 30,
+            "minimum": 1,
             "type": "integer"
           },
           "longBreakInterval": {
@@ -4791,6 +4811,8 @@
         "required": [
           "userId",
           "updatedAt",
+          "autoStartScheduledFocus",
+          "focusLeadNoticeMinutes",
           "defaultFocusMinutes",
           "shortBreakMinutes",
           "longBreakMinutes",

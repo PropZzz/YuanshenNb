@@ -215,7 +215,7 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 	call(http.MethodPost, "/focus/sessions", ownerToken, focusBody, http.StatusConflict, "socket-segment")
 	assertQuiet(ownerOne, "conflicting focus retry")
 	assertQuiet(ownerTwo, "conflicting focus retry on second socket")
-	prefBody := api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 45, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4, QuietDuringFocus: true}
+	prefBody := api.UpdateUserPreferencesRequest{AutoStartScheduledFocus: true, FocusLeadNoticeMinutes: 5, DefaultFocusMinutes: 45, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4, QuietDuringFocus: true}
 	call(http.MethodPut, "/auth/preferences", ownerToken, prefBody, http.StatusOK)
 	expect(api.PlanningScopePreferences, api.PlanningActionUpdated, ownerID.String())
 	call(http.MethodPut, "/auth/preferences", ownerToken, prefBody, http.StatusOK)
@@ -287,7 +287,7 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 		{http.MethodPost, "/mood/entries", map[string]any{"emotion": "Anxious"}},
 		{http.MethodDelete, "/mood/entries/" + mood, nil},
 		{http.MethodPost, "/focus/sessions", focusBody},
-		{http.MethodPut, "/auth/preferences", api.UpdateUserPreferencesRequest{DefaultFocusMinutes: 60, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}},
+		{http.MethodPut, "/auth/preferences", api.UpdateUserPreferencesRequest{AutoStartScheduledFocus: true, FocusLeadNoticeMinutes: 5, DefaultFocusMinutes: 60, ShortBreakMinutes: 5, LongBreakMinutes: 15, LongBreakInterval: 4}},
 	} {
 		call(operation.method, operation.path, ownerToken, operation.body, http.StatusInternalServerError)
 		assertQuiet(ownerOne, "rejected transaction commit")
