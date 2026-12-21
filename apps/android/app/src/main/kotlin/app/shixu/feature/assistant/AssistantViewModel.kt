@@ -23,6 +23,7 @@ import java.time.OffsetDateTime
 import java.util.UUID
 import java.io.IOException
 import javax.inject.Inject
+import kotlin.coroutines.coroutineContext
 
 data class PendingAssistantTurn(val id: String, val text: String, val media: List<CaptureMedia>)
 data class AssistantLiveTool(val name: String, val label: String, val trace: AssistantToolTrace? = null)
@@ -54,6 +55,7 @@ data class AssistantState(
     val providers: AIProviderListResponse? = null,
     val form: ProviderEditorState = ProviderEditorState(),
     val providerBusy: Boolean = false,
+    val providerApplied: Boolean = false,
     val providerFormEditing: Boolean = false,
     val testResult: AIProviderTestResponse? = null,
     val edits: Map<UUID, CaptureCard> = emptyMap(),
@@ -82,7 +84,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     private var remotePreferencesInFlight = false
     private val pendingMessages = mutableSetOf<UUID>()
     fun setProviderFormEditing(editing: Boolean) { mutableState.update { it.copy(providerFormEditing = editing) } }
-    private val busy get() = state.value.sending || state.value.executing != null || state.value.batch?.running == true || state.value.recording
+    private val busy get() = state.value.sending || state.value.executing != null || state.value.batch?.running == true || state.value.recording || state.value.providerBusy
     fun setRecording(recording: Boolean) { mutableState.update { it.copy(recording = recording) } }
     fun configure(context: AssistantUIContext?, initialPrompt: String? = null, autoSend: Boolean = false) {
         if (busy || state.value.loading || state.value.account == null) return
@@ -595,12 +597,24 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     fun updateForm(update: (ProviderEditorState) -> ProviderEditorState) { if (!state.value.providerBusy) mutableState.update { it.copy(form = update(it.form), providerFormEditing = true, testResult = null, error = null) } }
     fun editProvider(profile: AIProviderConfigDTO?) { updateForm { if (profile == null) ProviderEditorState() else ProviderEditorState.from(profile) } }
     fun clearProviderSecrets() { mutableState.update { it.copy(form = it.form.copy(apiKey = "", asrApiKey = ""), providerFormEditing = false) } }
-    fun saveProvider() {
-        val form = state.value.form
+    fun consumeProviderApplied() { mutableState.update { it.copy(providerApplied = false) } }
+    fun saveProvider() = saveProvider(state.value.form)
+    private fun saveProvider(form: ProviderEditorState) {
         form.validationError()?.let { reportError(it); return }
-        providerTask { key ->
+        providerTask(apply = form.activate) { key ->
+            if (form.activate) {
+                val tested = repository.testProvider(AIProviderTestRequest(providerId = form.editingId, config = form.request()))
+                coroutineContext.ensureActive()
+                if (state.value.account?.key != key || tested !is ApiResult.Success) return@providerTask tested
+                mutableState.update { it.copy(testResult = tested.data) }
+                if (!tested.data.ok) return@providerTask ApiResult.HttpError(502, null, "连接测试失败，请检查服务地址、模型名称和访问密钥")
+            }
             val result = repository.saveProvider(form.editingId, form.request())
-            if (result is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(form = ProviderEditorState.from(result.data), feedback = "助手配置已保存") }
+            coroutineContext.ensureActive()
+            if (result is ApiResult.Success && state.value.account?.key == key) mutableState.update {
+                it.copy(form = ProviderEditorState.from(result.data), providerFormEditing = false,
+                    feedback = if (form.activate) null else "助手配置已保存，当前服务保持不变")
+            }
             result
         }
     }
@@ -615,43 +629,51 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             result
         }
     }
-    fun testAndEnableProvider() {
-        val form = state.value.form
-        form.validationError()?.let { reportError(it); return }
-        providerTask { key ->
-            val tested = repository.testProvider(AIProviderTestRequest(config = form.request()))
-            if (state.value.account?.key != key) return@providerTask tested
-            if (tested !is ApiResult.Success) return@providerTask tested
-            mutableState.update { it.copy(testResult = tested.data) }
-            if (!tested.data.ok) return@providerTask ApiResult.HttpError(502, null, "当前服务连不上或密钥无效，请检查访问密钥")
-            val saved = repository.saveProvider(null, form.copy(activate = true).request())
-            if (saved is ApiResult.Success && state.value.account?.key == key) mutableState.update { it.copy(form = ProviderEditorState(), providerFormEditing = false, feedback = "连接成功，模型已启用") }
-            saved
-        }
-    }
-    fun activateProvider(id: UUID?) = providerTask { repository.activateProvider(id) }
+    fun testAndEnableProvider() = saveProvider(state.value.form.copy(activate = true))
+    fun activateProvider(id: UUID?) = providerTask(apply = true, expectedProviderId = id) { repository.activateProvider(id) }
     fun deleteProvider(id: UUID) = providerTask { key ->
         val result = repository.deleteProvider(id)
         if (result is ApiResult.Success && state.value.account?.key == key && state.value.form.editingId == id) mutableState.update { it.copy(form = ProviderEditorState()) }
         result
     }
-    private fun providerTask(refresh: Boolean = true, task: suspend (String) -> ApiResult<*>) {
+    private fun providerTask(refresh: Boolean = true, apply: Boolean = false, expectedProviderId: UUID? = null, task: suspend (String) -> ApiResult<*>) {
         val key = state.value.account?.key ?: return
-        if (state.value.providerBusy || busy) return
+        if (busy || state.value.loading) return
+        // Claim synchronously, so a double tap or an immediate send cannot race the apply operation.
+        mutableState.update { it.copy(providerBusy = true, providerApplied = false, error = null, feedback = null, testResult = null) }
         providerOperation = viewModelScope.launch {
-            mutableState.update { it.copy(providerBusy = true, error = null, testResult = null) }
             try {
                     val result = task(key)
+                    coroutineContext.ensureActive()
                     if (state.value.account?.key != key) return@launch
-                    if (result !is ApiResult.Success) reportError(result.failureMessage().orEmpty())
-                    if (refresh && result is ApiResult.Success) {
+                    if (result !is ApiResult.Success) { reportError(result.failureMessage().orEmpty()); return@launch }
+                    if (refresh) {
+                        if (apply) mutableState.update { it.copy(capabilities = null) }
                         val profiles = repository.providers()
-                        val caps = repository.capabilities()
+                        coroutineContext.ensureActive()
                         if (state.value.account?.key != key) return@launch
-                        mutableState.update { it.copy(providers = (profiles as? ApiResult.Success)?.data ?: it.providers, capabilities = (caps as? ApiResult.Success)?.data ?: it.capabilities) }
+                        val caps = repository.capabilities()
+                        coroutineContext.ensureActive()
+                        if (state.value.account?.key != key) return@launch
+                        mutableState.update { it.copy(providers = (profiles as? ApiResult.Success)?.data ?: it.providers,
+                            capabilities = if (apply && profiles !is ApiResult.Success) null else (caps as? ApiResult.Success)?.data) }
+                        if (profiles !is ApiResult.Success || caps !is ApiResult.Success) {
+                            reportError("配置操作已保存，但刷新服务状态失败，请重新加载或再次启用：${profiles.failureMessage() ?: caps.failureMessage()}")
+                            return@launch
+                        }
+                        if (apply) {
+                            val expected = (result.data as? AIProviderConfigDTO)?.id ?: expectedProviderId
+                            val selected = if (expected == null) profiles.data.configSource == AIProviderListResponse.ConfigSource.system_default
+                                else profiles.data.items.any { it.id == expected && it.isActive }
+                            if (!selected || !caps.data.enabled || !caps.data.supportsText || caps.data.activeProfileId != expected) {
+                                mutableState.update { it.copy(capabilities = null, error = "尚未确认新配置生效，请重新启用或刷新后重试") }
+                                return@launch
+                            }
+                            mutableState.update { it.copy(providerApplied = true, providerFormEditing = false, recovery = null, feedback = "助手配置已应用，可以发送消息了") }
+                        }
                     }
             } catch (cancel: CancellationException) { throw cancel }
-            catch (error: Exception) { if (state.value.account?.key == key) reportError(error.message ?: "配置操作失败") }
+            catch (_: Exception) { if (state.value.account?.key == key) reportError("配置操作未完成，请检查网络后重试") }
             finally { if (state.value.account?.key == key) mutableState.update { it.copy(providerBusy = false) } }
         }
     }

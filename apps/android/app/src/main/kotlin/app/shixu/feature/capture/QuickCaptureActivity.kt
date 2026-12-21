@@ -213,7 +213,8 @@ class QuickCaptureActivity : ComponentActivity() {
                         ) { Text("前往登录") }
                         if (assistantMode) AssistantSheetContent(assistantState, assistant, ::pickImage, ::requestRecording,
                             onManual = { assistantMode = false; viewModel.setText(assistantState.text); viewModel.addManualDraft() },
-                            onClose = ::requestClose, recording = recording, initiallyProviders = intent.getBooleanExtra(EXTRA_OPEN_PROVIDERS, false), onCalendarOpened = { finish() }, onQuickCapture = { assistantMode = false; viewModel.setText(assistantState.text) })
+                            onClose = ::requestClose, recording = recording, initiallyProviders = intent.getBooleanExtra(EXTRA_OPEN_PROVIDERS, false), onCalendarOpened = { finish() }, onQuickCapture = { assistantMode = false; viewModel.setText(assistantState.text) },
+                            onSettingsClosed = { if (intent.getBooleanExtra(EXTRA_OPEN_PROVIDERS, false)) finish() })
                         else {
                             TextButton(onClick = { assistantMode = true }, enabled = !state.saving && !state.parsing && !recording) { Text("返回智能助手") }
                             QuickCaptureSheetContent(state, viewModel::setText, viewModel::parse, viewModel::addManualDraft,

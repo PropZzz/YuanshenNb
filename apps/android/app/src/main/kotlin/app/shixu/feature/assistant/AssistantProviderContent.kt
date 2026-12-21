@@ -61,7 +61,7 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                     )
                     OutlinedButton(
                         onClick = { viewModel.activateProvider(null) },
-                        enabled = !busy,
+                        enabled = !busy && state.providers?.systemDefaultAvailable == true,
                         shape = CircleShape,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
@@ -221,7 +221,7 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                                 enabled = !busy,
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                            ) { Text("保存配置") }
+                            ) { Text(if (state.providerBusy) "正在处理…" else if (form.activate) "测试并应用" else "仅保存配置") }
                             OutlinedButton(onClick = { viewModel.testProvider() }, enabled = !busy, shape = CircleShape) { Text("测试连接") }
                         }
                     }

@@ -27,7 +27,7 @@ data class ProviderEditorState(
     val asrModel: String = "",
     val asrApiKey: String = "",
     val asrKeyMask: String = "",
-    val activate: Boolean = false,
+    val activate: Boolean = true,
 ) {
     fun withPreset(preset: ProviderPreset): ProviderEditorState = ProviderEditorState(
         name = preset.label, providerKind = preset.kind, baseUrl = preset.base, model = preset.modelName,

@@ -348,7 +348,7 @@ class AssistantViewModelTest {
             assertEquals("明天开会", source.sent!!.text)
             assertEquals("Asia/Shanghai", source.sent!!.timezone)
             assertEquals(0, source.executions)
-            assertEquals(1, vm.state.value.messages.size)
+            assertEquals(listOf(AssistantMessageDTO.Role.user, AssistantMessageDTO.Role.assistant), vm.state.value.messages.map { it.role })
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -526,6 +526,7 @@ internal class FakeAssistantSource : AssistantDataSource {
     var providerTestOk = true
     var assistantEnabled = true
     var savedProvider: AIProviderConfigRequest? = null
+    private var savedProfile: AIProviderConfigDTO? = null
     var failSend = false
     var reviewed: AICaptureParseRequest? = null
     var reviewConflicts: List<CaptureConflict> = emptyList()
@@ -546,19 +547,31 @@ internal class FakeAssistantSource : AssistantDataSource {
         sent = request
         return events
     }
-    override suspend fun capabilities() = ApiResult.Success(AICaptureCapabilitiesResponse(AICaptureCapabilitiesResponse.ConfigSource.system_default, assistantEnabled, 3, 3145728, 60, 3145728, AICaptureCapabilitiesResponse.Provider.gemini, listOf("audio/mp4"), true, true, true, true))
+    override suspend fun capabilities(): ApiResult<AICaptureCapabilitiesResponse> {
+        val active = savedProfile?.takeIf { it.isActive }
+        return ApiResult.Success(AICaptureCapabilitiesResponse(
+            if (active == null) AICaptureCapabilitiesResponse.ConfigSource.system_default else AICaptureCapabilitiesResponse.ConfigSource.user_profile,
+            assistantEnabled, 3, 3145728, 60, 3145728, AICaptureCapabilitiesResponse.Provider.gemini, listOf("audio/mp4"), true, true, true, true,
+            activeProfileId = active?.id, activeProfileName = active?.name,
+        ))
+    }
     override suspend fun sessions() = ApiResult.Success(AssistantSessionListResponse(listOf(conversation)))
     var failCreate = false
     override suspend fun createSession(): ApiResult<AssistantSessionDTO> = if (failCreate) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(conversation)
     override suspend fun deleteSession(id: UUID) = ApiResult.Success(Unit)
     override suspend fun messages(id: UUID) = ApiResult.Success(AssistantMessageListResponse(listOf(if (oldHistory) history.copy(createdAt = OffsetDateTime.now().minusMinutes(10)) else history)))
-    override suspend fun send(id: UUID, request: AssistantSendMessageRequest): ApiResult<AssistantSendMessageResponse> { sendCalls++; sent = request; sendDelay?.let { withContext(NonCancellable) { it.await() } }; return if (failSend) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(AssistantSendMessageResponse(listOf(proposal), message, emptyList(), message.copy(role = AssistantMessageDTO.Role.user))) }
+    override suspend fun send(id: UUID, request: AssistantSendMessageRequest): ApiResult<AssistantSendMessageResponse> { sendCalls++; sent = request; sendDelay?.let { withContext(NonCancellable) { it.await() } }; return if (failSend) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(AssistantSendMessageResponse(listOf(proposal), message, emptyList(), message.copy(id = UUID.randomUUID(), role = AssistantMessageDTO.Role.user))) }
     override suspend fun mark(session: UUID, message: UUID, proposal: UUID, request: AssistantUpdateProposalRequest): ApiResult<AssistantActionProposal> { marks++; return if (failMark) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(history.actionProposals.first { it.id == proposal }.copy(status = AssistantActionProposal.Status.entries.first { it.value == request.status.value }, appliedResourceId = request.appliedResourceId ?: history.actionProposals.first { it.id == proposal }.appliedResourceId)) }
     override suspend fun execute(command: AssistantCommand, key: String): ApiResult<UUID> { executions++; executionKeys += key; executionCommands += command; concurrentExecutions++; maxConcurrentExecutions = maxOf(maxConcurrentExecutions, concurrentExecutions); executeDelay?.let { withContext(NonCancellable) { it.await() } }; yield(); concurrentExecutions--; if (timeoutExecution) return ApiResult.HttpError(408, null, "timeout"); if (key in failExecutionKeys) return ApiResult.HttpError(409, null, "精确冲突"); return if (uncertainExecution) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(UUID.randomUUID()) }
-    override suspend fun providers() = ApiResult.Success(AIProviderListResponse(AIProviderListResponse.ConfigSource.system_default, emptyList(), true))
+    override suspend fun providers() = ApiResult.Success(AIProviderListResponse(
+        if (savedProfile?.isActive == true) AIProviderListResponse.ConfigSource.user_profile else AIProviderListResponse.ConfigSource.system_default,
+        listOfNotNull(savedProfile), true,
+    ))
     override suspend fun saveProvider(id: UUID?, request: AIProviderConfigRequest): ApiResult<AIProviderConfigDTO> {
         savedProvider = request
-        return ApiResult.Success(AIProviderConfigDTO(apiKeyMask = "***", asrApiKeyMask = "", asrBaseUrl = "", asrModel = "", baseUrl = request.baseUrl, createdAt = OffsetDateTime.now(), id = id ?: UUID.randomUUID(), isActive = request.activate == true, model = request.model, name = request.name, providerKind = AIProviderConfigDTO.ProviderKind.entries.first { it.value == request.providerKind.value }, supportsAudio = request.supportsAudio == true, supportsVision = request.supportsVision == true, updatedAt = OffsetDateTime.now()))
+        val profile = AIProviderConfigDTO(apiKeyMask = "***", asrApiKeyMask = "", asrBaseUrl = "", asrModel = "", baseUrl = request.baseUrl, createdAt = OffsetDateTime.now(), id = id ?: UUID.randomUUID(), isActive = request.activate == true, model = request.model, name = request.name, providerKind = AIProviderConfigDTO.ProviderKind.entries.first { it.value == request.providerKind.value }, supportsAudio = request.supportsAudio == true, supportsVision = request.supportsVision == true, updatedAt = OffsetDateTime.now())
+        savedProfile = profile
+        return ApiResult.Success(profile)
     }
     override suspend fun deleteProvider(id: UUID) = ApiResult.Success(Unit)
     override suspend fun activateProvider(id: UUID?): ApiResult<Unit> { activated = id; return ApiResult.Success(Unit) }

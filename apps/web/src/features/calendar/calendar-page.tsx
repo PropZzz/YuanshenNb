@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ShieldCheck } from "@/components/ui/reference-icons";
@@ -98,6 +100,12 @@ export function CalendarPage() {
     ? params.get("view")
     : defaultView) as CalendarView;
   const ganttScale = params.get("scale") === "day" ? "day" : "week";
+  const previousView = useRef<CalendarView>(view);
+  const viewOrder: Record<CalendarView, number> = { day: 0, week: 1, month: 2, gantt: 3 };
+  const transitionDirection = viewOrder[view] >= viewOrder[previousView.current] ? 1 : -1;
+  useEffect(() => {
+    previousView.current = view;
+  }, [view]);
 
   const [selectionError, setSelectionError] = useState("");
   const [editing, setEditing] = useState<ApiComponents["ScheduleItemDTO"]>();
@@ -334,7 +342,7 @@ export function CalendarPage() {
           onStageChange={setRescuePreview}
         />
 
-        <div className="calendar-map-column">
+        <div className="calendar-map-column calendar-map-transition">
           {schedule.isPending ? (
             <div className="surface-card">
               <LoadingState label="正在读取时间地图" />
@@ -345,56 +353,73 @@ export function CalendarPage() {
             </div>
           ) : (
             <>
-              {view === "month" ? (
-                <MonthMap
-                  onOpenDay={date => navigateCalendar({ day: date, view: "day" })}
-                  selectedDay={day}
-                  days={days}
-                  items={schedule.data.items}
-                  timezone={timezone}
-                  options={displayOptions.options}
-                  onSelectDay={setDay}
-                  onEdit={openDetail}
-                  onCreate={createAt}
-                />
-              ) : view === "gantt" ? (
-                <GanttMap
-                  selectedDay={day}
-                  days={days}
-                  items={schedule.data.items}
-                  timezone={timezone}
-                  ganttScale={ganttScale}
-                  options={displayOptions.options}
-                  onScaleChange={setGanttScale}
-                  onSelectDay={setDay}
-                  onEdit={openDetail}
-                  onCreate={createAt}
-                />
-              ) : (
-                <TimeMap
-                  highlightItemId={savedFocus?.ownerId === ownerId && savedFocus?.epoch === sessionEpoch ? savedFocus?.itemId : undefined}
-                  highlightRequestId={savedFocus?.id}
-                  selectedDay={day}
-                  onSelectDay={setDay}
-                  days={days}
-                  items={schedule.data.items}
-                  timezone={timezone}
-                  energy={energy.data}
-                  showEnergy={displayOptions.options.energyBands}
-                  options={displayOptions.options}
-                  onEdit={openDetail}
-                  onCreate={createAt}
-                  onMoveOrResize={(item, startAt, endAt) => moveOrResize.mutate({ item, startAt, endAt })}
-                  onRequestDelete={item => openDetail(item, true)}
-                  rescuePreview={rescuePreview}
-                />
-              )}
-              {schedule.data.items.length === 0 && view !== "gantt" && (
-                <p className="calendar-empty-note">
-                  <ShieldCheck size={13} className="inline mr-1" />
-                  这段时间尚未安排日程。在时间地图空白处点击或上下拖拽，即可快速创建安排。
-                </p>
-              )}
+            <AnimatePresence initial={false} mode="popLayout" custom={transitionDirection}>
+              <m.div
+                key={`${view}-${days[0]}-${days.length}-${ganttScale}`}
+                custom={transitionDirection}
+                className="calendar-map-transition-surface"
+                variants={{
+                  initial: (direction: number) => ({ opacity: 0, x: direction * 22, scale: 0.985 }),
+                  animate: { opacity: 1, x: 0, scale: 1 },
+                  exit: (direction: number) => ({ opacity: 0, x: direction * -16, scale: 0.99 }),
+                }}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ type: "spring", bounce: 0, visualDuration: 0.26 }}
+              >
+                {view === "month" ? (
+                  <MonthMap
+                    onOpenDay={date => navigateCalendar({ day: date, view: "day" })}
+                    selectedDay={day}
+                    days={days}
+                    items={schedule.data.items}
+                    timezone={timezone}
+                    options={displayOptions.options}
+                    onSelectDay={setDay}
+                    onEdit={openDetail}
+                    onCreate={createAt}
+                  />
+                ) : view === "gantt" ? (
+                  <GanttMap
+                    selectedDay={day}
+                    days={days}
+                    items={schedule.data.items}
+                    timezone={timezone}
+                    ganttScale={ganttScale}
+                    options={displayOptions.options}
+                    onScaleChange={setGanttScale}
+                    onSelectDay={setDay}
+                    onEdit={openDetail}
+                    onCreate={createAt}
+                  />
+                ) : (
+                  <TimeMap
+                    highlightItemId={savedFocus?.ownerId === ownerId && savedFocus?.epoch === sessionEpoch ? savedFocus?.itemId : undefined}
+                    highlightRequestId={savedFocus?.id}
+                    selectedDay={day}
+                    onSelectDay={setDay}
+                    days={days}
+                    items={schedule.data.items}
+                    timezone={timezone}
+                    energy={energy.data}
+                    showEnergy={displayOptions.options.energyBands}
+                    options={displayOptions.options}
+                    onEdit={openDetail}
+                    onCreate={createAt}
+                    onMoveOrResize={(item, startAt, endAt) => moveOrResize.mutate({ item, startAt, endAt })}
+                    onRequestDelete={item => openDetail(item, true)}
+                    rescuePreview={rescuePreview}
+                  />
+                )}
+              </m.div>
+            </AnimatePresence>
+            {schedule.data.items.length === 0 && view !== "gantt" && (
+              <p className="calendar-empty-note">
+                <ShieldCheck size={13} className="inline mr-1" />
+                这段时间尚未安排日程。在时间地图空白处点击或上下拖拽，即可快速创建安排。
+              </p>
+            )}
             </>
           )}
         </div>

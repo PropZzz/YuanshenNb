@@ -54,6 +54,16 @@
     min-width: 0;
   }
 
+  .calendar-map-transition {
+    position: relative;
+  }
+
+  .calendar-map-transition-surface {
+    width: 100%;
+    min-width: 0;
+    transform-origin: center top;
+  }
+
   .time-map {
     min-width: 0;
     max-width: 100%;
