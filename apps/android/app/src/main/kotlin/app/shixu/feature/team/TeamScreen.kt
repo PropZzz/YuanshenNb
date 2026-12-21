@@ -1,5 +1,6 @@
 package app.shixu.feature.team
 
+
 import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,7 +35,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -87,6 +87,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.delay
+import app.shixu.core.ui.components.GlacierDropdownMenu
 
 private val PRIVACY_OPTIONS =
     listOf(
@@ -189,7 +190,7 @@ fun TeamScreen(viewModel: TeamViewModel = activityHiltViewModel()) {
                         }
                     }
 
-                    DropdownMenu(
+                    GlacierDropdownMenu(
                         expanded = workspaceMenuOpen,
                         onDismissRequest = { workspaceMenuOpen = false },
                     ) {

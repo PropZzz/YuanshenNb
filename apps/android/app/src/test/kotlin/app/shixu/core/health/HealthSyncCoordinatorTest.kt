@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runTest
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -59,6 +60,7 @@ class HealthSyncCoordinatorTest {
         )
         val coordinator = HealthSyncCoordinator(
             gateway = gateway,
+            sourceNameResolver = TestHealthSourceNameResolver,
             uploadQueue = uploadQueue,
             syncPreferencesStore = prefs,
             tokenStore = tokenStore,
@@ -66,10 +68,25 @@ class HealthSyncCoordinatorTest {
         )
 
         val offlineReport = coordinator.syncNow()
+        assertEquals(2, offlineReport.recordsReadCount)
+        assertEquals(2, offlineReport.enqueuedCount)
+        assertEquals(0, offlineReport.uploadedCount)
+        assertTrue(offlineReport.readAttempted)
+        assertTrue(offlineReport.uploadAttempted)
         assertTrue(offlineReport.flushResult is BiometricFlushResult.RetryableFailure)
         assertEquals(2, queueStore.countPending())
         assertEquals("tok-1", prefs.readMetadata().healthConnectChangesToken)
         assertTrue(prefs.readMetadata().initialHistorySynced)
+
+        val statusOnlyReport = coordinator.refreshStatusOnly()
+        assertTrue(statusOnlyReport.readAttempted)
+        assertEquals(2, statusOnlyReport.recordsReadCount)
+        assertEquals(2, statusOnlyReport.enqueuedCount)
+        assertEquals(0, statusOnlyReport.uploadedCount)
+        assertEquals(2, statusOnlyReport.pendingQueueCount)
+        assertEquals(offlineReport.summary, statusOnlyReport.summary)
+        assertTrue(statusOnlyReport.uploadAttempted)
+        assertTrue(statusOnlyReport.flushResult is BiometricFlushResult.RetryableFailure)
 
         // 恢复网络后再次同步：Changes 返回 1 条新记录，共 3 条幂等上传（保留原 externalId）
         api.failWithIoException = false
@@ -80,6 +97,9 @@ class HealthSyncCoordinatorTest {
 
         val onlineReport = coordinator.syncNow()
         assertTrue(onlineReport.flushResult is BiometricFlushResult.Success)
+        assertEquals(1, onlineReport.recordsReadCount)
+        // Flush also uploads the two records retained from the earlier offline attempt.
+        assertEquals(3, onlineReport.uploadedCount)
         assertEquals(0, queueStore.countPending())
         assertEquals("tok-2", prefs.readMetadata().healthConnectChangesToken)
         assertEquals(listOf("hc:hr:1", "hc:hr:2", "hc:hr:3"), api.uploadedExternalIds)
@@ -108,6 +128,7 @@ class HealthSyncCoordinatorTest {
 
         val coordinator = HealthSyncCoordinator(
             gateway = gateway,
+            sourceNameResolver = TestHealthSourceNameResolver,
             uploadQueue = uploadQueue,
             syncPreferencesStore = prefs,
             tokenStore = tokenStore,
@@ -119,6 +140,160 @@ class HealthSyncCoordinatorTest {
         assertEquals(3, report.missingPermissionLabels.size)
         assertEquals("fresh-tok", prefs.readMetadata().healthConnectChangesToken)
         assertEquals(listOf("hc:fallback:1"), api.uploadedExternalIds)
+    }
+
+    @Test
+    fun availableSdkWithPermissionsAndNoRecordsReportsEmptyReadSeparately() = runTest {
+        val gateway = FakeHealthConnectGateway(
+            granted = HealthConnectPermissions.REQUIRED_PERMISSIONS,
+            rangeRecords = emptyList(),
+            nextToken = "empty-tok",
+        )
+        val coordinator = HealthSyncCoordinator(
+            gateway = gateway,
+            sourceNameResolver = TestHealthSourceNameResolver,
+            uploadQueue = BiometricUploadQueue(InMemoryBiometricQueueStore(), FakeBiometricsApi()),
+            syncPreferencesStore = createPrefsStore("empty-read"),
+            tokenStore = InMemoryTokenStore().apply { saveTokens("acc", "ref") },
+            clock = { Instant.parse("2026-11-19T08:00:00Z") },
+        )
+
+        val report = coordinator.syncNow()
+        assertEquals(HealthConnectSdkStatus.AVAILABLE, report.sdkStatus)
+        assertEquals(HealthConnectPermissions.REQUIRED_PERMISSIONS, report.grantedPermissions)
+        assertTrue(report.readAttempted)
+        assertEquals(0, report.recordsReadCount)
+        assertEquals(0, report.enqueuedCount)
+        assertEquals(0, report.uploadedCount)
+        assertFalse(report.uploadAttempted)
+        assertTrue(report.summary.contains("读取成功"))
+        assertTrue(report.summary.contains("没有新记录"))
+    }
+
+    @Test
+    fun initialReadFailureDoesNotAdvanceHistoryOrChangesToken() = runTest {
+        val prefs = createPrefsStore("read-failure")
+        val gateway = FakeHealthConnectGateway(
+            granted = HealthConnectPermissions.REQUIRED_PERMISSIONS,
+            rangeRecords = emptyList(),
+            nextToken = "must-not-save",
+        ).apply { readFailure = IOException("provider read failed") }
+        val coordinator = HealthSyncCoordinator(
+            gateway = gateway,
+            sourceNameResolver = TestHealthSourceNameResolver,
+            uploadQueue = BiometricUploadQueue(InMemoryBiometricQueueStore(), FakeBiometricsApi()),
+            syncPreferencesStore = prefs,
+            tokenStore = InMemoryTokenStore().apply { saveTokens("acc", "ref") },
+            clock = { Instant.parse("2026-11-19T08:00:00Z") },
+        )
+
+        val report = coordinator.syncNow()
+
+        assertTrue(report.readAttempted)
+        assertEquals("provider read failed", report.readError)
+        assertFalse(prefs.readMetadata().initialHistorySynced)
+        assertEquals(null, prefs.readMetadata().healthConnectChangesToken)
+    }
+
+    @Test
+    fun statusOnlySnapshotDoesNotInventAnUploadFailureWhenQueueIsPending() = runTest {
+        val queueStore = InMemoryBiometricQueueStore()
+        queueStore.enqueue(listOf(sampleEntity("hc:status-only:1", 70.0)))
+        val coordinator = HealthSyncCoordinator(
+            gateway = FakeHealthConnectGateway(
+                granted = HealthConnectPermissions.REQUIRED_PERMISSIONS + "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+                rangeRecords = emptyList(),
+                nextToken = "unused",
+            ),
+            sourceNameResolver = TestHealthSourceNameResolver,
+            uploadQueue = BiometricUploadQueue(queueStore, FakeBiometricsApi()),
+            syncPreferencesStore = createPrefsStore("status-only-pending"),
+            tokenStore = InMemoryTokenStore(),
+            clock = { Instant.parse("2026-11-19T08:00:00Z") },
+        )
+
+        val report = coordinator.refreshStatusOnly()
+
+        assertEquals(1, report.pendingQueueCount)
+        assertFalse(report.uploadAttempted)
+        assertEquals(0, report.uploadedCount)
+        assertTrue(report.flushResult is BiometricFlushResult.Empty)
+        assertEquals(HealthConnectPermissions.REQUIRED_PERMISSIONS.size, report.grantedPermissions.size)
+    }
+
+    @Test
+    fun availableSdkWithoutGrantedPermissionsDoesNotAttemptARead() = runTest {
+        val coordinator = HealthSyncCoordinator(
+            gateway = FakeHealthConnectGateway(
+                granted = emptySet(),
+                rangeRecords = listOf(sampleEntity("hc:ungranted:1", 70.0)),
+                nextToken = "must-not-read",
+            ),
+            sourceNameResolver = TestHealthSourceNameResolver,
+            uploadQueue = BiometricUploadQueue(InMemoryBiometricQueueStore(), FakeBiometricsApi()),
+            syncPreferencesStore = createPrefsStore("ungranted"),
+            tokenStore = InMemoryTokenStore().apply { saveTokens("acc", "ref") },
+            clock = { Instant.parse("2026-11-19T08:00:00Z") },
+        )
+
+        val report = coordinator.syncNow()
+
+        assertEquals(HealthConnectSdkStatus.AVAILABLE, report.sdkStatus)
+        assertTrue(report.grantedPermissions.isEmpty())
+        assertFalse(report.readAttempted)
+        assertEquals(0, report.recordsReadCount)
+        assertTrue(report.missingPermissionLabels.isNotEmpty())
+        assertTrue(report.summary.contains("尚未开启健康数据权限"))
+    }
+
+    @Test
+    fun nullChangesTokenDoesNotMarkInitialHistoryComplete() = runTest {
+        val prefs = createPrefsStore("null-token")
+        val gateway = FakeHealthConnectGateway(
+            granted = HealthConnectPermissions.REQUIRED_PERMISSIONS,
+            rangeRecords = listOf(sampleEntity("hc:no-token:1", 70.0)),
+            nextToken = "unused-token",
+        ).apply { changesTokenResult = null }
+        val coordinator = HealthSyncCoordinator(
+            gateway = gateway,
+            sourceNameResolver = TestHealthSourceNameResolver,
+            uploadQueue = BiometricUploadQueue(InMemoryBiometricQueueStore(), FakeBiometricsApi()),
+            syncPreferencesStore = prefs,
+            tokenStore = InMemoryTokenStore().apply { saveTokens("acc", "ref") },
+            clock = { Instant.parse("2026-11-19T08:00:00Z") },
+        )
+
+        val report = coordinator.syncNow()
+
+        assertEquals(1, report.recordsReadCount)
+        assertTrue(report.readError.orEmpty().contains("未返回令牌"))
+        assertFalse(prefs.readMetadata().initialHistorySynced)
+        assertEquals(null, prefs.readMetadata().healthConnectChangesToken)
+    }
+
+    @Test
+    fun changesTokenExceptionDoesNotMarkInitialHistoryComplete() = runTest {
+        val prefs = createPrefsStore("token-failure")
+        val gateway = FakeHealthConnectGateway(
+            granted = HealthConnectPermissions.REQUIRED_PERMISSIONS,
+            rangeRecords = listOf(sampleEntity("hc:token-failure:1", 70.0)),
+            nextToken = "unused-token",
+        ).apply { changesTokenFailure = IOException("provider token failed") }
+        val coordinator = HealthSyncCoordinator(
+            gateway = gateway,
+            sourceNameResolver = TestHealthSourceNameResolver,
+            uploadQueue = BiometricUploadQueue(InMemoryBiometricQueueStore(), FakeBiometricsApi()),
+            syncPreferencesStore = prefs,
+            tokenStore = InMemoryTokenStore().apply { saveTokens("acc", "ref") },
+            clock = { Instant.parse("2026-11-19T08:00:00Z") },
+        )
+
+        val report = coordinator.syncNow()
+
+        assertEquals(1, report.recordsReadCount)
+        assertTrue(report.readError.orEmpty().contains("provider token failed"))
+        assertFalse(prefs.readMetadata().initialHistorySynced)
+        assertEquals(null, prefs.readMetadata().healthConnectChangesToken)
     }
 
     @Test
@@ -218,6 +393,9 @@ private class FakeHealthConnectGateway(
     private val rangeRecords: List<PendingBiometricEntity>,
     private val nextToken: String,
 ) : HealthConnectGateway {
+    var readFailure: Throwable? = null
+    var changesTokenResult: String? = nextToken
+    var changesTokenFailure: Throwable? = null
     var changesResult: HealthChangesResult = HealthChangesResult.Success(emptyList(), nextToken)
 
     override fun sdkStatus(): HealthConnectSdkStatus = HealthConnectSdkStatus.AVAILABLE
@@ -228,12 +406,23 @@ private class FakeHealthConnectGateway(
         start: Instant,
         end: Instant,
         grantedPermissions: Set<String>,
-    ): List<PendingBiometricEntity> = rangeRecords
+    ): List<PendingBiometricEntity> {
+        readFailure?.let { throw it }
+        return rangeRecords
+    }
 
-    override suspend fun getChangesToken(grantedPermissions: Set<String>): String = nextToken
+    override suspend fun getChangesToken(grantedPermissions: Set<String>): String? {
+        changesTokenFailure?.let { throw it }
+        return changesTokenResult
+    }
 
     override suspend fun getChanges(token: String, grantedPermissions: Set<String>): HealthChangesResult =
         changesResult
+}
+
+private object TestHealthSourceNameResolver : HealthConnectSourceNameResolver {
+    override fun resolve(packageNames: Set<String>): List<String> =
+        HealthConnectSourceNames.resolve(packageNames) { it }
 }
 
 private class FakeBiometricsApi : BiometricsApi {

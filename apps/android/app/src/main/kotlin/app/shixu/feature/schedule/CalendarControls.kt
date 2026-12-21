@@ -1,5 +1,6 @@
 package app.shixu.feature.schedule
 
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -40,7 +41,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,6 +81,7 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import app.shixu.core.ui.components.GlacierDropdownMenu
 
 internal val chineseDay: DateTimeFormatter =
     DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE)
@@ -153,7 +154,7 @@ internal fun CalendarToolbar(
                 IconButton(onClick = { showingActions = true }, modifier = Modifier.size(44.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, "更多日程操作")
                 }
-                DropdownMenu(showingActions, { showingActions = false }) {
+                GlacierDropdownMenu(showingActions, { showingActions = false }) {
                     DropdownMenuItem(
                         text = { Text("紧急救援") },
                         leadingIcon = { Icon(Icons.Outlined.Bolt, null) },

@@ -1,10 +1,10 @@
 package app.shixu.feature.focus
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import app.shixu.core.ui.components.GlacierAlertDialog
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -16,7 +16,7 @@ fun FocusAutoStartPrompt(prompt: UpcomingAutoStartPrompt?, autoStartEnabled: Boo
  val fmt = DateTimeFormatter.ofPattern("HH:mm")
  val category = when (prompt.item.category.value) { "deep_work" -> "深度工作"; "meeting" -> "协同会议"; "urgent" -> "紧急任务"; else -> "日常事务" }
  val load = when (prompt.item.cognitiveLoad.value) { "high" -> "高认知负荷"; "medium" -> "中等负荷"; else -> "轻量任务" }
- AlertDialog(
+ GlacierAlertDialog(
   onDismissRequest = onSkip,
   title = { Text(if (prompt.error != null) "自动开始失败" else "日程专注提示") },
   text = { Column {
@@ -32,7 +32,23 @@ fun FocusAutoStartPrompt(prompt: UpcomingAutoStartPrompt?, autoStartEnabled: Boo
    })
    prompt.error?.let { Text(it + "，请手动重试。") }
   } },
-  confirmButton = { TextButton(onClick = onStart) { Text(if (prompt.conflict) "结束当前并切换开始新日程" else if (prompt.error != null) "手动重试开始" else "立即开始") } },
-  dismissButton = { TextButton(onClick = onSkip) { Text(if (prompt.conflict) "继续当前（跳过本次自动开始）" else if (prompt.late) "暂不开始" else "跳过本次自动开始") } },
+  confirmButton = {
+   TextButton(onClick = onStart) {
+    Text(
+     if (prompt.conflict) "结束并切换" else if (prompt.error != null) "手动重试" else "立即开始",
+     maxLines = 1,
+     softWrap = false,
+    )
+   }
+  },
+  dismissButton = {
+   TextButton(onClick = onSkip) {
+    Text(
+     if (prompt.conflict) "继续当前" else if (prompt.late) "暂不开始" else "跳过本次",
+     maxLines = 1,
+     softWrap = false,
+    )
+   }
+  },
  )
 }

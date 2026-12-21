@@ -1,5 +1,6 @@
 package app.shixu.feature.assistant
 
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -22,6 +23,7 @@ import app.shixu.core.network.generated.models.AIProviderListResponse
 import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.GlacierDropdownMenu
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -57,8 +59,17 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
-                    OutlinedButton(onClick = { viewModel.activateProvider(null) }, enabled = !busy, shape = CircleShape) {
-                        Text(if (state.providers?.systemDefaultAvailable == true) "切回默认服务" else "使用默认服务（未配置）")
+                    OutlinedButton(
+                        onClick = { viewModel.activateProvider(null) },
+                        enabled = !busy,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (state.providers?.systemDefaultAvailable == true) "切回默认服务" else "使用默认服务（未配置）",
+                            maxLines = 1,
+                            softWrap = false,
+                        )
                     }
                 }
             }
@@ -112,29 +123,29 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                             ).joinToString(" · ").ifBlank { "文字" }
                             ProviderCapability(capsText)
                         }
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Button(
                                 onClick = { viewModel.activateProvider(profile.id) },
                                 enabled = !busy && !profile.isActive,
                                 shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                            ) { Text(if (profile.isActive) "使用中" else "启用") }
+                            ) { Text(if (profile.isActive) "使用中" else "启用", maxLines = 1, softWrap = false) }
                             OutlinedButton(
                                 onClick = { viewModel.editProvider(profile); editing = true; showKey = false; showAsrKey = false; showAsr = false },
                                 enabled = !busy,
                                 shape = CircleShape,
-                            ) { Text("编辑") }
+                            ) { Text("编辑", maxLines = 1, softWrap = false) }
                             Box {
                                 OutlinedButton(
                                     onClick = { moreMenuOpen = true },
                                     enabled = !busy,
                                     shape = CircleShape,
-                                ) { Text("更多") }
-                                DropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
+                                ) { Text("更多", maxLines = 1, softWrap = false) }
+                                GlacierDropdownMenu(expanded = moreMenuOpen, onDismissRequest = { moreMenuOpen = false }) {
                                     DropdownMenuItem(
                                         text = { Text("测试连接") },
                                         onClick = { moreMenuOpen = false; viewModel.testProvider(profile.id) },
@@ -188,7 +199,7 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                         Row(verticalAlignment = Alignment.CenterVertically) { Text("支持图片", Modifier.weight(1f)); Switch(form.supportsVision, { enabled -> viewModel.updateForm { it.copy(supportsVision = enabled) } }, enabled = !busy, modifier = Modifier.semantics { contentDescription = "支持图片" }) }
                         Row(verticalAlignment = Alignment.CenterVertically) { Text("支持语音输入", Modifier.weight(1f)); Switch(form.supportsAudio, { enabled -> viewModel.updateForm { it.copy(supportsAudio = enabled) } }, enabled = !busy, modifier = Modifier.semantics { contentDescription = "支持语音输入" }) }
                         TextButton(onClick = { showAsr = !showAsr; showAsrKey = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                            Text("${if (showAsr) "收起" else "展开"}语音识别补充设置（可选）", Modifier.weight(1f))
+                            Text("语音识别设置", Modifier.weight(1f), maxLines = 1, softWrap = false)
                             Icon(if (showAsr) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
                         }
                         if (!showAsr && form.asrBaseUrl.isNotBlank()) Text("已配置语音识别补充设置，展开可修改。", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)

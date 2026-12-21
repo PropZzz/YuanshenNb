@@ -105,12 +105,14 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
             }
             if (state.availability.isNotEmpty())
                 MemberIntersectionTimeline(state.availability, state.userZoneId, best, now)
-            Row(
+            Column(
                 Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     recs
                         .filter { it.rank != best?.rank }
                         .take(2)
@@ -133,12 +135,15 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
                                         MaterialTheme.typography.labelSmall.merge(
                                             TabularNumeralStyle
                                         ),
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                         }
                 }
                 Button(
                     onClick = { if (best == null) onOpenWizard() else onUse(best.rank) },
+                    modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape,
                     colors =
                         ButtonDefaults.buttonColors(
@@ -149,6 +154,8 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
                     Text(
                         if (best == null) "测算最佳窗口" else "选用此时段",
                         style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        softWrap = false,
                     )
                 }
             }

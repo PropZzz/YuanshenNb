@@ -50,32 +50,28 @@ class AndroidHealthConnectGateway @Inject constructor(
         end: Instant,
         grantedPermissions: Set<String>,
     ): List<PendingBiometricEntity> {
-        val client = getClientOrNull() ?: return emptyList()
+        val client = getClientOrNull() ?: error("系统健康服务不可用，无法读取记录")
         val grantedTypes = HealthConnectPermissions.grantedRecordTypes(grantedPermissions)
-        if (grantedTypes.isEmpty()) return emptyList()
+        check(grantedTypes.isNotEmpty()) { "没有可读取的健康记录类型" }
 
         val timeRange = TimeRangeFilter.between(start, end)
         val collected = mutableListOf<PendingBiometricEntity>()
         for (recordType in grantedTypes) {
-            // 仅读取已授权的记录类型，用户撤销部分权限时不崩溃
-            collected += runCatching {
-                readAllPages(client, recordType, timeRange)
-            }.getOrDefault(emptyList())
+            // 只读取已授权的记录类型。读取失败必须向 coordinator 传播，不能伪装成空数据。
+            collected += readAllPages(client, recordType, timeRange)
         }
         return collected
     }
 
     override suspend fun getChangesToken(grantedPermissions: Set<String>): String? {
-        val client = getClientOrNull() ?: return null
+        val client = getClientOrNull() ?: error("系统健康服务不可用")
         val grantedTypes = HealthConnectPermissions.grantedRecordTypes(grantedPermissions)
-        if (grantedTypes.isEmpty()) return null
-        return runCatching {
-            client.getChangesToken(ChangesTokenRequest(recordTypes = grantedTypes))
-        }.getOrNull()
+        check(grantedTypes.isNotEmpty()) { "没有可读取的健康记录类型" }
+        return client.getChangesToken(ChangesTokenRequest(recordTypes = grantedTypes))
     }
 
     override suspend fun getChanges(token: String, grantedPermissions: Set<String>): HealthChangesResult {
-        val client = getClientOrNull() ?: return HealthChangesResult.Success(emptyList(), token)
+        val client = getClientOrNull() ?: return HealthChangesResult.Failure("系统健康服务不可用")
         val grantedTypes = HealthConnectPermissions.grantedRecordTypes(grantedPermissions)
         var currentToken = token
         val collected = mutableListOf<PendingBiometricEntity>()

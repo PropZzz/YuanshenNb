@@ -28,9 +28,10 @@ class HealthSyncWorker(
             HealthSyncWorkerEntryPoint::class.java,
         )
         val report = entryPoint.healthSyncCoordinator().syncNow()
-        return when (report.flushResult) {
-            is BiometricFlushResult.RetryableFailure -> Result.retry()
-            else -> Result.success()
+        return if (report.readError != null || report.flushResult is BiometricFlushResult.RetryableFailure) {
+            Result.retry()
+        } else {
+            Result.success()
         }
     }
 }

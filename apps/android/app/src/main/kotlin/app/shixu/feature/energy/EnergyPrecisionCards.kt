@@ -56,7 +56,7 @@ internal fun EnergyHeaderStrip(
                     containerColor = LocalShixuGlassTokens.current.glassFill
                 ),
         ) {
-            Text("周期复盘")
+            Text("周期复盘", maxLines = 1, softWrap = false)
             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp))
         }
     }

@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
@@ -22,8 +24,16 @@ data class HealthSyncReport(
     val sdkStatus: HealthConnectSdkStatus,
     val grantedPermissions: Set<String>,
     val missingPermissionLabels: List<String>,
+    /** Number of mapped samples returned by Health Connect during this sync. */
+    val recordsReadCount: Int,
+    val readAttempted: Boolean,
+    val pendingQueueCount: Int,
+    val uploadAttempted: Boolean,
     val enqueuedCount: Int,
     val flushResult: BiometricFlushResult,
+    val uploadedCount: Int,
+    val sourceAppNames: List<String>,
+    val readError: String?,
     val usedFallback48h: Boolean,
     val syncedAtEpochMs: Long,
     val summary: String,
@@ -35,6 +45,7 @@ data class HealthSyncReport(
 @Singleton
 class HealthSyncCoordinator @Inject constructor(
     private val gateway: HealthConnectGateway,
+    private val sourceNameResolver: HealthConnectSourceNameResolver,
     private val uploadQueue: BiometricUploadQueue,
     private val syncPreferencesStore: SyncPreferencesStore,
     private val tokenStore: TokenStore,
@@ -56,21 +67,29 @@ class HealthSyncCoordinator @Inject constructor(
     suspend fun refreshStatusOnly(): HealthSyncReport {
         val status = gateway.sdkStatus()
         val granted = if (status == HealthConnectSdkStatus.AVAILABLE) {
-            gateway.getGrantedPermissions()
+            gateway.getGrantedPermissions().intersect(HealthConnectPermissions.REQUIRED_PERMISSIONS)
         } else {
             emptySet()
         }
         val missing = HealthConnectPermissions.missingPermissionLabels(granted)
         val pending = uploadQueue.pendingCount()
+        val previous = _lastSyncReport.value
         val report = HealthSyncReport(
             sdkStatus = status,
             grantedPermissions = granted,
             missingPermissionLabels = missing,
-            enqueuedCount = 0,
-            flushResult = if (pending == 0) BiometricFlushResult.Empty else BiometricFlushResult.RetryableFailure("待同步 $pending 条", pending),
-            usedFallback48h = false,
-            syncedAtEpochMs = clock().toEpochMilli(),
-            summary = buildStatusSummary(status, granted, missing, pending),
+            recordsReadCount = previous?.recordsReadCount ?: 0,
+            readAttempted = previous?.readAttempted ?: false,
+            pendingQueueCount = pending,
+            enqueuedCount = previous?.enqueuedCount ?: 0,
+            uploadAttempted = previous?.uploadAttempted ?: false,
+            flushResult = previous?.flushResult ?: BiometricFlushResult.Empty,
+            uploadedCount = previous?.uploadedCount ?: 0,
+            sourceAppNames = previous?.sourceAppNames.orEmpty(),
+            readError = previous?.readError,
+            usedFallback48h = previous?.usedFallback48h ?: false,
+            syncedAtEpochMs = previous?.syncedAtEpochMs ?: clock().toEpochMilli(),
+            summary = previous?.summary ?: buildStatusSummary(status, granted, missing, pending),
         )
         _lastSyncReport.value = report
         return report
@@ -88,26 +107,58 @@ class HealthSyncCoordinator @Inject constructor(
 
         var metadata = syncPreferencesStore.readMetadata()
         var enqueuedCount = 0
+        var recordsReadCount = 0
+        var readAttempted = false
+        val sourcePackages = mutableSetOf<String>()
+        var readError: String? = null
         var usedFallback48h = false
         var updatedToken = metadata.healthConnectChangesToken
         var initialSynced = metadata.initialHistorySynced
 
         if (status == HealthConnectSdkStatus.AVAILABLE && granted.isNotEmpty()) {
             if (!metadata.initialHistorySynced || metadata.healthConnectChangesToken.isNullOrBlank()) {
+                readAttempted = true
                 val start14d = now.minus(INITIAL_BASELINE_DAYS, ChronoUnit.DAYS)
                 val records = runCatching {
                     gateway.readRecordsInRange(start14d, now, granted)
-                }.getOrDefault(emptyList())
-                enqueuedCount += uploadQueue.enqueue(records)
-                updatedToken = gateway.getChangesToken(granted)
-                initialSynced = true
+                }
+                if (records.isFailure) {
+                    readError = records.exceptionOrNull()?.message ?: "读取健康记录失败"
+                } else {
+                    val samples = records.getOrThrow()
+                    recordsReadCount = samples.size
+                    sourcePackages += samples.mapNotNull(::originPackage)
+                    val enqueueResult = runCatching { uploadQueue.enqueue(samples) }
+                    if (enqueueResult.isFailure) {
+                        readError = "加入本地上传队列失败：${enqueueResult.exceptionOrNull()?.message ?: "未知错误"}"
+                    } else {
+                        enqueuedCount += enqueueResult.getOrThrow()
+                        val tokenResult = runCatching { gateway.getChangesToken(granted) }
+                        when {
+                            tokenResult.isFailure -> readError = "获取变更令牌失败：${tokenResult.exceptionOrNull()?.message ?: "未知错误"}"
+                            tokenResult.getOrNull().isNullOrBlank() -> readError = "获取变更令牌失败：系统未返回令牌"
+                            else -> {
+                                updatedToken = tokenResult.getOrThrow()
+                                initialSynced = true
+                            }
+                        }
+                    }
+                }
             } else {
+                readAttempted = true
                 when (val changes = runCatching {
                     gateway.getChanges(metadata.healthConnectChangesToken!!, granted)
-                }.getOrElse { HealthChangesResult.TokenExpired }) {
+                }.getOrElse { HealthChangesResult.Failure(it.message ?: "读取健康变更失败") }) {
                     is HealthChangesResult.Success -> {
-                        enqueuedCount += uploadQueue.enqueue(changes.samples)
-                        updatedToken = changes.nextToken
+                        recordsReadCount += changes.samples.size
+                        sourcePackages += changes.samples.mapNotNull(::originPackage)
+                        val enqueueResult = runCatching { uploadQueue.enqueue(changes.samples) }
+                        if (enqueueResult.isFailure) {
+                            readError = "加入本地上传队列失败：${enqueueResult.exceptionOrNull()?.message ?: "未知错误"}"
+                        } else {
+                            enqueuedCount += enqueueResult.getOrThrow()
+                            updatedToken = changes.nextToken
+                        }
                     }
 
                     HealthChangesResult.TokenExpired -> {
@@ -115,15 +166,35 @@ class HealthSyncCoordinator @Inject constructor(
                         val start48h = now.minus(EXPIRED_FALLBACK_HOURS, ChronoUnit.HOURS)
                         val fallbackRecords = runCatching {
                             gateway.readRecordsInRange(start48h, now, granted)
-                        }.getOrDefault(emptyList())
-                        enqueuedCount += uploadQueue.enqueue(fallbackRecords)
-                        updatedToken = gateway.getChangesToken(granted)
+                        }
+                        if (fallbackRecords.isFailure) {
+                            readError = fallbackRecords.exceptionOrNull()?.message ?: "回补健康记录失败"
+                        } else {
+                            val samples = fallbackRecords.getOrThrow()
+                            recordsReadCount = samples.size
+                            sourcePackages += samples.mapNotNull(::originPackage)
+                            val enqueueResult = runCatching { uploadQueue.enqueue(samples) }
+                            if (enqueueResult.isFailure) {
+                                readError = "加入本地上传队列失败：${enqueueResult.exceptionOrNull()?.message ?: "未知错误"}"
+                            } else {
+                                enqueuedCount += enqueueResult.getOrThrow()
+                                val tokenResult = runCatching { gateway.getChangesToken(granted) }
+                                when {
+                                    tokenResult.isFailure -> readError = "获取变更令牌失败：${tokenResult.exceptionOrNull()?.message ?: "未知错误"}"
+                                    tokenResult.getOrNull().isNullOrBlank() -> readError = "获取变更令牌失败：系统未返回令牌"
+                                    else -> updatedToken = tokenResult.getOrThrow()
+                                }
+                            }
+                        }
                     }
+
+                    is HealthChangesResult.Failure -> readError = changes.message
                 }
             }
         }
 
         val hasCredentials = !tokenStore.accessToken().isNullOrBlank() || !tokenStore.refreshToken().isNullOrBlank()
+        val uploadAttempted = hasCredentials && uploadQueue.pendingCount() > 0
         val flushResult = if (hasCredentials) {
             uploadQueue.flushPending()
         } else {
@@ -135,6 +206,7 @@ class HealthSyncCoordinator @Inject constructor(
             _latestSyncedEnergy.tryEmit(flushResult.latestEnergy)
         }
 
+        val pendingQueueCount = uploadQueue.pendingCount()
         val summary = buildSyncSummary(
             status = status,
             granted = granted,
@@ -142,6 +214,8 @@ class HealthSyncCoordinator @Inject constructor(
             enqueuedCount = enqueuedCount,
             flushResult = flushResult,
             usedFallback48h = usedFallback48h,
+            recordsReadCount = recordsReadCount,
+            readError = readError,
         )
 
         syncPreferencesStore.updateHealthConnectSync(
@@ -155,8 +229,15 @@ class HealthSyncCoordinator @Inject constructor(
             sdkStatus = status,
             grantedPermissions = granted,
             missingPermissionLabels = missing,
+            recordsReadCount = recordsReadCount,
+            readAttempted = readAttempted,
+            pendingQueueCount = pendingQueueCount,
+            uploadAttempted = uploadAttempted,
             enqueuedCount = enqueuedCount,
             flushResult = flushResult,
+            uploadedCount = (flushResult as? BiometricFlushResult.Success)?.let { it.acceptedCount + it.deduplicatedCount } ?: 0,
+            sourceAppNames = sourceNameResolver.resolve(sourcePackages),
+            readError = readError,
             usedFallback48h = usedFallback48h,
             syncedAtEpochMs = now.toEpochMilli(),
             summary = summary,
@@ -175,8 +256,8 @@ class HealthSyncCoordinator @Inject constructor(
         status == HealthConnectSdkStatus.UPDATE_REQUIRED -> "系统健康服务需要更新后使用"
         granted.isEmpty() -> "尚未开启健康数据读取权限"
         missing.isNotEmpty() -> "已开启 ${granted.size}/5 项权限（未开启：${missing.joinToString("、")}）"
-        pending > 0 -> "健康数据已连接，有 $pending 条记录待同步"
-        else -> "健康数据已连接"
+        pending > 0 -> "健康服务可用，已授权 ${granted.size}/5 项；$pending 条待上传"
+        else -> "健康服务可用，已授权 ${granted.size}/5 项；尚未执行读取"
     }
 
     private fun buildSyncSummary(
@@ -186,18 +267,35 @@ class HealthSyncCoordinator @Inject constructor(
         enqueuedCount: Int,
         flushResult: BiometricFlushResult,
         usedFallback48h: Boolean,
+        recordsReadCount: Int,
+        readError: String?,
     ): String {
         if (status != HealthConnectSdkStatus.AVAILABLE) return "系统健康服务暂不可用"
         if (granted.isEmpty()) return "尚未开启健康数据权限"
+        if (readError != null) {
+            val uploadSummary = when (flushResult) {
+                BiometricFlushResult.Empty -> "队列没有可上传样本"
+                BiometricFlushResult.Unauthenticated -> "未登录，队列未上传"
+                is BiometricFlushResult.Success -> "队列上传确认 ${flushResult.acceptedCount + flushResult.deduplicatedCount} 条"
+                is BiometricFlushResult.RetryableFailure -> "队列仍有 ${flushResult.remainingPendingCount} 条待上传"
+            }
+            return "健康数据读取流程失败：$readError；$uploadSummary"
+        }
         val syncPart = when (flushResult) {
-            BiometricFlushResult.Empty -> if (enqueuedCount > 0) "已读取最新健康数据" else "已是最新状态"
+            BiometricFlushResult.Empty -> if (recordsReadCount > 0) "读取成功，读到 $recordsReadCount 条样本，队列已清空" else "读取成功，当前时间范围内没有新记录"
             BiometricFlushResult.Unauthenticated -> "请先登录后再同步"
-            is BiometricFlushResult.Success -> "已同步健康数据"
-            is BiometricFlushResult.RetryableFailure -> "暂存本地，将在联网后自动同步"
+            is BiometricFlushResult.Success -> "已读到 $recordsReadCount 条样本，本次新增入队 $enqueuedCount 条，队列上传确认 ${flushResult.acceptedCount + flushResult.deduplicatedCount} 条"
+            is BiometricFlushResult.RetryableFailure -> "已读到 $recordsReadCount 条样本，本次新增入队 $enqueuedCount 条；${flushResult.remainingPendingCount} 条待上传"
         }
         val missingPart = if (missing.isNotEmpty()) "（未开启：${missing.joinToString("、")}）" else ""
         return "$syncPart$missingPart"
     }
+
+    private fun originPackage(entity: app.shixu.core.database.PendingBiometricEntity): String? =
+        runCatching {
+            ShixuJson.json.parseToJsonElement(entity.metadataJson ?: "")
+                .jsonObject["origin"]?.jsonPrimitive?.content
+        }.getOrNull()?.takeIf(String::isNotBlank)
 
     private companion object {
         const val INITIAL_BASELINE_DAYS = 14L
