@@ -1,7 +1,7 @@
 package app.shixu.feature.schedule
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -85,8 +86,6 @@ import app.shixu.core.ui.components.LocalShixuDockBottomPadding
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.liquidPressScale
 import app.shixu.core.ui.components.rememberReducedMotion
-import app.shixu.core.ui.components.workbenchSlideIn
-import app.shixu.core.ui.components.workbenchSlideOut
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import app.shixu.feature.assistant.AssistantLaunchRequest
@@ -399,28 +398,34 @@ private fun CalendarDiagram(
     onOpenItem: (ScheduleItemDTO) -> Unit,
 ) {
     val reducedMotion = rememberReducedMotion()
-    AnimatedContent(
-        targetState = state,
-        contentKey = { it.view to it.range },
-        transitionSpec = {
-            val direction =
-                when {
-                    initialState.view != targetState.view ->
-                        if (targetState.view > initialState.view) 1 else -1
-                    targetState.range.start < initialState.range.start -> -1
-                    else -> 1
-                }
-            if (reducedMotion)
-                (androidx.compose.animation.EnterTransition.None togetherWith
-                        androidx.compose.animation.ExitTransition.None)
-                    .using(null)
-            else
-                (workbenchSlideIn(direction, distance = 0.08f) togetherWith
-                        workbenchSlideOut(direction, distance = 0.04f))
-                    .using(null)
-        },
-        label = "Calendar view transition",
-    ) { pane ->
+    val contentKey = state.view to state.range
+    var previousViewOrdinal by remember { mutableStateOf(state.view.ordinal) }
+    val direction = remember(contentKey) {
+        if (state.view.ordinal >= previousViewOrdinal) 1f else -1f
+    }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(contentKey, reducedMotion) {
+        if (reducedMotion) {
+            progress.snapTo(1f)
+        } else {
+            progress.snapTo(0f)
+            progress.animateTo(
+                1f,
+                animationSpec = tween(durationMillis = 180, easing = app.shixu.core.ui.components.WorkbenchEasing),
+            )
+        }
+        previousViewOrdinal = state.view.ordinal
+    }
+    Box(
+        Modifier.graphicsLayer {
+            val value = progress.value
+            alpha = 0.96f + value * 0.04f
+            scaleX = 0.985f + value * 0.015f
+            scaleY = 0.985f + value * 0.015f
+            translationX = 24.dp.toPx() * (1f - value) * direction
+        }
+    ) {
+        val pane = state
         if (pane.showRangeLoading) {
             LoadingSkeletonCard(lines = 4)
         } else {

@@ -10,6 +10,50 @@ import java.util.UUID
 class BleDeviceClassifierTest {
 
     @Test
+    fun bondedNameDoesNotImplyLiveAdvertisementOrConnectability() {
+        val device = BleDeviceClassifier.classify(BleRawDeviceSignals(
+            address = "AA:BB:CC:DD:69:3C", deviceName = "OPPO Watch 4 Pro 693C",
+            source = BleDeviceSource.BONDED,
+        ))
+        assertFalse(device.seenInCurrentScan)
+        assertNull(device.isConnectable)
+        assertFalse(device.advertisesHeartRate)
+    }
+
+    @Test
+    fun liveAdvertisementKeepsConnectabilityIndependentOfBondedSource() {
+        val device = BleDeviceClassifier.classify(BleRawDeviceSignals(
+            address = "AA:BB:CC:DD:69:3C", deviceName = "OPPO Watch 4 Pro 693C",
+            source = BleDeviceSource.BONDED, rssi = -50,
+            seenInCurrentScan = true, isConnectable = false,
+        ))
+        assertTrue(device.seenInCurrentScan)
+        assertEquals(false, device.isConnectable)
+        assertEquals(BleDeviceSource.BONDED, device.source)
+    }
+
+    @Test
+    fun systemMetadataCannotEraseLiveScanEvidence() {
+        val live = BleDiscoveredDevice("AA:BB:CC:DD:69:3C", "OPPO Watch 4 Pro 693C", -60,
+            seenInCurrentScan = true, isConnectable = true)
+        val bonded = live.copy(rssi = 0, source = BleDeviceSource.BONDED,
+            seenInCurrentScan = false, isConnectable = null)
+        for (merged in listOf(BleDeviceClassifier.merge(live, bonded), BleDeviceClassifier.merge(bonded, live))) {
+            assertTrue(merged.seenInCurrentScan)
+            assertEquals(true, merged.isConnectable)
+            assertEquals(BleDeviceSource.BONDED, merged.source)
+        }
+    }
+
+    @Test
+    fun latestAdvertisementUpdatesConnectability() {
+        val live = BleDiscoveredDevice("AA:BB:CC:DD:69:3C", "OPPO Watch 4 Pro 693C", -60,
+            seenInCurrentScan = true, isConnectable = true)
+        val merged = BleDeviceClassifier.merge(live, live.copy(isConnectable = false))
+        assertEquals(false, merged.isConnectable)
+    }
+
+    @Test
     fun resolvesRealNameFromScanRecordWhenBluetoothDeviceNameIsNull() {
         val device = BleDeviceClassifier.classify(
             BleRawDeviceSignals(

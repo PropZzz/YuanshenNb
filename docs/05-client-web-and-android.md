@@ -180,7 +180,7 @@ apps/android/
 │   ├── datastore/           # EncryptedSharedPreferences/DataStore（存令牌与 Health Connect ChangesToken）
 │   ├── database/            # Room v3 离线缓冲库（生理待传队列 + 完整区间日程缓存 + 离线日程变更队列）
 │   ├── health/              # Health Connect SDK 封装、权限声明与增量拉取器
-│   ├── ble/                 # BLE GATT 扫描与 0x180D 心率/RR 间期 RMSSD 计算管道
+│   ├── ble/                 # 系统蓝牙连接观察；旧 GATT 管道未启用
 │   └── ui/                  # Material 3 Theme（对齐 Web tokens.css 深松绿/瓷白语义色）
 └── feature/
     ├── energy/              # 穿戴连接状态、实时心率/HRV 面板、测试回放开关
@@ -194,9 +194,10 @@ apps/android/
    - 触发条件：周期性每 15 分钟（`PeriodicWorkRequest`）+ App 启动/回到前台立即触发一次 `OneTimeWorkRequest`。
    - 失败退避与**强幂等入队**：入库 Room `pending_biometrics` 前**必须先生成确定性 `externalId`**（`Record.metadata.id` 或 `hc:{recordUid}:{subType}:{recordedAtEpochSec}`）；无网络或服务端 5xx 时暂存 Room，等待网络恢复后按每批 $\le 500$ 条补传；若收到 `422 INVALID_BIOMETRIC_SAMPLE`，按 `errors[].location` 剔除坏点避免死循环重传。
    - 权限降级：用户在系统设置撤销部分 Health Connect 权限时，不崩溃，在 `/energy` 顶部明确提示缺失的权限项并引导一键重授。
-2. **BLE GATT 心率直连管理 (`BleHeartRateManager`)**：
-   - 运行在独立协程作用域，维护清晰状态机：`Disconnected -> Scanning -> Connecting -> Streaming(hrBpm, latestRmssd)`。
-   - 每 60 秒将去噪后的有效 RR 间期窗口计算为 `hrv_rmssd` 与平均 `heart_rate`，生成确定性 `externalId = ble:{deviceHash}:{metricType}:{recordedAtEpochSec}` 推入上传队列；蓝牙断开时自动进入指数重连或提示切换回 Health Connect。
+2. **手机蓝牙已连接设备展示 (`SystemBluetoothMonitor`)**：
+   - 精力页只读取系统公开的 GATT/GATT_SERVER、HEADSET/A2DP 已连接列表，并监听连接、断开、名称和蓝牙开关广播；按设备地址去重，展示系统返回的真实名称。仅配对但未连接的设备不列入。系统未通过公开接口报告的设备不推测为已连接。
+   - 不扫描、不配对、不建立 GATT 连接，不提供连接或重连按钮；Android 12+ 只请求 `BLUETOOTH_CONNECT`，不再声明扫描或定位权限。旧 `BleHeartRateManager` 保留为未启用代码，精力页和全局同步协调器均不再引用。
+   - 蓝牙关闭或无权限时清空设备状态，返回前台重新查询；无设备时明确显示空态。健康读取、入队与上传仍通过 Health Connect 独立呈现，手机已连接手表不能代表已读到健康记录。数据保留期限及现有 15 分钟周期同步配置保持原样。
 3. **系统级本地通知与双端日程同步联动**：
    - **认证令牌管理**：从 `POST /auth/login`、`POST /auth/refresh` JSON Body 读取 `refreshToken` 加密写入 `EncryptedDataStore`；OkHttp `Authenticator` 在遇到 `401 UNAUTHORIZED` 时使用互斥锁单飞调用 `/auth/refresh`。
    - **过载保护通知**：接收到 WS `energy.overload_alert` 时弹出高优先级通知，点击直达“精力救援确认页”。
@@ -215,7 +216,7 @@ apps/android/
 | 智能日历 | 日／周时间地图、月网格及当日清单、按日／周缩放的甘特图、日期跳转、详情及编辑底部面板 | `GET /schedule/items?from=…&to=…`、`GET /energy/today?day=…`、`POST /schedule/items`、`PATCH /schedule/items/{id}`、`DELETE /schedule/items/{id}`。 |
 | 日程导入 | 系统文件选择器、本机解析与预览、勾选后确认、逐条结果 | 分时间段 `GET /schedule/items` 核对重复，通过 `POST /schedule/items` 逐条提交。 |
 | 紧急救援 | 预览和对比方案，显式应用或按历史撤销 | `POST /schedule/rescue/options`、`POST /schedule/rescue/apply`、`GET /schedule/rescue/history`、`POST /schedule/rescue/undo` |
-| 精力 | 分数与来源、服务端节律曲线、Health Connect 和 BLE 诊断 | `GET /energy/today`、`POST /biometrics/samples/batch`、`POST /biometrics/replay-seed` |
+| 精力 | 分数与来源、服务端节律曲线、Health Connect 同步状态与手机蓝牙连接设备名称 | `GET /energy/today`、`POST /biometrics/samples/batch`、`POST /biometrics/replay-seed` |
 | 周期复盘 | 精力页进入。周度、月度、自定义日期，查看计划完成、精力趋势、日程分类、救援与穿戴摘要 | `GET /review/summary?from=…&to=…`。使用账号时区与服务端统计口径。 |
 | 团队 | 工作区切换、授权后的成员状态、排会与回执 | `/workspaces/*` 成员、可用性、排会及回执接口，详见[团队契约](04-api-and-realtime-contracts.md) |
 | 我的 | 修改名称与时区、选择主题、工作节律与团队共享设置 | `GET /auth/me`、`PATCH /auth/me`、`GET /energy/profile`、`PUT /energy/profile`、`PATCH /workspaces/{id}/me` |

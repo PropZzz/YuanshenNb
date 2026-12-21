@@ -1,6 +1,5 @@
 package app.shixu.core.data
 
-import app.shixu.core.ble.BleHeartRateManager
 import app.shixu.core.health.BiometricUploadQueue
 import app.shixu.core.health.HealthSyncCoordinator
 import app.shixu.core.health.HealthSyncScheduler
@@ -35,7 +34,7 @@ internal fun WsEvent.AssistantUpdated.forAccount(userId: UUID, epoch: Long, gene
 
 /**
  * 全局实时协调器：
- * - 响应会话状态自动启停 WebSocket、15 分钟 Health Connect 周期 Worker、BLE 穿戴与本地闹钟；
+ * - 响应会话状态自动启停 WebSocket、15 分钟 Health Connect 周期 Worker 与本地闹钟；
  * - 监听系统网络恢复信号，统一触发资料刷新、离线日程队列补传、窗口拉取与 WS 秒级重连；
  * - 消费 7 类 WS 实时事件并驱动精力、Room 日程快照、AlarmManager 闹钟与团队工作区同步对齐。
  */
@@ -51,7 +50,6 @@ class RealtimeSyncCoordinator @Inject constructor(
     private val healthSyncScheduler: HealthSyncScheduler,
     private val scheduleSyncScheduler: ScheduleSyncScheduler,
     private val biometricUploadQueue: BiometricUploadQueue,
-    private val bleHeartRateManager: BleHeartRateManager,
     private val notificationHelper: ShixuNotificationHelper,
     private val tokenStore: TokenStore,
     private val connectivityObserver: ConnectivityObserver,
@@ -144,11 +142,6 @@ class RealtimeSyncCoordinator @Inject constructor(
             }
         }
 
-        scope.launch {
-            bleHeartRateManager.latestEnergyFromBle.collect { energy ->
-                energyRepository.acceptSyncedEnergy(energy)
-            }
-        }
     }
 
     fun onAppForegrounded() {
@@ -192,7 +185,6 @@ class RealtimeSyncCoordinator @Inject constructor(
         wsManager.stop()
         healthSyncScheduler.cancelAll()
         scheduleSyncScheduler.cancelAll()
-        bleHeartRateManager.disconnect()
         biometricUploadQueue.clear()
         scheduleRepository.clearCache()
         energyRepository.clear()

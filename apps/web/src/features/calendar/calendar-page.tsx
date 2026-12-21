@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
 import { useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -353,7 +352,6 @@ export function CalendarPage() {
             </div>
           ) : (
             <>
-            <AnimatePresence initial={false} mode="popLayout" custom={transitionDirection}>
               <m.div
                 key={`${view}-${days[0]}-${days.length}-${ganttScale}`}
                 custom={transitionDirection}
@@ -361,12 +359,11 @@ export function CalendarPage() {
                 variants={{
                   initial: (direction: number) => ({ opacity: 0, x: direction * 22, scale: 0.985 }),
                   animate: { opacity: 1, x: 0, scale: 1 },
-                  exit: (direction: number) => ({ opacity: 0, x: direction * -16, scale: 0.99 }),
                 }}
                 initial="initial"
                 animate="animate"
                 exit="exit"
-                transition={{ type: "spring", bounce: 0, visualDuration: 0.26 }}
+                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               >
                 {view === "month" ? (
                   <MonthMap
@@ -413,7 +410,6 @@ export function CalendarPage() {
                   />
                 )}
               </m.div>
-            </AnimatePresence>
             {schedule.data.items.length === 0 && view !== "gantt" && (
               <p className="calendar-empty-note">
                 <ShieldCheck size={13} className="inline mr-1" />

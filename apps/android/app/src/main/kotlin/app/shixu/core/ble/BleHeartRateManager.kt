@@ -17,6 +17,7 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import app.shixu.core.database.PendingBiometricEntity
@@ -180,6 +181,7 @@ class BleHeartRateManager @Inject constructor(
         lastScanEmitMs = System.currentTimeMillis()
 
         val initialDevices = snapshotSortedDevices()
+        Log.i(LOG_TAG, "scan_start systemRecords=${initialDevices.size}")
         val scanner = adapter.bluetoothLeScanner
         if (scanner == null) {
             if (initialDevices.isNotEmpty()) {
@@ -214,6 +216,7 @@ class BleHeartRateManager @Inject constructor(
             }
 
             override fun onScanFailed(errorCode: Int) {
+                Log.w(LOG_TAG, "scan_failed code=$errorCode")
                 activeScanCallback = null
                 scanTimeoutJob?.cancel()
                 scanTimeoutJob = null
@@ -235,6 +238,7 @@ class BleHeartRateManager @Inject constructor(
             // 不使用 0x180D 单一硬件过滤，确保华为/小米/Amazfit/三星/Garmin 等智能手表均能被识别
             scanner.startScan(null, settings, callback)
         }.onFailure {
+            Log.w(LOG_TAG, "scan_start_failed", it)
             activeScanCallback = null
             if (initialDevices.isNotEmpty()) {
                 _state.value = BleConnectionState.Scanning(
@@ -340,9 +344,11 @@ class BleHeartRateManager @Inject constructor(
         } else {
             BluetoothDevice.TRANSPORT_LE
         }
+        Log.i(LOG_TAG, "connect_start device=${deviceInfo.name} source=${deviceInfo.source} " +
+            "liveAdvertisement=${deviceInfo.seenInCurrentScan} connectable=${deviceInfo.isConnectable} transport=$transport")
         val gatt = runCatching {
             btDevice.connectGatt(context, false, gattCallback, transport)
-        }.getOrNull()
+        }.onFailure { Log.w(LOG_TAG, "connect_start_failed", it) }.getOrNull()
         if (gatt == null) {
             _state.value = BleConnectionState.Disconnected("无法建立与 ${deviceInfo.name} 的蓝牙连接，请稍后重试")
             return
@@ -352,9 +358,10 @@ class BleHeartRateManager @Inject constructor(
         connectTimeoutJob = scope.launch {
             delay(CONNECT_TIMEOUT_MS)
             if (activeGatt === gatt && _state.value is BleConnectionState.Connecting) {
+                Log.w(LOG_TAG, "connect_timeout stage=gatt_connect elapsedMs=$CONNECT_TIMEOUT_MS device=${deviceInfo.name}")
                 closeGattInternal()
                 _state.value = BleConnectionState.Disconnected(
-                    "连接 ${activeDevice?.name ?: deviceInfo.name} 超时，请确认手表在附近且已开启蓝牙",
+                    (activeDevice ?: deviceInfo).connectionTimeoutMessage(),
                 )
             }
         }
@@ -428,6 +435,8 @@ class BleHeartRateManager @Inject constructor(
             appearance = appearance,
             btMajorDeviceClass = btClass?.majorDeviceClass,
             btDeviceClass = btClass?.deviceClass,
+            seenInCurrentScan = true,
+            isConnectable = result.isConnectable,
         )
 
         val classified = BleDeviceClassifier.classify(signals)
@@ -447,7 +456,12 @@ class BleHeartRateManager @Inject constructor(
                 existing.name != merged.name ||
                 existing.category != merged.category ||
                 existing.advertisesHeartRate != merged.advertisesHeartRate ||
-                existing.source != merged.source
+                existing.source != merged.source ||
+                existing.seenInCurrentScan != merged.seenInCurrentScan ||
+                existing.isConnectable != merged.isConnectable
+            if (existing?.seenInCurrentScan != true && merged.source != BleDeviceSource.BLE_SCAN) {
+                Log.i(LOG_TAG, "scan_known_device device=${merged.name} connectable=${merged.isConnectable} hrService=${merged.advertisesHeartRate}")
+            }
             if (structurallyChanged || (nowMs - lastScanEmitMs) >= SCAN_EMIT_THROTTLE_MS) {
                 lastScanEmitMs = nowMs
                 shouldEmitNow = true
@@ -514,6 +528,9 @@ class BleHeartRateManager @Inject constructor(
         val cb = activeScanCallback
         activeScanCallback = null
         if (cb != null) {
+            val devices = snapshotSortedDevices()
+            Log.i(LOG_TAG, "scan_finished total=${devices.size} live=${devices.count { it.seenInCurrentScan }} " +
+                "systemOnly=${devices.count { !it.seenInCurrentScan }}")
             val scanner = context.getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
             if (hasPermissions() && scanner != null) {
                 runCatching { scanner.stopScan(cb) }
@@ -580,6 +597,7 @@ class BleHeartRateManager @Inject constructor(
                 runCatching { gatt.close() }
                 return
             }
+            Log.i(LOG_TAG, "gatt_state status=$status newState=$newState")
             connectTimeoutJob?.cancel()
             connectTimeoutJob = null
 
@@ -595,6 +613,7 @@ class BleHeartRateManager @Inject constructor(
                         serviceDiscoveryTimeoutJob = scope.launch {
                             delay(SERVICE_DISCOVERY_TIMEOUT_MS)
                             if (activeGatt === gatt && _state.value is BleConnectionState.Connecting) {
+                                Log.w(LOG_TAG, "connect_timeout stage=service_discovery elapsedMs=$SERVICE_DISCOVERY_TIMEOUT_MS")
                                 closeGattInternal()
                                 _state.value = BleConnectionState.Disconnected("读取手表服务超时，请重新连接")
                             }
@@ -625,6 +644,7 @@ class BleHeartRateManager @Inject constructor(
         @SuppressLint("MissingPermission")
         override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
             if (activeGatt !== gatt) return
+            Log.i(LOG_TAG, "services_discovered status=$status")
             serviceDiscoveryTimeoutJob?.cancel()
             serviceDiscoveryTimeoutJob = null
             if (status != BluetoothGatt.GATT_SUCCESS) {
@@ -644,6 +664,7 @@ class BleHeartRateManager @Inject constructor(
                 currentDev
             }
             activeDevice = updatedDev
+            Log.i(LOG_TAG, "services_ready hrService=${hrChar != null}")
 
             val ops = mutableListOf<GattOp>()
             if (hrChar != null) {
@@ -657,6 +678,7 @@ class BleHeartRateManager @Inject constructor(
                 }
                 val locallyEnabled = runCatching { gatt.setCharacteristicNotification(hrChar, true) }.getOrDefault(false)
                 if (cccd != null && enableValue != null && locallyEnabled) {
+                    _state.value = BleConnectionState.Connected(updatedDev, "BLE 已连接，正在启用心率通知")
                     ops += GattOp.EnableHrNotify(hrChar, cccd, enableValue)
                 } else {
                     _state.value = BleConnectionState.Connected(
@@ -699,12 +721,10 @@ class BleHeartRateManager @Inject constructor(
             status: Int,
         ) {
             if (activeGatt !== gatt) return
-            val state = _state.value
-            if (descriptor.uuid == CCCD_UUID && state is BleConnectionState.Connected) {
-                if (status == BluetoothGatt.GATT_SUCCESS) {
-                    publishStreaming(state.device)
-                } else {
-                    _state.value = state.copy(note = "已连接手表，但启用心率通知失败；请重新连接后重试")
+            if (descriptor.uuid == CCCD_UUID && descriptor.characteristic.uuid == HEART_RATE_MEASUREMENT_CHAR_UUID) {
+                Log.i(LOG_TAG, "hr_subscription_result status=$status")
+                activeDevice?.let { device ->
+                    _state.value = _state.value.onHeartRateSubscriptionResult(device, status == BluetoothGatt.GATT_SUCCESS)
                 }
             }
             completeCurrentGattOp(gatt, failed = status != BluetoothGatt.GATT_SUCCESS)
@@ -823,18 +843,6 @@ class BleHeartRateManager @Inject constructor(
         if (shouldContinue && activeGatt === gatt) {
             drainNextGattOp(gatt)
         }
-    }
-
-    private fun publishStreaming(device: BleDiscoveredDevice) {
-        _state.value = BleConnectionState.Streaming(
-            device = device,
-            hrBpm = null,
-            latestRmssdMs = aggregator?.latestRmssdMs,
-            validRrCount = aggregator?.totalValidRrCount ?: 0,
-            rejectedRrCount = aggregator?.totalRejectedRrCount ?: 0,
-            uploadedWindowsCount = uploadedWindowsCount,
-            lastPacketAtEpochMs = null,
-        )
     }
 
     private fun handleMetadataCharacteristic(uuid: UUID, value: ByteArray) {
@@ -966,6 +974,7 @@ class BleHeartRateManager @Inject constructor(
     }
 
     companion object {
+        private const val LOG_TAG = "ShixuBle"
         val GENERIC_ACCESS_SERVICE_UUID: UUID = UUID.fromString("00001800-0000-1000-8000-00805f9b34fb")
         val DEVICE_NAME_CHAR_UUID: UUID = UUID.fromString("00002a00-0000-1000-8000-00805f9b34fb")
 
