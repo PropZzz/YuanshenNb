@@ -2,6 +2,7 @@ package planning
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -101,5 +102,30 @@ func TestPostgresMoodOrderingBoundsAndLimit(t *testing.T) {
 				t.Fatal("mood records must be newest first")
 			}
 		}
+	}
+}
+
+func TestPostgresDeleteMoodEntryReturnsRecordedAt(t *testing.T) {
+	pool := testutil.Postgres(t)
+	ctx := context.Background()
+	user := uuid.New()
+	if _, err := pool.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash,timezone) VALUES($1,$2,'Mood delete','test','America/Los_Angeles')", user, user.String()+"@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	recordedAt := time.Date(2026, 11, 3, 7, 15, 0, 0, time.UTC)
+	var id uuid.UUID
+	if err := pool.QueryRow(ctx, "INSERT INTO mood_entries(user_id,emotion,recorded_at) VALUES($1,'Serene',$2) RETURNING id", user, recordedAt).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := NewService(pool).DeleteMoodEntry(ctx, user, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Equal(recordedAt) {
+		t.Fatalf("deleted mood timestamp = %s, want %s", got, recordedAt)
+	}
+	if _, err := NewService(pool).DeleteMoodEntry(ctx, user, id); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleting missing mood error = %v, want ErrNotFound", err)
 	}
 }

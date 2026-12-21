@@ -20,9 +20,13 @@ import kotlin.math.sqrt
  */
 class RrWindowAggregator(
     private val deviceIdentifier: String,
-    private val deviceName: String? = null,
+    @Volatile private var deviceName: String? = null,
     private val nowMsProvider: () -> Long = { System.currentTimeMillis() },
 ) {
+    fun updateDeviceName(name: String?) {
+        val clean = name?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        deviceName = clean
+    }
     val devHash: String = deviceHash(deviceIdentifier)
 
     private var currentBucketStartSec: Long? = null

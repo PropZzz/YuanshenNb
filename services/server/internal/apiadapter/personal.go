@@ -90,6 +90,24 @@ func (p *Personal) Recompute(ctx context.Context, user uuid.UUID) {
 	}
 	p.emitEnergy(user, out)
 }
+
+// RecomputeSnapshot persists an updated energy snapshot for the local day of affectedAt
+// without broadcasting an extra energy.updated toast event (used when planning.updated
+// already notifies clients of mood/focus changes).
+func (p *Personal) RecomputeSnapshot(ctx context.Context, user uuid.UUID, affectedAt time.Time) {
+	day := ""
+	if !affectedAt.IsZero() {
+		var zone string
+		if err := p.pool.QueryRow(ctx, "SELECT timezone FROM users WHERE id=$1", user).Scan(&zone); err == nil {
+			if loc, e := time.LoadLocation(zone); e == nil {
+				day = affectedAt.In(loc).Format("2006-01-02")
+			}
+		}
+	}
+	if _, err := p.bio.Compute(ctx, user, day, true); err != nil {
+		slog.Error("energy snapshot recompute failed", "userId", user, "day", day, "error", err)
+	}
+}
 func (p *Personal) Mutation(ctx context.Context, user uuid.UUID, from, to time.Time, reason api.ScheduleUpdateReason, ids []uuid.UUID) {
 	day, baseline, err := p.calendar.Baseline(ctx, user, from)
 	if err == nil {

@@ -57,7 +57,16 @@ data class EnergySourceDiagnostics (
     val primarySource: SourceType? = null,
 
     @SerialName(value = "rhrBaselineBpm")
-    val rhrBaselineBpm: kotlin.Double? = null
+    val rhrBaselineBpm: kotlin.Double? = null,
+
+    @SerialName(value = "modelConfidence")
+    val modelConfidence: kotlin.Double? = null,
+
+    @SerialName(value = "estimatedSleepMidpointHour")
+    val estimatedSleepMidpointHour: kotlin.Double? = null,
+
+    @SerialName(value = "circadianRegularityScore")
+    val circadianRegularityScore: kotlin.Double? = null
 
 ) {
 

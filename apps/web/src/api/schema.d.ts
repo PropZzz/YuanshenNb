@@ -1422,14 +1422,54 @@ export interface components {
             circadianScore: number;
             /** Format: double */
             cognitiveLoadDrainScore: number;
+            /**
+             * Format: int64
+             * @description 当日检测到的高成本任务上下文切换次数
+             */
+            contextSwitchCount?: number;
+            /**
+             * Format: double
+             * @description 由已记录真实专注会话补充计算的认知负荷消耗
+             */
+            focusLoadDrainScore?: number;
+            /**
+             * Format: double
+             * @description 由实时心率、活动热量与日内低 HRV 产生的生理压力消耗
+             */
+            liveStressDrainScore?: number;
+            /**
+             * Format: double
+             * @description 由主观心境打卡/呼吸恢复产生的半衰期软校准偏移
+             */
+            moodAdjustmentScore?: number;
+            /**
+             * Format: int64
+             * @description 当日识别的日间小睡总时长（分钟）
+             */
+            napDurationMinutes?: number;
             /** Format: double */
             recentHrvRmssdMs?: number;
             /** Format: double */
             recentRestingHrBpm?: number;
             /** Format: double */
             recoveryBufferBonusScore: number;
+            /**
+             * Format: int64
+             * @description 近 14 日多日衰减累积睡眠债（分钟）
+             */
+            sleepDebtMinutes?: number;
             /** Format: int64 */
             sleepDurationMinutes?: number;
+            /**
+             * Format: double
+             * @description 主睡眠有效睡眠效率 TST/TIB (0-1)
+             */
+            sleepEfficiency?: number;
+            /**
+             * Format: double
+             * @description 当前时刻苏醒惯性扣减分值
+             */
+            sleepInertiaPenalty?: number;
             /** Format: double */
             sleepRecoveryScore: number;
             summary: string;
@@ -1455,10 +1495,25 @@ export interface components {
         EnergySourceDiagnostics: {
             /** Format: int64 */
             baselineReadyDays: number;
+            /**
+             * Format: double
+             * @description 近 7 日作息节律规律度评分 (0-100)
+             */
+            circadianRegularityScore?: number;
+            /**
+             * Format: double
+             * @description 推定个人睡眠中点 MSF（本地小时，0-24）
+             */
+            estimatedSleepMidpointHour?: number;
             /** Format: double */
             hrvBaselineMs?: number;
             /** Format: date-time */
             lastSyncedAt?: string;
+            /**
+             * Format: double
+             * @description 基于真实生理覆盖度与基线天数的模型置信度 (0-1)
+             */
+            modelConfidence?: number;
             primarySource?: components["schemas"]["SourceType"];
             /** Format: double */
             rhrBaselineBpm?: number;

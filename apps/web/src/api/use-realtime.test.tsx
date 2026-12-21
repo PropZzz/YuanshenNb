@@ -131,12 +131,13 @@ function seedPlanningCaches() {
 
 it.each(planningScopes)("silently invalidates only the caches affected by planning %s", scope => {
   mount(); const keys = seedPlanningCaches();
-  const expected = scope === "goals" ? ["goals", "microtasks"] : [scope];
+  const expectedKeys: (readonly string[])[] = scope === "goals" ? [["goals"], ["microtasks"]] : scope === "mood" ? [["mood"], queryKeys.energy.todayRoot] : [[scope]];
+  const expectedRoots = expectedKeys.map(k => k[0]);
   const invalidate = vi.spyOn(cache, "invalidateQueries");
   act(() => sockets.at(-1)!.onEvent(planningEvent(scope)));
-  expect(invalidate.mock.calls).toEqual(expected.map(root => [{ queryKey: [root] }]));
+  expect(invalidate.mock.calls).toEqual(expectedKeys.map(queryKey => [{ queryKey }]));
   for (const key of keys) {
-    expect(cache.getQueryState(key)?.isInvalidated).toBe(expected.includes(key[0]));
+    expect(cache.getQueryState(key)?.isInvalidated).toBe(expectedRoots.includes(key[0]));
   }
   expect(screen.queryByLabelText("操作提示")).toBeNull();
 });
@@ -165,8 +166,8 @@ it.each(["focus", "preferences"] as const)("invalidates only affected query root
   cache.setQueryData(queryKeys.preferences.all(user.id, useAuthStore.getState().sessionEpoch), { userId: user.id, ...DEFAULT_USER_PREFERENCES, updatedAt: null });
   const invalidate = vi.spyOn(cache, "invalidateQueries");
   act(() => sockets.at(-1)!.onEvent(planningEvent(scope)));
-  const roots = scope === "focus" ? ["focus", "review", "goals"] : ["preferences"];
-  expect(invalidate.mock.calls).toEqual(roots.map(root => [{ queryKey: [root] }]));
+  const expectedKeys: (readonly string[])[] = scope === "focus" ? [["focus"], ["review"], ["goals"], queryKeys.energy.todayRoot] : [["preferences"]];
+  expect(invalidate.mock.calls).toEqual(expectedKeys.map(queryKey => [{ queryKey }]));
   expect(screen.queryByLabelText("操作提示")).toBeNull();
 });
 

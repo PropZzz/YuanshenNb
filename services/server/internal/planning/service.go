@@ -377,13 +377,11 @@ func (s *Service) CreateMoodEntry(ctx context.Context, user uuid.UUID, in api.Cr
 	}
 	return scanMood(s.pool.QueryRow(ctx, "INSERT INTO mood_entries(user_id,emotion,note,kind,recorded_at) VALUES($1,$2,$3,$4,COALESCE($5,NOW())) RETURNING "+moodColumns, user, in.Emotion, in.Note, in.Kind, in.RecordedAt))
 }
-func (s *Service) DeleteMoodEntry(ctx context.Context, user, id uuid.UUID) error {
-	tag, err := s.pool.Exec(ctx, "DELETE FROM mood_entries WHERE user_id=$1 AND id=$2", user, id)
-	if err != nil {
-		return err
+func (s *Service) DeleteMoodEntry(ctx context.Context, user, id uuid.UUID) (time.Time, error) {
+	var recordedAt time.Time
+	err := s.pool.QueryRow(ctx, "DELETE FROM mood_entries WHERE user_id=$1 AND id=$2 RETURNING recorded_at", user, id).Scan(&recordedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, ErrNotFound
 	}
-	if tag.RowsAffected() == 0 {
-		return ErrNotFound
-	}
-	return nil
+	return recordedAt, err
 }

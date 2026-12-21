@@ -143,6 +143,10 @@ class EnergyViewModel @Inject constructor(
 
     fun hasBlePermissions(): Boolean = bleHeartRateManager.hasPermissions()
 
+    fun onBlePermissionDenied() {
+        bleHeartRateManager.reportPermissionDenied()
+    }
+
     fun startBleScan() {
         bleHeartRateManager.startScan()
     }
@@ -151,8 +155,16 @@ class EnergyViewModel @Inject constructor(
         bleHeartRateManager.stopScan()
     }
 
-    fun connectBleDevice(address: String) {
-        bleHeartRateManager.connectTo(address)
+    fun dismissBleScanResults() {
+        bleHeartRateManager.dismissScanResults()
+    }
+
+    fun connectBleDevice(address: String, fallbackName: String? = null) {
+        bleHeartRateManager.connectTo(address, fallbackName)
+    }
+
+    fun recheckBleHeartRateService() {
+        bleHeartRateManager.recheckHeartRateService()
     }
 
     fun disconnectBleDevice() {

@@ -68,7 +68,31 @@ data class EnergyDrivers (
     val recentRestingHrBpm: kotlin.Double? = null,
 
     @SerialName(value = "sleepDurationMinutes")
-    val sleepDurationMinutes: kotlin.Long? = null
+    val sleepDurationMinutes: kotlin.Long? = null,
+
+    @SerialName(value = "sleepDebtMinutes")
+    val sleepDebtMinutes: kotlin.Long? = null,
+
+    @SerialName(value = "sleepEfficiency")
+    val sleepEfficiency: kotlin.Double? = null,
+
+    @SerialName(value = "napDurationMinutes")
+    val napDurationMinutes: kotlin.Long? = null,
+
+    @SerialName(value = "sleepInertiaPenalty")
+    val sleepInertiaPenalty: kotlin.Double? = null,
+
+    @SerialName(value = "liveStressDrainScore")
+    val liveStressDrainScore: kotlin.Double? = null,
+
+    @SerialName(value = "focusLoadDrainScore")
+    val focusLoadDrainScore: kotlin.Double? = null,
+
+    @SerialName(value = "moodAdjustmentScore")
+    val moodAdjustmentScore: kotlin.Double? = null,
+
+    @SerialName(value = "contextSwitchCount")
+    val contextSwitchCount: kotlin.Long? = null
 
 ) {
 

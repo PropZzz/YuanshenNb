@@ -43,5 +43,7 @@ func newRuntimeDeps(cfg config.Config, pool *pgxpool.Pool) RouterDeps {
 	assistantService.SetEventPublisher(hub)
 	assistantHTTP := apiadapter.NewAssistant(assistantService, providers)
 	authHTTP.OnChange = personal.Recompute
+	planningHTTP.OnMoodChanged = personal.RecomputeSnapshot
+	focusHTTP.OnFocusRecorded = personal.RecomputeSnapshot
 	return RouterDeps{Pinger: pool, Handlers: api.RouteHandlers{Auth: authHTTP, Biometrics: personal, Energy: personal, Review: reviewHTTP, Planning: planningHTTP, Focus: focusHTTP, Retention: retentionHTTP, Schedule: personal, Capture: captureHTTP, Assistant: assistantHTTP, Workspaces: team}, AuthMiddleware: authHTTP.Middleware, WSHandler: hub, AssistantStreamHandler: apiadapter.NewAssistantStreamHandler(assistantService, authHTTP.Middleware, cfg.AICaptureMaxBodyBytes)}
 }

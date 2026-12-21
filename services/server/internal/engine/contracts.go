@@ -218,6 +218,42 @@ type ScheduleItemSnapshot struct {
 
 // ── 1. 精力推理引擎契约（EnergyEngine） ──
 
+type MoodEmotion string
+
+const (
+	MoodSerene    MoodEmotion = "Serene"
+	MoodFocused   MoodEmotion = "Focused"
+	MoodFatigued  MoodEmotion = "Fatigued"
+	MoodAnxious   MoodEmotion = "Anxious"
+	MoodExhausted MoodEmotion = "Exhausted"
+)
+
+type MoodKind string
+
+const (
+	MoodKindCheckIn   MoodKind = "checkin"
+	MoodKindBreathing MoodKind = "breathing"
+)
+
+// FocusSessionInput 表示引擎层使用的当日真实专注会话片段（纯值对象，不含持久化/UI 字段）。
+type FocusSessionInput struct {
+	ID              uuid.UUID  `json:"id"`
+	ScheduleItemID  *uuid.UUID `json:"scheduleItemId,omitempty"`
+	Mode            string     `json:"mode"` // "flow" | "countdown"
+	StartedAt       time.Time  `json:"startedAt"`
+	EndedAt         time.Time  `json:"endedAt"`
+	DurationSeconds int        `json:"durationSeconds"`
+	CompletedTask   bool       `json:"completedTask"`
+}
+
+// MoodEntryInput 表示引擎层使用的主观心境打卡或呼吸引导恢复记录。
+type MoodEntryInput struct {
+	ID         uuid.UUID   `json:"id"`
+	Emotion    MoodEmotion `json:"emotion"`
+	Kind       MoodKind    `json:"kind"`
+	RecordedAt time.Time   `json:"recordedAt"`
+}
+
 type EnergyComputeInput struct {
 	Now           time.Time              `json:"now"`
 	LocalDay      string                 `json:"localDay"` // YYYY-MM-DD
@@ -225,6 +261,10 @@ type EnergyComputeInput struct {
 	Samples14Days []BiometricSampleInput `json:"samples14Days"`
 	// DaySchedules 传入与 LocalDay（按 Profile.Timezone 换算的本地自然日 [dayStartUTC, nextDayStartUTC)）有交集的有效日程。
 	DaySchedules []ScheduleItemSnapshot `json:"daySchedules"`
+	// DayFocus 传入与 LocalDay 有交集的已记录真实专注会话（可选）。
+	DayFocus []FocusSessionInput `json:"dayFocus,omitempty"`
+	// DayMoods 传入 LocalDay 及此前 12 小时内的心境打卡/呼吸恢复记录（可选）。
+	DayMoods []MoodEntryInput `json:"dayMoods,omitempty"`
 }
 
 type HourlyEnergyPoint struct {
@@ -242,7 +282,16 @@ type EnergyDrivers struct {
 	SleepDurationMinutes     *int     `json:"sleepDurationMinutes,omitempty"`
 	RecentHRVRMSSDMs         *float64 `json:"recentHrvRmssdMs,omitempty"`
 	RecentRestingHRBpm       *float64 `json:"recentRestingHrBpm,omitempty"`
-	Summary                  string   `json:"summary"`
+	// V3 可选诊断与分解字段（向后兼容，omitempty）
+	SleepDebtMinutes     *int     `json:"sleepDebtMinutes,omitempty"`
+	SleepEfficiency      *float64 `json:"sleepEfficiency,omitempty"`
+	NapDurationMinutes   *int     `json:"napDurationMinutes,omitempty"`
+	SleepInertiaPenalty  *float64 `json:"sleepInertiaPenalty,omitempty"`
+	LiveStressDrainScore *float64 `json:"liveStressDrainScore,omitempty"`
+	FocusLoadDrainScore  *float64 `json:"focusLoadDrainScore,omitempty"`
+	MoodAdjustmentScore  *float64 `json:"moodAdjustmentScore,omitempty"`
+	ContextSwitchCount   *int     `json:"contextSwitchCount,omitempty"`
+	Summary              string   `json:"summary"`
 }
 
 type FocusShieldWindow struct {
@@ -262,11 +311,14 @@ type OverloadAlert struct {
 }
 
 type EnergySourceDiagnostics struct {
-	LastSyncedAt      *time.Time  `json:"lastSyncedAt,omitempty"`
-	PrimarySource     *SourceType `json:"primarySource,omitempty"`
-	BaselineReadyDays int         `json:"baselineReadyDays"`
-	HRVBaselineMs     *float64    `json:"hrvBaselineMs,omitempty"`
-	RHRBaselineBpm    *float64    `json:"rhrBaselineBpm,omitempty"`
+	LastSyncedAt               *time.Time  `json:"lastSyncedAt,omitempty"`
+	PrimarySource              *SourceType `json:"primarySource,omitempty"`
+	BaselineReadyDays          int         `json:"baselineReadyDays"`
+	HRVBaselineMs              *float64    `json:"hrvBaselineMs,omitempty"`
+	RHRBaselineBpm             *float64    `json:"rhrBaselineBpm,omitempty"`
+	ModelConfidence            *float64    `json:"modelConfidence,omitempty"`
+	EstimatedSleepMidpointHour *float64    `json:"estimatedSleepMidpointHour,omitempty"`
+	CircadianRegularityScore   *float64    `json:"circadianRegularityScore,omitempty"`
 }
 
 type EnergyComputeOutput struct {

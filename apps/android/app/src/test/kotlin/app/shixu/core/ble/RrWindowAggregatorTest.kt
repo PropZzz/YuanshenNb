@@ -60,4 +60,28 @@ class RrWindowAggregatorTest {
         assertEquals(10.0, hrvEntity.numericValue, 0.0001)
         assertEquals("ble:$expectedHash:hrv_rmssd:$bucketStart", hrvEntity.externalId)
     }
+
+    @Test
+    fun updateDeviceNameRefreshesUploadedSampleMetadata() {
+        val aggregator = RrWindowAggregator(
+            deviceIdentifier = "AA:BB:CC:DD:EE:01",
+            deviceName = "心率设备 (EE:01)",
+            nowMsProvider = { 1795000000_000L },
+        )
+        aggregator.addMeasurement(
+            ParsedHeartRateMeasurement(
+                heartRateBpm = 70,
+                sensorContactSupported = false,
+                sensorContactDetected = false,
+                energyExpendedKj = null,
+                rrIntervalsMs = emptyList(),
+            ),
+            1795000020L,
+        )
+        aggregator.updateDeviceName("HUAWEI WATCH GT 4")
+
+        val flushed = aggregator.flushCurrentWindow()
+        assertEquals(1, flushed.size)
+        assertTrue(flushed.first().metadataJson?.contains("HUAWEI WATCH GT 4") == true)
+    }
 }

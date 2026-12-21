@@ -146,14 +146,14 @@ func TestPostgresPlanningHTTPCRUDIsolationAndAtomicBatch(t *testing.T) {
 	}
 	call("GET", "/api/v1/mood/entries?from=2026-12-04T12:00:00Z&to=2026-12-03T12:00:00Z", owner, nil, 422)
 	call("GET", "/api/v1/mood/entries?limit=501", owner, nil, 422)
-	// Mood is a journal: writing it cannot create snapshots or modify a physiological score.
+	// V3 integrates mood check-ins & breathing into energy calibration while keeping dataFreshness strictly honest.
 	before := call("GET", "/api/v1/energy/today", owner, nil, 200)
 	var snapshotCount int
 	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM energy_snapshots").Scan(&snapshotCount); err != nil {
 		t.Fatal(err)
 	}
 	recorded := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	mood := call("POST", "/api/v1/mood/entries", owner, map[string]any{"emotion": "Anxious", "kind": "breathing", "note": "A short pause", "recordedAt": recorded.Format(time.RFC3339)}, 201)
+	mood := call("POST", "/api/v1/mood/entries", owner, map[string]any{"emotion": "Exhausted", "kind": "checkin", "note": "A short pause", "recordedAt": recorded.Format(time.RFC3339)}, 201)
 	if mood["recordedAt"] != recorded.Format(time.RFC3339) || mood["createdAt"] == mood["recordedAt"] {
 		t.Fatal("mood import must preserve recordedAt but assign createdAt on server")
 	}
@@ -161,12 +161,17 @@ func TestPostgresPlanningHTTPCRUDIsolationAndAtomicBatch(t *testing.T) {
 	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM energy_snapshots").Scan(&afterCount); err != nil {
 		t.Fatal(err)
 	}
-	if afterCount != snapshotCount {
-		t.Fatal("mood created an energy snapshot")
+	if afterCount <= snapshotCount {
+		t.Fatal("mood write should persist a recalibrated energy snapshot")
 	}
 	after := call("GET", "/api/v1/energy/today", owner, nil, 200)
-	if before["score"] != after["score"] || before["dataFreshness"] != after["dataFreshness"] {
-		t.Fatal("mood changed energy computation")
+	if before["dataFreshness"] != after["dataFreshness"] {
+		t.Fatalf("mood entry must never fake wearable dataFreshness: before=%v after=%v", before["dataFreshness"], after["dataFreshness"])
+	}
+	driversAfter, _ := after["drivers"].(map[string]any)
+	moodAdj, ok := driversAfter["moodAdjustmentScore"].(float64)
+	if !ok || moodAdj >= 0 {
+		t.Fatalf("expected negative moodAdjustmentScore after Exhausted check-in, got %+v", driversAfter)
 	}
 	moodID := mood["id"].(string)
 	if len(call("GET", "/api/v1/mood/entries", other, nil, 200)["items"].([]any)) != 0 {

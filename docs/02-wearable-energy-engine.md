@@ -67,55 +67,57 @@
 
 ---
 
-## 2. 精力电量与 24h 节律计算模型
+## 2. 精力电量与 24h 节律计算模型（V3 双状态生物物理-认知动力学引擎）
 
-后端精力引擎对指定时刻 $t$ 输出统一精力分数 $E(t) \in [0, 100]$（保留整型展示）与四个等级：
+后端精力引擎以 $\Delta t = 15\text{ 分钟}$ 状态空间步进，对指定时刻 $t$ 输出统一精力分数 $E(t) \in [0, 100]$（保留整型展示）与四个等级：
 - `peak`（$80\text{–}100$）：适合深度创作、复杂架构、高负荷攻关会议
 - `steady`（$55\text{–}79$）：适合常规开发、日常评审与协作沟通
 - `strained`（$35\text{–}54$）：建议只做低负荷事务或轻量同步，插入恢复缓冲
 - `depleted`（$0\text{–}34$）：强制预警，触发过载救援与休息保护
 
-### 2.1 四因子透明可解释公式
+### 2.1 双状态玻璃盒可解释公式
 
-$$E(t) = \operatorname{clamp}\Big(0,\; 100,\; S_{\text{sleep}} + S_{\text{autonomic}} + C_{\text{circadian}}(t) - D_{\text{load}}(t) + R_{\text{buffer}}(t)\Big)$$
+$$E(t) = \operatorname{clamp}\!\Big(0,\; 100,\; R_{\text{homeo}}(t) + A_{\text{ready}} + \big(C(t) - W(t)\big) - D_{\text{gross}}(t) + R_{\text{recov}}(t) + M_{\text{mood}}(t)\Big)$$
 
-#### 因子 A：睡眠恢复基线 $S_{\text{sleep}} \in [10, 45]$
-读取过去 24 小时内最近一次完整 `sleep_session`（合并间隔 $< 60$ 分钟的片段）：
-- 时长得分（满分 32 分）：目标 7.5 小时（450 分钟）为满分；低于 4 小时快速衰减至 10 分，超过 9.5 小时封顶。
-- 结构加权（满分 13 分）：若包含 `sleep_stage`，计算深睡（目标 $\ge 18\%$）与 REM（目标 $\ge 20\%$）达标度；若设备不提供分期，则给予中性基准分 `8` 分。
+其中 `Drivers` 返回精确对账的拆解值，并附带可选诊断字段（`sleepDebtMinutes`、`sleepEfficiency`、`napDurationMinutes`、`sleepInertiaPenalty`、`liveStressDrainScore`、`focusLoadDrainScore`、`moodAdjustmentScore`、`contextSwitchCount`）：
 
-#### 因子 B：自主神经恢复修正 $S_{\text{autonomic}} \in [-20, +25]$
-结合个人近 14 日基线 $\mu_{\text{HRV}}, \sigma_{\text{HRV}}$（至少需 3 天历史数据；不足 3 天时仅使用绝对安全阈值而不误报极端偏差）：
-- **HRV 偏离 Z-score**：$z_{\text{HRV}} = \frac{\text{HRV}_{\text{recent}} - \mu_{\text{HRV}}}{\max(\sigma_{\text{HRV}}, 5.0)}$，贡献 $\operatorname{clamp}(-15, +18, 8 \cdot z_{\text{HRV}})$。
-- **静息心率漂移惩罚**：若今日 `resting_hr` 较个人基线 $\mu_{\text{RHR}}$ 升高 $\ge 5\text{ bpm}$，按每升高 1 bpm 扣 `1.5` 分（最多扣 10 分，反映身体潜在疲劳/亚健康）；反之轻微加分最多 `+7` 分。
+#### 模块 A：主睡眠/小睡分离、睡眠效率与多日睡眠债 $R_{\text{homeo}}(t)$
+- **主睡眠 vs 日间小睡分离**：将 14 天内间隔 $< 60$ 分钟的 `sleep_session` 合并为睡眠片段，每日取有效睡眠时长最长者（排除仅 11:00 后 $\le 120$ 分钟的单独小睡）作为主睡眠；主睡眠醒后出现的 $10\text{–}180$ 分钟片段识别为**日间小睡（Nap）**，正向回充稳态储备并清除急性认知疲劳，不再覆盖主睡眠。
+- **睡眠效率（WASO）与分期加权**：结合 `sleep_stage = 'awake'` 与片段间隙计算有效睡眠时长 $\text{TST}$ 与睡眠效率 $\text{SE}=\text{TST}/\text{TIB}$，叠加深睡（目标 $18\%$）与 REM（目标 $20\%$）结构系数得到有效恢复分钟数 $M_{\text{eff}}$。
+- **多日累积睡眠债（Unified Model / SAFTE 思路）**：沿过去 13 日按每日衰减系数 $\lambda=0.78$ 累积睡眠债 $\text{Debt}$，动态调节今日储备天花板 $R_{\max} \in [72, 100]$；清醒后按 Borbély Process S（$\tau=24\text{h}$）自然衰减，醒前夜间显示休眠低谷而非虚假高分。
 
-#### 因子 C：个人昼夜节律波动 $C_{\text{circadian}}(t) \in [+5, +30]$
-按用户 `energy_profiles.chronotype` 与本地时区小时 $h \in [0, 24)$ 生成平滑双峰曲线（采用两个高斯峰叠加上下午低谷凹陷）：
-- `morning_lark`：上午主峰 `09:30`（+28），午后低谷 `13:30`（+6），下午次峰 `15:30`（+18）
-- `balanced`（默认）：上午主峰 `10:00`（+26），午后低谷 `14:00`（+7），下午次峰 `16:00`（+22）
-- `night_owl`：上午次峰 `11:00`（+18），午后低谷 `14:30`（+8），下午/傍晚主峰 `17:30`（+28）
+#### 模块 B：晨起静息自主神经准备度 $A_{\text{ready}} \in [-18, +9]$（Plews $\ln\text{RMSSD}$ + RHR）
+- **严格隔离静息样本与日内实时样本**：主睡眠时段或上午 12:00 前的 `hrv_rmssd` 用于计算每日静息准备度；工作期日内 HRV 送入模块 D 仅影响当下及后续时段，不反向污染上午历史曲线。
+- **$\ln(\text{RMSSD})$ + Winsorized-EWMA + MAD + 小样本展宽**：对历史静息 RMSSD 取自然对数，经截尾 EWMA 中心与稳健离散度（$1.4826\times\text{MAD}$）及小样本展宽系数 $w(n)$（3 天基线 $2.20\times$ 渐进收敛）计算 $z_{\text{HRV}}$，联合静息心率漂移 $\Delta_{\text{RHR}}$ 以非对称 $\tanh$ 映射生成 $A_{\text{ready}}$（历史不足 3 天不臆造相对偏差）。
 
-#### 因子 D：日内认知负荷消耗 $D_{\text{load}}(t)$ 与恢复回补 $R_{\text{buffer}}(t)$
-遍历当日已开始或计划内的 `schedule_items`（`status IN ('in_progress', 'completed', 'planned')` 且截止到时刻 $t$）：
-- 消耗速率（每小时）：
-  - `cognitive_load = 'high'`（含高负荷会议）：`-9.0` 分/小时
-  - `cognitive_load = 'medium'`：`-5.0` 分/小时
-  - `cognitive_load = 'low'`：`-2.0` 分/小时
-- **连续无缓冲惩罚**：若连续安排超过 120 分钟 `high`/`medium` 任务而中间未穿插 `recovery` 或空闲间隙 $\ge 15$ 分钟，超出部分消耗速率放大 `1.35×`。
-- **恢复缓冲回补 $R_{\text{buffer}}(t)$**：每完整度过 1 个 $\ge 15$ 分钟的 `recovery` 块或空白休息块，回补 `+4` 至 `+8` 分（每日回补上限 `+16` 分，不能凭空突破睡眠决定的体能天花板）。
+#### 模块 C：相位自适应双谐波昼夜节律 $C(t)$ 与苏醒惯性 $W(t)$
+- **真实作息相位锚定（MSF）**：近 7 日存在 $\ge 3$ 晚主睡眠时，以圆均值计算个人睡眠中点 $\text{MSF}$ 与 `Chronotype` 先验融合，并按入睡时刻标准差（Social Jetlag）评估节律规律度（`circadianRegularityScore`）与振幅衰减系数 $\eta \in [0.85, 1.0]$。
+- **24h + 12h 双谐波警觉波**：$C(h) = \eta\big[11.5\cos\frac{2\pi(h-\phi_{24})}{24} - 8.5\cos\frac{4\pi(h-\phi_{12,\text{dip}})}{24}\big]$，自然形成上午主峰、午后低谷（Post-Lunch Dip）、下午次峰与夜间谷底。
+- **苏醒惯性 $W(t)$**：主睡眠醒后前 2 小时呈指数衰减（$15\cdot e^{-\Delta t/0.5\text{h}}$）；日间小睡醒后按短/长午睡施加轻量惯性。
 
-### 2.2 `energy_snapshots` 重算的三类触发源
-为保证精力分数与 24h 曲线不仅反映清晨生理基线，还能实时响应日内高强度日程与节律偏好调整，服务端在以下 **3 类事件** 发生时必须触发 `EnergyEngine.ComputeSnapshot` 并持久化最新 `energy_snapshots`（同时通过 WebSocket 下发 `energy.updated`）：
+#### 模块 D：认知负荷、切换税、实时穿戴压力与站内行为闭环
+- **二维日程消耗与平滑连续加速**：基础速率（`high=7.2`、`medium=4.0`、`low=1.6` / 小时）× 类别倍率（`urgent=1.25×`、`meeting=1.20×`、`deep_work=1.0×`、`routine=0.8×`）× 平滑连续无休倍率（90 分钟后平滑递增至 `1.65×`，消除硬断崖）；30 分钟内跨任务切换叠加 `+2.0` 上下文切换税。总负荷按 **30% 永久稳态消耗 + 70% 可恢复急性认知疲劳** 分流。
+- **实时心率 / 活动热量 / 日内 HRV 生理压力**：对已发生时段（$\le \text{Now}$）落入 15 分钟桶内的 `heart_rate`（Karvonen $\% \text{HRR} > 35\%$）、`active_calories`（按区间比例分摊）与显著抑制的日内 `hrv_rmssd` 折算局部生理压力，实时扣减当前及后续储备。
+- **实测专注与心境/呼吸闭环**：
+  - `focus_sessions`：未排程的真实专注会话自动计入认知消耗（`flow=6.4/h`、`countdown=5.2/h`），与既有日程重叠时不重复双扣；
+  - `mood_entries`：完成的 `breathing` 呼吸练习即时清除急性认知疲劳（`-5.5`）；主观心境打卡按 3 小时半衰期提供温和软校准（`[-10, +6]`，有实时穿戴基线时权重降至 `0.75×`），且**绝不伪装或修改 `data_freshness`**。
+- **差异化恢复**：显式 `recovery` 块即时高效清零急性疲劳；自然空闲空档达到用户配置的 `min_recovery_buffer_min` 后按指数衰减温和回补（由于急性疲劳非负，休息天然不会凭空制造睡眠恢复）。
 
-1. **触发源 ①：生理样本批量入库或回放种子写入**
+### 2.2 `energy_snapshots` 重算的四类触发源
+为保证精力分数与 24h 曲线不仅反映清晨生理基线，还能实时响应日内日程、实测专注与心境/呼吸恢复，服务端在以下 **4 类事件** 发生时触发 `EnergyEngine.ComputeSnapshot` 并持久化最新 `energy_snapshots`：
+
+1. **触发源 ①：生理样本批量入库或回放种子写入**（下发 `energy.updated`）
    - 接口：`POST /api/v1/biometrics/samples/batch`、`POST /api/v1/biometrics/replay-seed`
-   - 影响：更新近 14 日滑动生理基线（`hrv_baseline_ms`、`rhr_baseline_bpm`），重算睡眠因子 $S_{\text{sleep}}$、自主神经因子 $S_{\text{autonomic}}$ 与 `data_freshness`。
-2. **触发源 ②：个人日程变更、救援采纳/撤销或团队会议确认/回执**
+   - 影响：更新近 14 日稳健滑动生理基线（`hrv_baseline_ms`、`rhr_baseline_bpm`），重算睡眠债、准备度、实时心率/热量压力与 `data_freshness`。
+2. **触发源 ②：个人日程变更、救援采纳/撤销或团队会议确认/回执**（下发 `energy.updated`）
    - 接口：`POST/PATCH/DELETE /api/v1/schedule/items`、`POST /api/v1/schedule/rescue/apply`、`POST /api/v1/schedule/rescue/undo`、`POST /api/v1/workspaces/{id}/meetings/confirm`、`POST /api/v1/workspaces/{id}/meetings/{proposalId}/respond`
-   - 影响：实时改变日内认知负荷消耗因子 $D_{\text{load}}(t)$ 与恢复缓冲因子 $R_{\text{buffer}}(t)$，重新评估推荐 `focus_shields` 与 `overload_alert`。
-3. **触发源 ③：个人精力与节律档案修改**
+   - 影响：实时改变认知负荷、切换税、恢复缓冲与 `focus_shields`/`overload_alert`。
+3. **触发源 ③：个人精力与节律档案修改**（下发 `energy.updated`）
    - 接口：`PUT /api/v1/energy/profile`（或修改 `users.timezone`）
-   - 影响：改变昼夜节律曲线 $C_{\text{circadian}}(t)$、工作日边界（`work_start_minute` / `work_end_minute`）、自定义心流窗与最小恢复缓冲时长。
+   - 影响：改变昼夜节律先验、工作日边界、自定义心流窗与最小恢复缓冲时长。
+4. **触发源 ④：实测专注会话落库与心境/呼吸记录变更**（通过既有 `planning.updated` 静默触发客户端刷新）
+   - 接口：`POST /api/v1/focus/sessions`、`POST/DELETE /api/v1/mood/entries`
+   - 影响：将真实专注消耗、呼吸恢复与主观心境软校准同步持久化至对应本地日期的 `energy_snapshots`。
 
 ### 2.3 `hourly_curve` 与 `diagnostics` 结构规范
 - **`hourly_curve`（用户本地自然日整点带 UTC 时间戳点位）**：
@@ -138,10 +140,13 @@ $$E(t) = \operatorname{clamp}\Big(0,\; 100,\; S_{\text{sleep}} + S_{\text{autono
     "primarySource": "health_connect",
     "baselineReadyDays": 14,
     "hrvBaselineMs": 58.4,
-    "rhrBaselineBpm": 59.0
+    "rhrBaselineBpm": 59.0,
+    "modelConfidence": 0.95,
+    "estimatedSleepMidpointHour": 3.25,
+    "circadianRegularityScore": 91.5
   }
   ```
-  - 当无任何穿戴样本（`data_freshness = 'baseline_only'`）时，`lastSyncedAt`、`primarySource`、`hrvBaselineMs`、`rhrBaselineBpm` 为 `null`（或省略），`baselineReadyDays` 为 `0`。
+  - 当无任何穿戴样本（`data_freshness = 'baseline_only'`）时，`lastSyncedAt`、`primarySource`、`hrvBaselineMs`、`rhrBaselineBpm` 为 `null`（或省略），`baselineReadyDays` 为 `0`，`modelConfidence` 诚实反映低置信度（`0.35–0.45`）。
 
 ---
 
@@ -149,19 +154,21 @@ $$E(t) = \operatorname{clamp}\Big(0,\; 100,\; S_{\text{sleep}} + S_{\text{autono
 
 | 判定条件 | `data_freshness` | 计算行为 | 前端展示要求 |
 | --- | --- | --- | --- |
-| 过去 2 小时内有 `health_connect` 或 `ble_gatt` 样本 | `live_wearable` | 启用全部 4 因子实测计算 | 绿点徽标：“穿戴实时同步中” |
-| 过去 24 小时内有真实睡眠/晨起 HRV 样本 | `recent_wearable` | 睡眠+HRV 固定，日内按节律与日程推演 | 蓝绿徽标：“今日穿戴基线已加载” |
-| 最新有效样本来自 `replay_demo` | `replay_demo` | 使用回放数据跑全量公式 | 琥珀徽标：“模拟回放数据（仅供演示）” |
-| 账号无任何生理样本或超过 48 小时无新数据 | `baseline_only` | $S_{\text{sleep}}=30, S_{\text{autonomic}}=0$，仅靠节律+日程扣减 | 灰标：“未连接穿戴，当前为节律基线估算” |
+| 过去 2 小时内有 `health_connect` 或 `ble_gatt` 样本 | `live_wearable` | 启用全量 V3 动力学 + 实时心率/热量/HRV 压力 | 绿点徽标：“穿戴实时同步中” |
+| 过去 24–48 小时内有真实睡眠/晨起 HRV 样本 | `recent_wearable` | 24h 内睡眠与静息 HRV 生效；超 24h 过期不伪装当日实测 | 蓝绿徽标：“今日穿戴基线已加载” |
+| 最新有效样本来自 `replay_demo` | `replay_demo` | 使用回放数据跑全量 V3 公式 | 琥珀徽标：“模拟回放数据（仅供演示）” |
+| 账号无任何生理样本或超过 48 小时无新数据 | `baseline_only` | 按健康作息先验（7.5h 睡眠、中性 HRV）+ 节律/日程/专注/心境推演 | 灰标：“未连接穿戴，当前为节律基线估算” |
 
 ---
 
 ## 4. 保护窗口生成与过载预警触发条件
 
 1. **自动推荐“深度专注保护盾”（Focus Shield）**：
-   - 每日扫描未来 24 小时预测曲线，找出 $E(t) \ge 75$ 且连续 $\ge 90$ 分钟的峰值区间，结合用户 `preferred_focus_windows`，若未被会议占用，则标记为推荐保护窗口并存入 `energy_snapshots.focus_shields`；在团队视图投影中展示为 `focus_shield` 状态。
+   - 每日扫描未来 24 小时预测曲线，找出 $E(t) \ge 75$ 且连续 $\ge 90$ 分钟的峰值区间，结合用户 `preferred_focus_windows`，若未被硬锁定日程占用，则标记为推荐保护窗口并存入 `energy_snapshots.focus_shields`；在团队视图投影中展示为 `focus_shield` 状态。
 2. **穿戴疲劳过载触发救援（`wearable_fatigue`）**：
-   - 当同时满足以下任意一条时，后端写入 `energy_snapshots.overload_alert` 并向用户推送**精力保护建议**（不静默改表，弹窗给用户确认）：
+   - 当满足以下任意一条时，后端写入 `energy_snapshots.overload_alert` 并向用户推送**精力保护建议**（不静默改表，弹窗给用户确认）：
      - 当前精力分 $E(\text{now}) < 40$，且未来 2 小时内排有 `high` 负荷的 `flexible` 任务；
-     - 连续 2 天晨间 HRV 低于个人基线 $-1.2\sigma$，且当日计划会议总时长超过 4 小时。
-   - 触发后用户可一键打开救援对比抽屉，由救援引擎生成 `protect_recovery` 等三套预演方案，建议将高负荷任务延后至下一高峰窗或插入 20 分钟 `recovery` 恢复缓冲。
+     - 连续 2 天晨间 $\ln(\text{RMSSD})$ 显著低于个人稳健基线（经小样本展宽），且当日计划会议总时长超过 4 小时；
+     - 近几日累积睡眠债 $\ge 180$ 分钟、当前精力 $< 50$ 且未来 3 小时内仍有高负荷弹性任务；
+     - 实时穿戴生理压力累计消耗 $\ge 8.0$ 分、当前精力 $< 50$ 且未来 2 小时内仍有工作日程。
+   - 触发后用户可一键打开救援对比抽屉，由救援引擎生成 `protect_recovery` 等三套预演方案，建议将高负荷任务延后至下一高峰窗或插入恢复缓冲。
