@@ -126,7 +126,7 @@ func curveTierAt(curve []HourlyEnergyPoint, at time.Time, p WorkScheduleProfile,
 	if found != nil {
 		return found.Tier
 	}
-	return scoreTier(int(math.Round(30 + circadian(at, p.Chronotype, loc))))
+	return scoreTier(int(math.Round(baselineScoreAt(at, p.Chronotype, loc))))
 }
 
 func unionDuration(xs []interval) time.Duration {

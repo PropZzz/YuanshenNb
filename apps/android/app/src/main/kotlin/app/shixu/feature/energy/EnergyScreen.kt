@@ -46,10 +46,12 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +72,9 @@ import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.PermissionController
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.shixu.core.ble.BleConnectionState
+import app.shixu.core.ble.BleDeviceCategory
+import app.shixu.core.ble.BleDeviceClassifier
+import app.shixu.core.ble.BleDiscoveredDevice
 import app.shixu.core.health.HealthConnectPermissions
 import app.shixu.core.health.HealthConnectSdkStatus
 import app.shixu.core.network.generated.models.AssistantUIContext
@@ -114,14 +119,29 @@ fun EnergyScreen(
             viewModel.onHealthPermissionsResult()
         }
 
+    var pendingBleAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
     val blePermLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions()
         ) { grants ->
-            if (grants.values.all { it }) {
-                viewModel.startBleScan()
+            val action = pendingBleAction
+            pendingBleAction = null
+            if (grants.isNotEmpty() && grants.values.all { it }) {
+                (action ?: viewModel::startBleScan).invoke()
+            } else {
+                viewModel.onBlePermissionDenied()
             }
         }
+
+    fun runWithBlePermission(action: () -> Unit) {
+        if (viewModel.hasBlePermissions()) {
+            action()
+        } else {
+            pendingBleAction = action
+            blePermLauncher.launch(viewModel.requiredBlePermissions())
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -234,15 +254,13 @@ fun EnergyScreen(
                     runCatching { context.startActivity(intent) }
                 },
                 onSyncHealthNow = viewModel::syncHealthConnectNow,
-                onStartBleScan = {
-                    if (viewModel.hasBlePermissions()) {
-                        viewModel.startBleScan()
-                    } else {
-                        blePermLauncher.launch(viewModel.requiredBlePermissions())
-                    }
-                },
+                onStartBleScan = { runWithBlePermission(viewModel::startBleScan) },
                 onStopBleScan = viewModel::stopBleScan,
-                onConnectBle = viewModel::connectBleDevice,
+                onDismissBleScan = viewModel::dismissBleScanResults,
+                onConnectBle = { address, fallbackName ->
+                    runWithBlePermission { viewModel.connectBleDevice(address, fallbackName) }
+                },
+                onRecheckBleHr = { runWithBlePermission(viewModel::recheckBleHeartRateService) },
                 onDisconnectBle = viewModel::disconnectBleDevice,
                 onSeedReplay = viewModel::seedReplayScenario,
             )
@@ -361,8 +379,15 @@ private fun DriversBreakdownSection(drivers: EnergyDrivers, diagnostics: EnergyS
             DriverHairlineRow(
                 label = "睡眠恢复",
                 detail =
-                    drivers.sleepDurationMinutes?.let { "睡眠 ${it / 60} 小时 ${it % 60} 分" }
-                        ?: "根据作息与睡眠情况评估",
+                    listOfNotNull(
+                            drivers.sleepDurationMinutes?.let { "睡眠 ${it / 60} 小时 ${it % 60} 分" },
+                            drivers.sleepDebtMinutes?.takeIf { it > 15L }?.let {
+                                "债 %.1fh".format(it / 60.0)
+                            },
+                            drivers.napDurationMinutes?.takeIf { it > 0L }?.let { "午睡 ${it}m" },
+                        )
+                        .joinToString(" · ")
+                        .ifEmpty { "根据作息与睡眠情况评估" },
                 value = "+${drivers.sleepRecoveryScore.roundToInt()}",
                 valueColor = semantic.peak,
                 contribution = drivers.sleepRecoveryScore,
@@ -374,8 +399,14 @@ private fun DriversBreakdownSection(drivers: EnergyDrivers, diagnostics: EnergyS
                 label = "身体恢复状态",
                 detail =
                     listOfNotNull(
-                            drivers.recentHrvRmssdMs?.let { "心率变异性 %.1f ms".format(it) },
-                            drivers.recentRestingHrBpm?.let { "静息心率 %.0f 次/分".format(it) },
+                            drivers.recentHrvRmssdMs?.let { "HRV %.1f ms".format(it) },
+                            drivers.recentRestingHrBpm?.let { "静息 %.0f bpm".format(it) },
+                            drivers.liveStressDrainScore?.takeIf { it > 0.2 }?.let {
+                                "即时耗能 -%.1f".format(it)
+                            },
+                            drivers.moodAdjustmentScore?.takeIf { abs(it) > 0.2 }?.let {
+                                "情绪 %+.1f".format(it)
+                            },
                         )
                         .joinToString(" · ")
                         .ifEmpty { "等待同步心率与恢复数据" },
@@ -389,9 +420,16 @@ private fun DriversBreakdownSection(drivers: EnergyDrivers, diagnostics: EnergyS
 
             DriverHairlineRow(
                 label = "作息节律",
-                detail = "结合你的作息习惯与当前时段",
-                value = "+${drivers.circadianScore.roundToInt()}",
-                valueColor = semantic.peak,
+                detail =
+                    diagnostics.estimatedSleepMidpointHour?.let { hour ->
+                        val totalMinutes = ((hour * 60.0).roundToInt() % 1440 + 1440) % 1440
+                        val hh = totalMinutes / 60
+                        val mm = totalMinutes % 60
+                        "结合习惯睡眠中点 %02d:%02d 与当前时段".format(hh, mm)
+                    } ?: "结合你的作息习惯与当前时段",
+                value = "%+.1f".format(drivers.circadianScore),
+                valueColor =
+                    if (drivers.circadianScore >= 0.0) semantic.peak else semantic.strained,
                 contribution = drivers.circadianScore,
                 total = contributionTotal,
             )
@@ -476,11 +514,14 @@ private fun WearableDiagnosticsAccordion(
     onSyncHealthNow: () -> Unit,
     onStartBleScan: () -> Unit,
     onStopBleScan: () -> Unit,
-    onConnectBle: (String) -> Unit,
+    onDismissBleScan: () -> Unit,
+    onConnectBle: (String, String?) -> Unit,
+    onRecheckBleHr: () -> Unit,
     onDisconnectBle: () -> Unit,
     onSeedReplay: (ReplayScenario) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val semantic = LocalShixuSemanticColors.current
     val reducedMotion = rememberReducedMotion()
     val rotation by
         animateFloatAsState(
@@ -496,12 +537,23 @@ private fun WearableDiagnosticsAccordion(
             !state.healthReport?.missingPermissionLabels.isNullOrEmpty() -> "健康数据待完善"
             else -> "健康数据已连接"
         }
+    val bleConnected =
+        state.bleState is BleConnectionState.Streaming ||
+            state.bleState is BleConnectionState.Connected
     val bleLabel =
         when (val ble = state.bleState) {
-            is BleConnectionState.Streaming -> "已连 ${ble.device.name}"
-            is BleConnectionState.Connecting -> "心率设备连接中"
-            is BleConnectionState.Scanning -> "正在搜索设备"
-            is BleConnectionState.Disconnected -> "心率设备未连接"
+            is BleConnectionState.Streaming ->
+                ble.hrBpm?.let { "已连 ${ble.device.name} · $it bpm" } ?: "已连 ${ble.device.name}"
+            is BleConnectionState.Connected ->
+                ble.device.batteryPercent?.let { "已连 ${ble.device.name} · $it%" }
+                    ?: "已连 ${ble.device.name}"
+            is BleConnectionState.Connecting -> "正在连接 ${ble.device.name}"
+            is BleConnectionState.Scanning ->
+                if (ble.isScanning) "正在搜索蓝牙手表" else "已发现 ${ble.devices.size} 台设备"
+            is BleConnectionState.Disconnected ->
+                state.syncMetadata.lastBleDeviceName?.takeIf { it.isNotBlank() }?.let {
+                    "上次连接 $it · 未连接"
+                } ?: "蓝牙手表未连接"
         }
     val summaryText = "$hcLabel · $bleLabel"
     val headerInteraction = remember { MutableInteractionSource() }
@@ -534,13 +586,16 @@ private fun WearableDiagnosticsAccordion(
                     modifier =
                         Modifier.size(34.dp)
                             .clip(CircleShape)
-                            .background(colors.secondaryContainer.copy(alpha = 0.72f)),
+                            .background(
+                                if (bleConnected) semantic.positiveContainer
+                                else colors.secondaryContainer.copy(alpha = 0.72f)
+                            ),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Watch,
                         contentDescription = null,
-                        tint = colors.secondary,
+                        tint = if (bleConnected) semantic.positive else colors.secondary,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -599,9 +654,13 @@ private fun WearableDiagnosticsAccordion(
 
                     BleHeartRateSection(
                         bleState = state.bleState,
+                        lastDeviceAddress = state.syncMetadata.lastBleDeviceAddress,
+                        lastDeviceName = state.syncMetadata.lastBleDeviceName,
                         onStartScan = onStartBleScan,
                         onStopScan = onStopBleScan,
+                        onDismissScan = onDismissBleScan,
                         onConnect = onConnectBle,
+                        onRecheckHr = onRecheckBleHr,
                         onDisconnect = onDisconnectBle,
                     )
 
@@ -713,14 +772,26 @@ private fun HealthConnectSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BleHeartRateSection(
     bleState: BleConnectionState,
+    lastDeviceAddress: String?,
+    lastDeviceName: String?,
     onStartScan: () -> Unit,
     onStopScan: () -> Unit,
-    onConnect: (String) -> Unit,
+    onDismissScan: () -> Unit,
+    onConnect: (String, String?) -> Unit,
+    onRecheckHr: () -> Unit,
     onDisconnect: () -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalShixuSemanticColors.current
+    var showAllNearby by rememberSaveable { mutableStateOf(false) }
+
+    val isConnected =
+        bleState is BleConnectionState.Streaming || bleState is BleConnectionState.Connected
+
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -728,48 +799,34 @@ private fun BleHeartRateSection(
         ) {
             Icon(
                 imageVector =
-                    if (bleState is BleConnectionState.Streaming) {
+                    if (isConnected) {
                         Icons.Outlined.BluetoothConnected
                     } else {
                         Icons.Outlined.Bluetooth
                     },
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = if (isConnected) semantic.positive else colors.secondary,
                 modifier = Modifier.size(18.dp),
             )
-            Text("蓝牙心率设备", style = MaterialTheme.typography.titleSmall)
+            Text("蓝牙手表与心率设备", style = MaterialTheme.typography.titleSmall)
         }
 
         when (bleState) {
             is BleConnectionState.Disconnected -> {
                 Text(
-                    text = bleState.message ?: "连接支持心率监测的手表或心率带",
+                    text = bleState.message ?: "搜索附近或系统已配对的智能手表、运动手环与心率带",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.onSurfaceVariant,
                 )
-                OutlinedButton(
-                    onClick = onStartScan,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("搜索设备")
-                }
-            }
 
-            is BleConnectionState.Scanning -> {
-                Text(
-                    text = "正在搜索附近的心率设备...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                bleState.devices.forEach { dev ->
+                if (!lastDeviceAddress.isNullOrBlank() && !lastDeviceName.isNullOrBlank()) {
                     LiquidGlassSurface(
                         modifier =
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(
-                                role = Role.Button
-                            ) {
-                                onConnect(dev.address)
-                            },
+                            Modifier.fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(role = Role.Button) {
+                                    onConnect(lastDeviceAddress, lastDeviceName)
+                                },
                         shape = RoundedCornerShape(14.dp),
                         strong = false,
                         elevation = 1.dp,
@@ -777,30 +834,227 @@ private fun BleHeartRateSection(
                         Row(
                             modifier =
                                 Modifier.fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(dev.name, style = MaterialTheme.typography.titleSmall)
+                            Box(
+                                modifier =
+                                    Modifier.size(32.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.secondaryContainer.copy(alpha = 0.72f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Watch,
+                                    contentDescription = null,
+                                    tint = colors.secondary,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = lastDeviceName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "上次连接 · ${lastDeviceAddress.takeLast(5).uppercase()}",
+                                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
                             Text(
-                                text = "连接",
+                                text = "一键重连",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.SemiBold,
+                                color = colors.primary,
                             )
                         }
                     }
                 }
+
                 OutlinedButton(
-                    onClick = onStopScan,
+                    onClick = onStartScan,
                     shape = CircleShape,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("停止搜索")
+                    Text("搜索手表与蓝牙设备")
+                }
+            }
+
+            is BleConnectionState.Scanning -> {
+                val wearableDevices =
+                    remember(bleState.devices) {
+                        BleDeviceClassifier.sortAndFilter(bleState.devices, showAllNearby = false)
+                    }
+                val displayedDevices =
+                    remember(bleState.devices, showAllNearby) {
+                        BleDeviceClassifier.sortAndFilter(bleState.devices, showAllNearby = showAllNearby)
+                    }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (bleState.isScanning) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.primary,
+                        )
+                    }
+                    Text(
+                        text =
+                            if (bleState.isScanning) {
+                                "正在识别附近及系统已配对的蓝牙手表..."
+                            } else {
+                                "扫描完成，点击设备名称即可连接"
+                            },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+
+                bleState.statusHint?.let { hint ->
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = semantic.warning,
+                    )
+                }
+
+                if (bleState.devices.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GlacierChoicePill(
+                            label = "手表与穿戴 (${wearableDevices.size})",
+                            selected = !showAllNearby,
+                            onClick = { showAllNearby = false },
+                        )
+                        GlacierChoicePill(
+                            label = "全部附近设备 (${bleState.devices.size})",
+                            selected = showAllNearby,
+                            onClick = { showAllNearby = true },
+                        )
+                    }
+                }
+
+                if (displayedDevices.isEmpty()) {
+                    if (!showAllNearby && bleState.devices.isNotEmpty()) {
+                        LiquidGlassSurface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            strong = false,
+                            elevation = 1.dp,
+                        ) {
+                            Row(
+                                modifier =
+                                    Modifier.fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "暂未匹配到常见手表，附近有 ${bleState.devices.size} 台其他蓝牙设备",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { showAllNearby = true }) {
+                                    Text("查看全部")
+                                }
+                            }
+                        }
+                    } else if (!bleState.isScanning) {
+                        Text(
+                            text = "未发现附近可连接的蓝牙手表，请唤醒手表并确认蓝牙已开启",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    displayedDevices.forEach { dev ->
+                        BleDiscoveredDeviceRow(
+                            device = dev,
+                            onClick = { onConnect(dev.address, dev.name) },
+                        )
+                    }
+                }
+
+                if (bleState.isScanning) {
+                    OutlinedButton(
+                        onClick = onStopScan,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("停止搜索")
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onStartScan,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("重新搜索")
+                        }
+                        TextButton(
+                            onClick = onDismissScan,
+                            shape = CircleShape,
+                        ) {
+                            Text("收起")
+                        }
+                    }
                 }
             }
 
             is BleConnectionState.Connecting -> {
-                Text("正在连接 ${bleState.device.name}...", style = MaterialTheme.typography.bodyMedium)
+                LiquidGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    strong = false,
+                    elevation = 1.dp,
+                ) {
+                    Row(
+                        modifier =
+                            Modifier.fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.primary,
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(
+                                text = "正在连接 ${bleState.device.name}",
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = "${bleState.device.category.displayLabel} · ${bleState.device.shortAddress}",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
                 OutlinedButton(
                     onClick = onDisconnect,
                     shape = CircleShape,
@@ -810,25 +1064,262 @@ private fun BleHeartRateSection(
                 }
             }
 
+            is BleConnectionState.Connected -> {
+                BleConnectedDeviceCard(
+                    device = bleState.device,
+                    statusLabel = "已连接手表",
+                    statusToneColor = semantic.positive,
+                    statusContainerColor = semantic.positiveContainer,
+                    liveMetricLine = null,
+                    note = bleState.note,
+                    primaryActionLabel = "重新检测心率",
+                    onPrimaryAction = onRecheckHr,
+                    onDisconnect = onDisconnect,
+                )
+            }
+
             is BleConnectionState.Streaming -> {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                val liveMetricLine =
+                    buildList {
+                            add(bleState.hrBpm?.let { "实时心率 $it 次/分" } ?: "正在读取实时心率...")
+                            bleState.latestRmssdMs?.let { add("HRV %.1f ms".format(it)) }
+                            if (bleState.uploadedWindowsCount > 0) {
+                                add("已同步 ${bleState.uploadedWindowsCount} 组")
+                            }
+                        }
+                        .joinToString(" · ")
+                BleConnectedDeviceCard(
+                    device = bleState.device,
+                    statusLabel = "实时心率同步中",
+                    statusToneColor = semantic.positive,
+                    statusContainerColor = semantic.positiveContainer,
+                    liveMetricLine = liveMetricLine,
+                    note = null,
+                    primaryActionLabel = null,
+                    onPrimaryAction = null,
+                    onDisconnect = onDisconnect,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun BleDiscoveredDeviceRow(
+    device: BleDiscoveredDevice,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalShixuSemanticColors.current
+    val icon =
+        when (device.category) {
+            BleDeviceCategory.SMARTWATCH,
+            BleDeviceCategory.FITNESS_BAND -> Icons.Outlined.Watch
+            BleDeviceCategory.HEART_RATE_STRAP -> Icons.Outlined.FavoriteBorder
+            BleDeviceCategory.WEARABLE_OTHER,
+            BleDeviceCategory.GENERIC_BLE -> Icons.Outlined.Bluetooth
+        }
+    val metaParts =
+        buildList {
+                add(device.category.displayLabel)
+                device.source.badgeLabel?.let(::add)
+                if (device.advertisesHeartRate) add("支持实时心率")
+                device.signalLabel?.let(::add)
+                add(device.shortAddress)
+            }
+            .joinToString(" · ")
+
+    LiquidGlassSurface(
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable(role = Role.Button, onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        strong = false,
+        elevation = 1.dp,
+    ) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier =
+                    Modifier.size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (device.advertisesHeartRate) semantic.positiveContainer
+                            else colors.secondaryContainer.copy(alpha = 0.72f)
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (device.advertisesHeartRate) semantic.positive else colors.secondary,
+                    modifier = Modifier.size(17.dp),
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = device.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = metaParts,
+                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = "连接",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun BleConnectedDeviceCard(
+    device: BleDiscoveredDevice,
+    statusLabel: String,
+    statusToneColor: Color,
+    statusContainerColor: Color,
+    liveMetricLine: String?,
+    note: String?,
+    primaryActionLabel: String?,
+    onPrimaryAction: (() -> Unit)?,
+    onDisconnect: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val subtitle =
+        buildList {
+                add(device.category.displayLabel)
+                device.hardwareSummary?.let(::add)
+                add(device.shortAddress)
+            }
+            .joinToString(" · ")
+
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        strong = false,
+        elevation = 2.dp,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier =
+                        Modifier.size(38.dp)
+                            .clip(CircleShape)
+                            .background(statusContainerColor),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Watch,
+                        contentDescription = null,
+                        tint = statusToneColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = bleState.device.name,
+                            text = device.name,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Text(
-                            text = bleState.hrBpm?.let { "心率 $it 次/分" } ?: "正在读取心率...",
-                            style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                            color = MaterialTheme.colorScheme.secondary,
-                        )
+                        Box(
+                            modifier =
+                                Modifier.clip(CircleShape)
+                                    .background(statusContainerColor)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = statusToneColor,
+                            )
+                        }
                     }
-                    OutlinedButton(onClick = onDisconnect, shape = CircleShape) { Text("断开") }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            if (liveMetricLine != null) {
+                Text(
+                    text = liveMetricLine,
+                    style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
+                    fontWeight = FontWeight.Medium,
+                    color = statusToneColor,
+                )
+            }
+
+            if (!note.isNullOrBlank()) {
+                Text(
+                    text = note,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (primaryActionLabel != null && onPrimaryAction != null) {
+                    OutlinedButton(
+                        onClick = onPrimaryAction,
+                        shape = CircleShape,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(primaryActionLabel)
+                    }
+                }
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    shape = CircleShape,
+                    modifier =
+                        if (primaryActionLabel != null) Modifier
+                        else Modifier.fillMaxWidth(),
+                ) {
+                    Text("断开连接")
                 }
             }
         }

@@ -84,9 +84,15 @@ function EnergyPageContent() {
   </div>;
 }
 
+function formatMidpointHour(hour: number | undefined) {
+  if (hour === undefined) return undefined;
+  const totalMinutes = Math.round(((hour % 24) + 24) % 24 * 60) % 1440;
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
+}
+
 function SourceDiagnostics({ energy }: { energy: Energy }) {
   const diagnostic = energy.diagnostics;
-  return <article className="energy-diagnostics surface-card"><div className="energy-card-title"><div><h2>穿戴数据来源与诊断</h2><p>由 Android 端采集同步，网页展示最新结果与来源；独立 App 与网页共用服务端。</p></div><span className="energy-diagnostic-symbol"><Radio size={20} /></span></div><div className="energy-source-options">{([{ value: "health_connect", label: "Health Connect", icon: Smartphone }, { value: "ble_gatt", label: "BLE 心率设备", icon: Bluetooth }, { value: "replay_demo", label: "回放测试源", icon: FlaskConical }] as const).map(({ value, label, icon: Icon }) => <div key={value} className={diagnostic.primarySource === value ? "active" : ""}><Icon size={18} /><strong>{label}</strong><small>{diagnostic.primarySource === value ? "当前来源" : value === "replay_demo" ? "需主动确认" : "Android 采集"}</small></div>)}</div><dl className="energy-diagnostic-grid"><div><dt>当前计算采用的样本时间</dt><dd>{formattedInstant(diagnostic.lastSyncedAt, energy.timezone)}</dd></div><div><dt>个人基线历史</dt><dd>{diagnostic.baselineReadyDays} 天<span> / 14 天滚动窗口</span></dd></div><div><dt>HRV 基线</dt><dd>{diagnostic.hrvBaselineMs === undefined ? <small>尚未建立个人 HRV 基线</small> : <>{number(diagnostic.hrvBaselineMs)} <span>ms</span></>}</dd></div><div><dt>静息心率基线</dt><dd>{diagnostic.rhrBaselineBpm === undefined ? <small>尚未建立个人静息心率基线</small> : <>{number(diagnostic.rhrBaselineBpm)} <span>bpm</span></>}</dd></div></dl><p className="energy-source-foot"><span className={`energy-source-dot source-${energy.dataFreshness}`} />{diagnostic.primarySource ? sources[diagnostic.primarySource] : "尚未收到可用穿戴样本"}<span className="ml-auto">{freshnessLabels[energy.dataFreshness]}</span></p><IndependentAppSync embedded /></article>;
+  return <article className="energy-diagnostics surface-card"><div className="energy-card-title"><div><h2>穿戴数据来源与诊断</h2><p>由 Android 端采集同步，网页展示最新结果与来源；独立 App 与网页共用服务端。</p></div><span className="energy-diagnostic-symbol"><Radio size={20} /></span></div><div className="energy-source-options">{([{ value: "health_connect", label: "Health Connect", icon: Smartphone }, { value: "ble_gatt", label: "BLE 心率设备", icon: Bluetooth }, { value: "replay_demo", label: "回放测试源", icon: FlaskConical }] as const).map(({ value, label, icon: Icon }) => <div key={value} className={diagnostic.primarySource === value ? "active" : ""}><Icon size={18} /><strong>{label}</strong><small>{diagnostic.primarySource === value ? "当前来源" : value === "replay_demo" ? "需主动确认" : "Android 采集"}</small></div>)}</div><dl className="energy-diagnostic-grid"><div><dt>当前计算采用的样本时间</dt><dd>{formattedInstant(diagnostic.lastSyncedAt, energy.timezone)}</dd></div><div><dt>个人基线历史</dt><dd>{diagnostic.baselineReadyDays} 天<span> / 14 天滚动窗口</span></dd></div><div><dt>HRV 基线</dt><dd>{diagnostic.hrvBaselineMs === undefined ? <small>尚未建立个人 HRV 基线</small> : <>{number(diagnostic.hrvBaselineMs)} <span>ms</span></>}</dd></div><div><dt>静息心率基线</dt><dd>{diagnostic.rhrBaselineBpm === undefined ? <small>尚未建立个人静息心率基线</small> : <>{number(diagnostic.rhrBaselineBpm)} <span>bpm</span></>}</dd></div>{diagnostic.modelConfidence !== undefined && <div><dt>模型置信度</dt><dd>{Math.round(diagnostic.modelConfidence * 100)} <span>%{diagnostic.circadianRegularityScore !== undefined ? ` · 节律规律度 ${Math.round(diagnostic.circadianRegularityScore)}` : ""}</span></dd></div>}{diagnostic.estimatedSleepMidpointHour !== undefined && <div><dt>推定睡眠中点</dt><dd>{formatMidpointHour(diagnostic.estimatedSleepMidpointHour)} <span>MSF 相位锚点</span></dd></div>}</dl><p className="energy-source-foot"><span className={`energy-source-dot source-${energy.dataFreshness}`} />{diagnostic.primarySource ? sources[diagnostic.primarySource] : "尚未收到可用穿戴样本"}<span className="ml-auto">{freshnessLabels[energy.dataFreshness]}</span></p><IndependentAppSync embedded /></article>;
 }
 
 function EnergyCurve({ energy }: { energy: Energy }) {
@@ -297,6 +303,33 @@ function EnergyCurve({ energy }: { energy: Energy }) {
 
 function DriverPanel({ energy }: { energy: Energy }) {
   const d = energy.drivers;
-  const drivers = [{ icon: Moon, label: "睡眠恢复", value: number(d.sleepRecoveryScore), detail: sleepDuration(d.sleepDurationMinutes), tone: "sleep" }, { icon: HeartPulse, label: "自主神经修正", value: signed(d.autonomicDeltaScore), detail: d.recentHrvRmssdMs === undefined ? "暂无近期 HRV 样本" : `近期 HRV ${number(d.recentHrvRmssdMs)} ms${d.recentRestingHrBpm === undefined ? "" : ` · 静息心率 ${number(d.recentRestingHrBpm)} bpm`}`, tone: "autonomic" }, { icon: Sparkles, label: "个人昼夜节律", value: `+${number(d.circadianScore)}`, detail: `按 ${energy.timezone} 本地时间推演`, tone: "circadian" }, { icon: Brain, label: "日程认知负荷", value: `−${number(d.cognitiveLoadDrainScore)}`, detail: "由已开始的日程负荷计算", tone: "load" }, { icon: BatteryCharging, label: "恢复缓冲回补", value: `+${number(d.recoveryBufferBonusScore)}`, detail: "来自已完成的恢复或空闲间隔", tone: "recovery" }];
+  const sleepDetails = [sleepDuration(d.sleepDurationMinutes)];
+  if (d.sleepEfficiency !== undefined) sleepDetails.push(`效率 ${Math.round(d.sleepEfficiency * 100)}%`);
+  if (d.sleepDebtMinutes !== undefined && d.sleepDebtMinutes > 0) sleepDetails.push(`多日睡眠债 ${d.sleepDebtMinutes} 分钟`);
+  if (d.napDurationMinutes !== undefined && d.napDurationMinutes > 0) sleepDetails.push(`午睡 +${d.napDurationMinutes} 分钟`);
+
+  const circadianDetails = [`按 ${energy.timezone} 本地时间推演`];
+  const midpoint = formatMidpointHour(energy.diagnostics.estimatedSleepMidpointHour);
+  if (midpoint) circadianDetails.push(`睡眠中点 ${midpoint}`);
+  if (d.sleepInertiaPenalty !== undefined && d.sleepInertiaPenalty > 0) circadianDetails.push(`苏醒惯性 −${number(d.sleepInertiaPenalty)}`);
+
+  const loadDetails: string[] = [];
+  if (d.focusLoadDrainScore !== undefined && d.focusLoadDrainScore > 0) loadDetails.push(`实测专注 −${number(d.focusLoadDrainScore)}`);
+  if (d.liveStressDrainScore !== undefined && d.liveStressDrainScore > 0) loadDetails.push(`实时心率/热量压力 −${number(d.liveStressDrainScore)}`);
+  if (d.contextSwitchCount !== undefined && d.contextSwitchCount > 0) loadDetails.push(`任务切换 ${d.contextSwitchCount} 次`);
+  const loadDetail = loadDetails.length ? loadDetails.join(" · ") : "由日程负荷、实测专注与穿戴压力综合计算";
+
+  const recoveryDetails = ["来自恢复块、休息间隔、小睡与呼吸练习"];
+  if (d.moodAdjustmentScore !== undefined && Math.abs(d.moodAdjustmentScore) >= 0.1) {
+    recoveryDetails.push(`心境软校准 ${signed(d.moodAdjustmentScore)}`);
+  }
+
+  const drivers = [
+    { icon: Moon, label: "睡眠稳态储备", value: number(d.sleepRecoveryScore), detail: sleepDetails.join(" · "), tone: "sleep" },
+    { icon: HeartPulse, label: "自主神经准备度", value: signed(d.autonomicDeltaScore), detail: d.recentHrvRmssdMs === undefined ? "暂无近期 HRV 样本" : `近期 HRV ${number(d.recentHrvRmssdMs)} ms${d.recentRestingHrBpm === undefined ? "" : ` · 静息心率 ${number(d.recentRestingHrBpm)} bpm`}`, tone: "autonomic" },
+    { icon: Sparkles, label: "个人昼夜节律", value: signed(d.circadianScore), detail: circadianDetails.join(" · "), tone: "circadian" },
+    { icon: Brain, label: "认知与生理负荷", value: `−${number(d.cognitiveLoadDrainScore)}`, detail: loadDetail, tone: "load" },
+    { icon: BatteryCharging, label: "恢复缓冲回补", value: `+${number(d.recoveryBufferBonusScore)}`, detail: recoveryDetails.join(" · "), tone: "recovery" },
+  ];
   return <article className="energy-drivers surface-card"><div className="energy-card-title"><div><h2>今日精力影响因子</h2><p>每一分变化，都有可解释的来源。</p></div><span className="energy-diagnostic-symbol"><Activity size={19} /></span></div><div className="energy-driver-list">{drivers.map(({ icon: Icon, label, value, detail, tone }) => <div className={`energy-driver driver-${tone}`} key={label}><span className="energy-driver-icon"><Icon size={17} /></span><div><strong>{label}</strong><small>{detail}</small></div><b>{value}<small> 分</small></b></div>)}</div><p className="energy-driver-summary">{d.summary}</p></article>;
 }

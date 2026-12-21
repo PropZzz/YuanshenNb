@@ -1650,6 +1650,35 @@
             "format": "double",
             "type": "number"
           },
+          "contextSwitchCount": {
+            "description": "当日检测到的高成本任务上下文切换次数",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "focusLoadDrainScore": {
+            "description": "由已记录真实专注会话补充计算的认知负荷消耗",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "liveStressDrainScore": {
+            "description": "由实时心率、活动热量与日内低 HRV 产生的生理压力消耗",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "moodAdjustmentScore": {
+            "description": "由主观心境打卡/呼吸恢复产生的半衰期软校准偏移",
+            "format": "double",
+            "type": "number"
+          },
+          "napDurationMinutes": {
+            "description": "当日识别的日间小睡总时长（分钟）",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "recentHrvRmssdMs": {
             "format": "double",
             "type": "number"
@@ -1662,9 +1691,28 @@
             "format": "double",
             "type": "number"
           },
+          "sleepDebtMinutes": {
+            "description": "近 14 日多日衰减累积睡眠债（分钟）",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "sleepDurationMinutes": {
             "format": "int64",
             "type": "integer"
+          },
+          "sleepEfficiency": {
+            "description": "主睡眠有效睡眠效率 TST/TIB (0-1)",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
+          },
+          "sleepInertiaPenalty": {
+            "description": "当前时刻苏醒惯性扣减分值",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
           },
           "sleepRecoveryScore": {
             "format": "double",
@@ -1751,6 +1799,20 @@
             "minimum": 0,
             "type": "integer"
           },
+          "circadianRegularityScore": {
+            "description": "近 7 日作息节律规律度评分 (0-100)",
+            "format": "double",
+            "maximum": 100,
+            "minimum": 0,
+            "type": "number"
+          },
+          "estimatedSleepMidpointHour": {
+            "description": "推定个人睡眠中点 MSF（本地小时，0-24）",
+            "format": "double",
+            "maximum": 24,
+            "minimum": 0,
+            "type": "number"
+          },
           "hrvBaselineMs": {
             "format": "double",
             "type": "number"
@@ -1758,6 +1820,13 @@
           "lastSyncedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "modelConfidence": {
+            "description": "基于真实生理覆盖度与基线天数的模型置信度 (0-1)",
+            "format": "double",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number"
           },
           "primarySource": {
             "$ref": "#/components/schemas/SourceType"

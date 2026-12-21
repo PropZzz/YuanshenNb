@@ -108,6 +108,7 @@ export function useCloudMoodJournal(filters: MoodFilters = defaultFilters) {
     assertCurrent();
     cache.setQueryData<ApiComponents["MoodEntryListResponse"]>(queryKey, current => ({ items: [entry, ...(current?.items ?? []).filter(item => item.id !== entry.id)].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt)).slice(0, filters.limit ?? 100) }));
     void cache.invalidateQueries({ queryKey: rootKey });
+    void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot });
   }
 
   const create = useMutation({
@@ -134,6 +135,7 @@ export function useCloudMoodJournal(filters: MoodFilters = defaultFilters) {
       if (!isCurrent()) return;
       cache.setQueryData<ApiComponents["MoodEntryListResponse"]>(queryKey, current => ({ items: (current?.items ?? []).filter(entry => entry.id !== id) }));
       void cache.invalidateQueries({ queryKey: rootKey });
+      void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot });
     },
   });
 

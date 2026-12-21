@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { QueryClient } from "@tanstack/react-query";
 import { apiClient, type ApiComponents } from "@/api/client";
+import { queryKeys } from "@/api/query-keys";
 import { unwrap } from "@/api/unwrap";
 import { useAuthStore } from "@/stores/auth-store";
 import { ApiError } from "@/api/errors";
@@ -62,7 +63,7 @@ export function sendFocusRecord(key: string, cache: QueryClient): Promise<void> 
       if (!isCurrent(record)) return;
       if (result.userId !== record.ownerId) throw new Error("专注记录响应不属于当前账户，请重试。");
       update(record, "saved");
-      await Promise.all([cache.invalidateQueries({ queryKey: ["focus", record.ownerId, record.epoch] }), cache.invalidateQueries({ queryKey: ["review"] })]);
+      await Promise.all([cache.invalidateQueries({ queryKey: ["focus", record.ownerId, record.epoch] }), cache.invalidateQueries({ queryKey: ["review"] }), cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot })]);
     } catch (error) { update(record, "failed", error); }
     finally { if (inFlight.get(key) === promise) inFlight.delete(key); }
   })();

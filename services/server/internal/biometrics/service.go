@@ -125,7 +125,52 @@ func LoadInput(ctx context.Context, q schedule.Querier, id uuid.UUID, day string
 	if err != nil {
 		return engine.EnergyComputeInput{}, err
 	}
-	return engine.EnergyComputeInput{Now: now, LocalDay: day, Profile: EngineProfile(p, zone), Samples14Days: samples, DaySchedules: schedule.ToEngine(items)}, nil
+	focusRows, err := q.Query(ctx, "SELECT id,schedule_item_id,mode,started_at,ended_at,duration_seconds,completed_task FROM focus_sessions WHERE user_id=$1 AND started_at<$3 AND ended_at>$2 ORDER BY started_at,id", id, start, end)
+	if err != nil {
+		return engine.EnergyComputeInput{}, err
+	}
+	dayFocus := []engine.FocusSessionInput{}
+	for focusRows.Next() {
+		var f engine.FocusSessionInput
+		if err = focusRows.Scan(&f.ID, &f.ScheduleItemID, &f.Mode, &f.StartedAt, &f.EndedAt, &f.DurationSeconds, &f.CompletedTask); err != nil {
+			focusRows.Close()
+			return engine.EnergyComputeInput{}, err
+		}
+		f.StartedAt, f.EndedAt = f.StartedAt.UTC(), f.EndedAt.UTC()
+		dayFocus = append(dayFocus, f)
+	}
+	focusRows.Close()
+	if err = focusRows.Err(); err != nil {
+		return engine.EnergyComputeInput{}, err
+	}
+	moodSince := start.Add(-12 * time.Hour)
+	moodRows, err := q.Query(ctx, "SELECT id,emotion,kind,recorded_at FROM mood_entries WHERE user_id=$1 AND recorded_at>=$2 AND recorded_at<=$3 ORDER BY recorded_at,id", id, moodSince, until)
+	if err != nil {
+		return engine.EnergyComputeInput{}, err
+	}
+	dayMoods := []engine.MoodEntryInput{}
+	for moodRows.Next() {
+		var mood engine.MoodEntryInput
+		if err = moodRows.Scan(&mood.ID, &mood.Emotion, &mood.Kind, &mood.RecordedAt); err != nil {
+			moodRows.Close()
+			return engine.EnergyComputeInput{}, err
+		}
+		mood.RecordedAt = mood.RecordedAt.UTC()
+		dayMoods = append(dayMoods, mood)
+	}
+	moodRows.Close()
+	if err = moodRows.Err(); err != nil {
+		return engine.EnergyComputeInput{}, err
+	}
+	return engine.EnergyComputeInput{
+		Now:           now,
+		LocalDay:      day,
+		Profile:       EngineProfile(p, zone),
+		Samples14Days: samples,
+		DaySchedules:  schedule.ToEngine(items),
+		DayFocus:      dayFocus,
+		DayMoods:      dayMoods,
+	}, nil
 }
 func (s *Service) ComputeWith(ctx context.Context, q QueryExecutor, id uuid.UUID, day string, persist bool) (api.EnergyTodayResponse, error) {
 	in, err := LoadInput(ctx, q, id, day, time.Now().UTC())

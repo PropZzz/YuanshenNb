@@ -122,6 +122,14 @@ type EnergyDrivers struct {
 	SleepDurationMinutes     *int     `json:"sleepDurationMinutes,omitempty"`
 	RecentHRVRMSSDMs         *float64 `json:"recentHrvRmssdMs,omitempty"`
 	RecentRestingHRBpm       *float64 `json:"recentRestingHrBpm,omitempty"`
+	SleepDebtMinutes         *int     `json:"sleepDebtMinutes,omitempty" minimum:"0" doc:"近 14 日多日衰减累积睡眠债（分钟）"`
+	SleepEfficiency          *float64 `json:"sleepEfficiency,omitempty" minimum:"0" maximum:"1" doc:"主睡眠有效睡眠效率 TST/TIB (0-1)"`
+	NapDurationMinutes       *int     `json:"napDurationMinutes,omitempty" minimum:"0" doc:"当日识别的日间小睡总时长（分钟）"`
+	SleepInertiaPenalty      *float64 `json:"sleepInertiaPenalty,omitempty" minimum:"0" doc:"当前时刻苏醒惯性扣减分值"`
+	LiveStressDrainScore     *float64 `json:"liveStressDrainScore,omitempty" minimum:"0" doc:"由实时心率、活动热量与日内低 HRV 产生的生理压力消耗"`
+	FocusLoadDrainScore      *float64 `json:"focusLoadDrainScore,omitempty" minimum:"0" doc:"由已记录真实专注会话补充计算的认知负荷消耗"`
+	MoodAdjustmentScore      *float64 `json:"moodAdjustmentScore,omitempty" doc:"由主观心境打卡/呼吸恢复产生的半衰期软校准偏移"`
+	ContextSwitchCount       *int     `json:"contextSwitchCount,omitempty" minimum:"0" doc:"当日检测到的高成本任务上下文切换次数"`
 	Summary                  string   `json:"summary"`
 }
 
@@ -142,11 +150,14 @@ type OverloadAlert struct {
 }
 
 type EnergySourceDiagnostics struct {
-	LastSyncedAt      *time.Time  `json:"lastSyncedAt,omitempty" format:"date-time"`
-	PrimarySource     *SourceType `json:"primarySource,omitempty"`
-	BaselineReadyDays int         `json:"baselineReadyDays" minimum:"0" maximum:"14"`
-	HRVBaselineMs     *float64    `json:"hrvBaselineMs,omitempty"`
-	RHRBaselineBpm    *float64    `json:"rhrBaselineBpm,omitempty"`
+	LastSyncedAt               *time.Time  `json:"lastSyncedAt,omitempty" format:"date-time"`
+	PrimarySource              *SourceType `json:"primarySource,omitempty"`
+	BaselineReadyDays          int         `json:"baselineReadyDays" minimum:"0" maximum:"14"`
+	HRVBaselineMs              *float64    `json:"hrvBaselineMs,omitempty"`
+	RHRBaselineBpm             *float64    `json:"rhrBaselineBpm,omitempty"`
+	ModelConfidence            *float64    `json:"modelConfidence,omitempty" minimum:"0" maximum:"1" doc:"基于真实生理覆盖度与基线天数的模型置信度 (0-1)"`
+	EstimatedSleepMidpointHour *float64    `json:"estimatedSleepMidpointHour,omitempty" minimum:"0" maximum:"24" doc:"推定个人睡眠中点 MSF（本地小时，0-24）"`
+	CircadianRegularityScore   *float64    `json:"circadianRegularityScore,omitempty" minimum:"0" maximum:"100" doc:"近 7 日作息节律规律度评分 (0-100)"`
 }
 
 type EnergyTodayResponse struct {

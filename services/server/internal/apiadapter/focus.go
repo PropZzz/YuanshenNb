@@ -3,6 +3,7 @@ package apiadapter
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shixu-app/server/internal/api"
@@ -11,8 +12,9 @@ import (
 )
 
 type Focus struct {
-	service   *focus.Service
-	publisher EventPublisher
+	service         *focus.Service
+	publisher       EventPublisher
+	OnFocusRecorded func(context.Context, uuid.UUID, time.Time)
 }
 
 func NewFocus(service *focus.Service, publisher EventPublisher) *Focus {
@@ -47,11 +49,15 @@ func (p *Focus) ListFocusSessions(ctx context.Context, in *api.ListFocusSessions
 	return &api.FocusSessionListOutput{Body: api.FocusSessionListResponse{Items: out}}, nil
 }
 func (p *Focus) RecordFocusSession(ctx context.Context, in *api.RecordFocusSessionInput) (*api.FocusSessionOutput, error) {
-	out, created, err := p.service.Record(ctx, auth.UserID(ctx), in.Body, in.IdempotencyKey)
+	user := auth.UserID(ctx)
+	out, created, err := p.service.Record(ctx, user, in.Body, in.IdempotencyKey)
 	if err != nil {
 		return nil, focusProblem(err)
 	}
 	if created {
+		if p.OnFocusRecorded != nil {
+			p.OnFocusRecorded(ctx, user, out.StartedAt)
+		}
 		p.emit(ctx, api.PlanningScopeFocus, api.PlanningActionCreated, out.ID)
 	}
 	return &api.FocusSessionOutput{Body: out}, nil

@@ -3,6 +3,7 @@ package apiadapter
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shixu-app/server/internal/api"
@@ -15,8 +16,9 @@ type EventPublisher interface {
 }
 
 type Planning struct {
-	service   *planning.Service
-	publisher EventPublisher
+	service       *planning.Service
+	publisher     EventPublisher
+	OnMoodChanged func(context.Context, uuid.UUID, time.Time)
 }
 
 func NewPlanning(service *planning.Service, publisher EventPublisher) *Planning {
@@ -122,16 +124,25 @@ func (p *Planning) ListMoodEntries(ctx context.Context, in *api.ListMoodEntriesI
 	return &api.MoodEntryListOutput{Body: out}, nil
 }
 func (p *Planning) CreateMoodEntry(ctx context.Context, in *api.CreateMoodEntryInput) (*api.MoodEntryOutput, error) {
-	out, err := p.service.CreateMoodEntry(ctx, auth.UserID(ctx), in.Body)
+	user := auth.UserID(ctx)
+	out, err := p.service.CreateMoodEntry(ctx, user, in.Body)
 	if err != nil {
 		return nil, planningProblem(err)
+	}
+	if p.OnMoodChanged != nil {
+		p.OnMoodChanged(ctx, user, out.RecordedAt)
 	}
 	p.emit(ctx, api.PlanningScopeMood, api.PlanningActionCreated, out.ID)
 	return &api.MoodEntryOutput{Body: out}, nil
 }
 func (p *Planning) DeleteMoodEntry(ctx context.Context, in *api.PlanningIDInput) (*struct{}, error) {
-	if err := p.service.DeleteMoodEntry(ctx, auth.UserID(ctx), in.ID); err != nil {
+	user := auth.UserID(ctx)
+	recordedAt, err := p.service.DeleteMoodEntry(ctx, user, in.ID)
+	if err != nil {
 		return nil, planningProblem(err)
+	}
+	if p.OnMoodChanged != nil {
+		p.OnMoodChanged(ctx, user, recordedAt)
 	}
 	p.emit(ctx, api.PlanningScopeMood, api.PlanningActionDeleted, in.ID)
 	return nil, nil

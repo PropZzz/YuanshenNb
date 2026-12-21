@@ -62,11 +62,15 @@ export function useRealtime(previewLocked = false) {
           void cache.invalidateQueries({ queryKey: ["microtasks"] });
         }
         if (event.payload.scope === "microtasks") void cache.invalidateQueries({ queryKey: ["microtasks"] });
-        if (event.payload.scope === "mood") void cache.invalidateQueries({ queryKey: ["mood"] });
+        if (event.payload.scope === "mood") {
+          void cache.invalidateQueries({ queryKey: ["mood"] });
+          void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot });
+        }
         if (event.payload.scope === "focus") {
           void cache.invalidateQueries({ queryKey: ["focus"] });
           void cache.invalidateQueries({ queryKey: queryKeys.review.all });
           void cache.invalidateQueries({ queryKey: ["goals"] });
+          void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot });
         }
         if (event.payload.scope === "preferences") void cache.invalidateQueries({ queryKey: ["preferences"] });
         return;

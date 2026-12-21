@@ -142,4 +142,43 @@ describe("wearable energy insights", () => {
     const cta = screen.getByRole("link", { name: /在 10:00 到 11:00 安排深度专注/ });
     expect(cta.getAttribute("href")).toBe("/calendar?new=1&day=2026-11-19&time=10%3A00&endTime=11%3A00&category=deep_work&title=%E6%B7%B1%E5%BA%A6%E4%B8%93%E6%B3%A8%E4%BF%9D%E6%8A%A4");
   });
+
+  it("renders V3 sleep debt, nap, live stress, mood calibration, and confidence diagnostics when provided", async () => {
+    const v3Snapshot: ApiComponents["EnergyTodayResponse"] = {
+      ...snapshot,
+      score: 79,
+      tier: "steady",
+      dataFreshness: "live_wearable",
+      drivers: {
+        ...snapshot.drivers,
+        sleepRecoveryScore: 78.5,
+        sleepDurationMinutes: 450,
+        sleepEfficiency: 0.92,
+        sleepDebtMinutes: 95,
+        napDurationMinutes: 30,
+        liveStressDrainScore: 4.2,
+        focusLoadDrainScore: 3.1,
+        moodAdjustmentScore: -3.5,
+        contextSwitchCount: 2,
+      },
+      diagnostics: {
+        baselineReadyDays: 10,
+        primarySource: "health_connect",
+        hrvBaselineMs: 58.2,
+        rhrBaselineBpm: 56.0,
+        modelConfidence: 0.88,
+        estimatedSleepMidpointHour: 3.5,
+        circadianRegularityScore: 91,
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async () => json(v3Snapshot)));
+    mount();
+    await screen.findByText(/效率 92%/);
+    expect(screen.getByText(/多日睡眠债 95 分钟/)).toBeTruthy();
+    expect(screen.getByText(/午睡 \+30 分钟/)).toBeTruthy();
+    expect(screen.getByText(/实时心率\/热量压力 −4\.2/)).toBeTruthy();
+    expect(screen.getByText(/心境软校准 -3\.5/)).toBeTruthy();
+    expect(screen.getByText(/模型置信度/)).toBeTruthy();
+    expect(screen.getAllByText(/03:30/).length).toBeGreaterThanOrEqual(2);
+  });
 });
