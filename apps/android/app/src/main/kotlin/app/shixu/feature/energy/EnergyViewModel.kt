@@ -2,8 +2,8 @@ package app.shixu.feature.energy
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.shixu.core.ble.BleConnectionState
-import app.shixu.core.ble.BleHeartRateManager
+import app.shixu.core.ble.SystemBluetoothMonitor
+import app.shixu.core.ble.SystemBluetoothState
 import app.shixu.core.data.AppSessionState
 import app.shixu.core.data.AuthRepository
 import app.shixu.core.data.EnergyRepository
@@ -20,6 +20,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -32,7 +35,7 @@ data class EnergyUiState(
     val healthReport: HealthSyncReport? = null,
     val syncMetadata: SyncMetadata = SyncMetadata(),
     val pendingQueueCount: Int = 0,
-    val bleState: BleConnectionState = BleConnectionState.Disconnected(),
+    val phoneBluetooth: SystemBluetoothState = SystemBluetoothState(),
     val isSyncingHealth: Boolean = false,
     val isSeedingReplay: Boolean = false,
     val userZoneId: ZoneId = ZoneId.systemDefault(),
@@ -40,13 +43,14 @@ data class EnergyUiState(
     val errorMessage: String? = null,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class EnergyViewModel @Inject constructor(
     private val energyRepository: EnergyRepository,
     private val healthSyncCoordinator: HealthSyncCoordinator,
     private val uploadQueue: BiometricUploadQueue,
     private val syncPreferencesStore: SyncPreferencesStore,
-    private val bleHeartRateManager: BleHeartRateManager,
+    private val systemBluetoothMonitor: SystemBluetoothMonitor,
     private val authRepository: AuthRepository,
 ) : ViewModel() {
 
@@ -55,13 +59,16 @@ class EnergyViewModel @Inject constructor(
     private val feedback = MutableStateFlow<String?>(null)
     private val error = MutableStateFlow<String?>(null)
 
+    private val bluetoothRefresh = MutableStateFlow(0)
+    private val phoneBluetooth = bluetoothRefresh.flatMapLatest { systemBluetoothMonitor.observe() }
+
     val uiState: StateFlow<EnergyUiState> = combine(
         energyRepository.todayEnergy,
         energyRepository.isOfflineSnapshot,
         healthSyncCoordinator.lastSyncReport,
         syncPreferencesStore.metadataFlow,
         uploadQueue.pendingCountFlow,
-        bleHeartRateManager.state,
+        phoneBluetooth,
         syncingHealth,
         seedingReplay,
         feedback,
@@ -73,7 +80,7 @@ class EnergyViewModel @Inject constructor(
         val report = values[2] as HealthSyncReport?
         val meta = values[3] as SyncMetadata
         val pending = values[4] as Int
-        val ble = values[5] as BleConnectionState
+        val bluetooth = values[5] as SystemBluetoothState
         val isSyncing = values[6] as Boolean
         val isSeeding = values[7] as Boolean
         val msg = values[8] as String?
@@ -90,7 +97,7 @@ class EnergyViewModel @Inject constructor(
             healthReport = report,
             syncMetadata = meta,
             pendingQueueCount = pending,
-            bleState = ble,
+            phoneBluetooth = bluetooth,
             isSyncingHealth = isSyncing,
             isSeedingReplay = isSeeding,
             userZoneId = zone,
@@ -139,36 +146,8 @@ class EnergyViewModel @Inject constructor(
         }
     }
 
-    fun requiredBlePermissions(): Array<String> = bleHeartRateManager.requiredRuntimePermissions()
-
-    fun hasBlePermissions(): Boolean = bleHeartRateManager.hasPermissions()
-
-    fun onBlePermissionDenied() {
-        bleHeartRateManager.reportPermissionDenied()
-    }
-
-    fun startBleScan() {
-        bleHeartRateManager.startScan()
-    }
-
-    fun stopBleScan() {
-        bleHeartRateManager.stopScan()
-    }
-
-    fun dismissBleScanResults() {
-        bleHeartRateManager.dismissScanResults()
-    }
-
-    fun connectBleDevice(address: String, fallbackName: String? = null) {
-        bleHeartRateManager.connectTo(address, fallbackName)
-    }
-
-    fun recheckBleHeartRateService() {
-        bleHeartRateManager.recheckHeartRateService()
-    }
-
-    fun disconnectBleDevice() {
-        bleHeartRateManager.disconnect()
+    fun refreshBluetoothDevices() {
+        bluetoothRefresh.update { it + 1 }
     }
 
     fun seedReplayScenario(scenario: ReplayScenario) {

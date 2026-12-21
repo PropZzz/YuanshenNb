@@ -29,6 +29,8 @@ data class BleDiscoveredDevice(
     val batteryPercent: Int? = null,
     val advertisesHeartRate: Boolean = false,
     val hasRealName: Boolean = true,
+    val seenInCurrentScan: Boolean = false,
+    val isConnectable: Boolean? = null,
 ) {
     val shortAddress: String
         get() = address.trim().takeLast(5).uppercase(Locale.ROOT)
@@ -46,6 +48,22 @@ data class BleDiscoveredDevice(
             rssi >= -88 -> "信号一般"
             else -> "信号较弱"
         }
+
+    val discoveryLabel: String
+        get() = when {
+            !seenInCurrentScan -> "本轮未检测到 BLE 广播"
+            isConnectable == false -> "检测到 BLE 广播 · 广播标记为不可连接"
+            else -> "本轮检测到 BLE 广播"
+        }
+
+    fun connectionTimeoutMessage(): String {
+        val detail = when {
+            !seenInCurrentScan -> "当前仅有系统设备记录，未确认该地址正在接受 BLE 连接。"
+            isConnectable == false -> "本轮广播标记为不可连接。"
+            else -> "本轮虽检测到广播，但设备未在时限内接受 BLE 连接。"
+        }
+        return "未能与 $name 建立 BLE 数据连接（超时）。${detail}已配对不代表支持心率直连；也可通过上方系统健康数据同步（需来源应用写入）。"
+    }
 
     val hardwareSummary: String?
         get() {
@@ -76,6 +94,8 @@ data class BleRawDeviceSignals(
     val appearance: Int? = null,
     val btMajorDeviceClass: Int? = null,
     val btDeviceClass: Int? = null,
+    val seenInCurrentScan: Boolean = false,
+    val isConnectable: Boolean? = null,
 )
 
 /**
@@ -323,6 +343,8 @@ object BleDeviceClassifier {
             brandHint = brandHint,
             advertisesHeartRate = advertisesHr,
             hasRealName = resolvedRealName != null,
+            seenInCurrentScan = signals.seenInCurrentScan,
+            isConnectable = signals.isConnectable,
         )
     }
 
@@ -400,6 +422,8 @@ object BleDeviceClassifier {
             batteryPercent = incoming.batteryPercent ?: existing.batteryPercent,
             advertisesHeartRate = mergedAdvertisesHr,
             hasRealName = mergedHasRealName,
+            seenInCurrentScan = existing.seenInCurrentScan || incoming.seenInCurrentScan,
+            isConnectable = if (incoming.seenInCurrentScan) incoming.isConnectable else existing.isConnectable,
         )
     }
 
