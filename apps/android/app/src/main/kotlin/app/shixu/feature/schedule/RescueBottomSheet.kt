@@ -34,6 +34,7 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -420,10 +421,18 @@ fun RescueBottomSheet(
                 initialMinute = state.urgentDeadlineMinuteOfDay % 60,
                 is24Hour = true,
             )
+        var preciseInput by rememberSaveable { mutableStateOf(false) }
         GlacierAlertDialog(
             onDismissRequest = { pickingDeadlineTime = false },
             title = { Text("选择截止时间") },
-            text = { TimeInput(state = timeState) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (preciseInput) TimeInput(state = timeState) else TimePicker(state = timeState)
+                    TextButton(onClick = { preciseInput = !preciseInput }) {
+                        Text(if (preciseInput) "使用时钟选择" else "精确输入时间")
+                    }
+                }
+            },
             dismissButton = {
                 TextButton(onClick = { pickingDeadlineTime = false }) { Text("取消") }
             },

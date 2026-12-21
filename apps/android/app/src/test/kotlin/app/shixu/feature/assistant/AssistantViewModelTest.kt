@@ -20,6 +20,16 @@ class AssistantViewModelTest {
     @Before fun before() { Dispatchers.setMain(dispatcher) }
     @After fun after() { Dispatchers.resetMain() }
 
+    @Test fun `unconfigured assistant keeps draft and directs user to setup without sending`() = runTest(dispatcher) {
+        val source = FakeAssistantSource().apply { assistantEnabled = false }
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.setText("帮我安排今天"); vm.send(); advanceUntilIdle()
+        assertEquals("帮我安排今天", vm.state.value.text)
+        assertEquals("请先完成助手设置，或改用手动新建日程", vm.state.value.error)
+        assertEquals(0, source.sendCalls)
+        assertFalse(vm.state.value.sending)
+    }
+
     @Test fun `first message session creation failure offers gentle retry and keeps pending input`() = runTest(dispatcher) {
         val source = FakeAssistantSource().apply { failCreate = true }
         val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
@@ -444,6 +454,8 @@ class AssistantViewModelTest {
         assertEquals("明天开会", vm.state.value.text)
         assertEquals(listOf(attachment), vm.state.value.media)
         assertTrue(vm.state.value.messages.isEmpty())
+        assertEquals(AssistantRecovery.RETRY, vm.state.value.recovery)
+        assertTrue(vm.state.value.error.orEmpty().contains("没连上"))
     }
     @Test fun `quick prompt sends immediately and duplicate send is ignored`() = runTest(dispatcher) {
         val source = FakeAssistantSource().apply { sendDelay = CompletableDeferred() }
@@ -512,6 +524,7 @@ internal class FakeAssistantSource : AssistantDataSource {
     var oldHistory = false
     var tested: AIProviderTestRequest? = null
     var providerTestOk = true
+    var assistantEnabled = true
     var savedProvider: AIProviderConfigRequest? = null
     var failSend = false
     var reviewed: AICaptureParseRequest? = null
@@ -533,7 +546,7 @@ internal class FakeAssistantSource : AssistantDataSource {
         sent = request
         return events
     }
-    override suspend fun capabilities() = ApiResult.Success(AICaptureCapabilitiesResponse(AICaptureCapabilitiesResponse.ConfigSource.system_default, true, 3, 3145728, 60, 3145728, AICaptureCapabilitiesResponse.Provider.gemini, listOf("audio/mp4"), true, true, true, true))
+    override suspend fun capabilities() = ApiResult.Success(AICaptureCapabilitiesResponse(AICaptureCapabilitiesResponse.ConfigSource.system_default, assistantEnabled, 3, 3145728, 60, 3145728, AICaptureCapabilitiesResponse.Provider.gemini, listOf("audio/mp4"), true, true, true, true))
     override suspend fun sessions() = ApiResult.Success(AssistantSessionListResponse(listOf(conversation)))
     var failCreate = false
     override suspend fun createSession(): ApiResult<AssistantSessionDTO> = if (failCreate) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(conversation)

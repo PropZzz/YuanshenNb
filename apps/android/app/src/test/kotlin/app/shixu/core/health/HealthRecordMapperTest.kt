@@ -128,4 +128,37 @@ class HealthRecordMapperTest {
         )
         assertEquals("com.mi.health", originMapped.toDto().metadata?.get("origin")?.toString()?.trim('"'))
     }
+
+    @Test
+    fun sourceApplicationNamesHandleMissingUnknownAndMultipleOrigins() {
+        assertEquals("来源应用：暂无记录来源", HealthConnectSourceNames.display(emptyList()))
+        assertEquals(
+            listOf("Fit App", "Sleep App", "com.unknown.app"),
+            HealthConnectSourceNames.resolve(
+                setOf("com.sleep", "com.fit", "", "com.unknown.app", "com.fit"),
+            ) { packageName ->
+                when (packageName) {
+                    "com.fit" -> "Fit App"
+                    "com.sleep" -> "Sleep App"
+                    else -> null
+                }
+            },
+        )
+        assertEquals(
+            "来源应用：Fit App、Sleep App",
+            HealthConnectSourceNames.display(listOf("Fit App", "Sleep App", "Fit App")),
+        )
+    }
+
+    @Test
+    fun mapperOmitsBlankOriginInsteadOfInventingASource() {
+        val mapped = HealthRecordMapper.mapRestingHeartRate(
+            recordUid = "without-origin",
+            originPackage = "   ",
+            time = Instant.parse("2026-11-19T05:30:00Z"),
+            bpm = 55L,
+            nowEpochMs = 1795000000_000L,
+        )
+        assertNull(mapped.toDto().metadata)
+    }
 }

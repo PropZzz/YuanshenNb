@@ -159,6 +159,45 @@ class V2VisualTest {
             }
         }
 
+    @Test
+    fun primaryButtonRowsAtNarrowWidthsAndLargeText() {
+        listOf(320, 360, 390).forEach { width ->
+            listOf(1f, 2f).forEach { fontScale ->
+                val suffix = "${width}dp-${(fontScale * 100).toInt()}pct"
+                render("team-buttons-$suffix") {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                        Column(Modifier.width(width.dp).padding(8.dp)) {
+                            TeamWindowHero(TeamUiState(), {}, {})
+                        }
+                    }
+                }
+                render("focus-buttons-$suffix") {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                        Column(Modifier.width(width.dp).padding(8.dp)) {
+                            FocusActionRow(
+                                FocusTimerState(isRunning = true, displaySeconds = 420, progress = 0.4f),
+                                false,
+                                {},
+                                {},
+                                {},
+                            )
+                        }
+                    }
+                }
+                render("energy-header-buttons-$suffix") {
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                        Column(Modifier.width(width.dp).padding(8.dp)) {
+                            EnergyHeaderStrip(null, false, {})
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Deterministic fixtures live only in this temporary visual test, never in production UI.
     private val zone = ZoneId.of("Asia/Shanghai")
     private val at = OffsetDateTime.parse("2026-12-11T10:00:00+08:00")

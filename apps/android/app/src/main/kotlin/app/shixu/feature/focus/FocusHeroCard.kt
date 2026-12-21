@@ -1,5 +1,6 @@
 package app.shixu.feature.focus
 
+
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -34,6 +35,7 @@ import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.sin
+import app.shixu.core.ui.components.GlacierDropdownMenu
 
 @Composable
 internal fun FocusHeroCard(
@@ -133,7 +135,7 @@ internal fun FocusHeroCard(
                                         Modifier.size(16.dp),
                                     )
                                 }
-                                DropdownMenu(presetMenu, { presetMenu = false }) {
+                                GlacierDropdownMenu(presetMenu, { presetMenu = false }) {
                                     listOf(25, 45, 60, 90).forEach { minutes ->
                                         DropdownMenuItem(
                                             text = { Text("$minutes 分钟") },
@@ -216,7 +218,7 @@ internal fun FocusHeroCard(
                                 tint = muted,
                             )
                         }
-                        DropdownMenu(taskMenu, { taskMenu = false }) {
+                        GlacierDropdownMenu(taskMenu, { taskMenu = false }) {
                             DropdownMenuItem(
                                 text = { Text("自由专注") },
                                 onClick = {
@@ -503,40 +505,58 @@ internal fun FocusActionRow(
     val colors = MaterialTheme.colorScheme
     val glass = LocalShixuGlassTokens.current
     val active = timer.isRunning || timer.progress > 0f
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(
-            onClick = onToggle,
-            modifier = Modifier.weight(1f).height(56.dp).liquidPressScale(),
-            shape = CircleShape,
-            colors =
-                ButtonDefaults.buttonColors(
-                    containerColor = if (active) glass.glassFillStrong else colors.primary,
-                    contentColor = if (active) colors.onSurface else colors.onPrimary,
-                ),
-        ) {
-            Icon(
-                if (timer.isRunning) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
-                null,
-                Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(
-                if (!active) "开始专注" else if (timer.isRunning) "暂停" else "继续",
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        if (active) {
+    if (active) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onToggle,
+                modifier = Modifier.fillMaxWidth().height(56.dp).liquidPressScale(),
+                shape = CircleShape,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = glass.glassFillStrong,
+                        contentColor = colors.onSurface,
+                    ),
+            ) {
+                Icon(
+                    if (timer.isRunning) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                    null,
+                    Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    if (timer.isRunning) "暂停" else "继续",
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
             Button(
                 onClick = onComplete,
                 enabled = !mutating,
-                modifier = Modifier.weight(1f).height(56.dp).liquidPressScale(),
+                modifier = Modifier.fillMaxWidth().height(56.dp).liquidPressScale(),
                 shape = CircleShape,
             ) {
                 Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("完成本轮")
+                Text("完成本轮", maxLines = 1, softWrap = false)
             }
-        } else {
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = onToggle,
+                modifier = Modifier.weight(1f).height(56.dp).liquidPressScale(),
+                shape = CircleShape,
+                colors =
+                    ButtonDefaults.buttonColors(
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                    ),
+            ) {
+                Icon(Icons.Outlined.PlayArrow, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(7.dp))
+                Text("开始专注", fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+            }
             LiquidGlassOrb(onReset, "重置计时", size = 56.dp) {
                 Icon(Icons.Outlined.RestartAlt, null, tint = colors.primary)
             }

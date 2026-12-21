@@ -22,6 +22,12 @@ abstract class HealthBindingsModule {
     @Binds
     @Singleton
     abstract fun bindHealthConnectGateway(impl: AndroidHealthConnectGateway): HealthConnectGateway
+
+    @Binds
+    @Singleton
+    abstract fun bindHealthConnectSourceNameResolver(
+        impl: PackageManagerHealthConnectSourceNameResolver,
+    ): HealthConnectSourceNameResolver
 }
 
 @Module

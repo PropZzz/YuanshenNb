@@ -16,6 +16,8 @@ sealed interface HealthChangesResult {
     ) : HealthChangesResult
 
     data object TokenExpired : HealthChangesResult
+
+    data class Failure(val message: String) : HealthChangesResult
 }
 
 /**

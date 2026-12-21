@@ -271,7 +271,13 @@ fun StateBanner(
             }
             if (actionLabel != null && onAction != null) {
                 TextButton(onClick = onAction) {
-                    Text(actionLabel, color = fg, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        actionLabel,
+                        color = fg,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
                 }
             }
         }
@@ -330,7 +336,7 @@ fun OverloadAlertCard(
                             contentColor = colors.onError,
                         ),
                 ) {
-                    Text("查看调整方案")
+                    Text("查看调整方案", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -381,7 +387,13 @@ fun EmptyStateCard(
                 textAlign = TextAlign.Center,
             )
             if (actionLabel != null && onAction != null) {
-                OutlinedButton(onClick = onAction, shape = CircleShape) { Text(actionLabel) }
+                OutlinedButton(
+                    onClick = onAction,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(actionLabel, maxLines = 1, softWrap = false)
+                }
             }
         }
     }

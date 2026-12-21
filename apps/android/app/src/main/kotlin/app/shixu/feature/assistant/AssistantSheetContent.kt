@@ -1,5 +1,6 @@
 package app.shixu.feature.assistant
 
+
 import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -48,6 +49,7 @@ import app.shixu.core.ui.components.LiquidGlassSurface
 import app.shixu.core.ui.components.liquidPressScale
 import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.feature.capture.phoneAudioMime
+import app.shixu.core.ui.components.GlacierDropdownMenu
 
 private val STARTER_PROMPTS = listOf("帮我排一下今天的日程", "最近一周的专注复盘", "临时有急事，帮我重排")
 
@@ -181,6 +183,13 @@ fun AssistantSheetContent(
                             enabled = !busy,
                             onClick = viewModel::newConversation,
                         )
+                        IconButton(
+                            onClick = { providers = true },
+                            enabled = !busy,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(Icons.Outlined.Settings, contentDescription = "助手设置")
+                        }
                         Box {
                             GlacierChoicePill(
                                 label = "历史",
@@ -188,7 +197,7 @@ fun AssistantSheetContent(
                                 enabled = !busy,
                                 onClick = { sessionMenu = true },
                             )
-                            DropdownMenu(sessionMenu, { sessionMenu = false }) {
+                            GlacierDropdownMenu(sessionMenu, { sessionMenu = false }) {
                                 state.conversations.forEach { session ->
                                     DropdownMenuItem(
                                         text = {

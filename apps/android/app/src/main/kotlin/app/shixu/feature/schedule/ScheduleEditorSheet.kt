@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -573,10 +574,18 @@ private fun EditorTimeField(label: String, minute: Int, onTimeSelected: (Int) ->
 
     if (editing) {
         val time = rememberTimePickerState(initialHour = minute / 60, initialMinute = minute % 60, is24Hour = true)
+        var preciseInput by rememberSaveable { mutableStateOf(false) }
         GlacierAlertDialog(
             onDismissRequest = { editing = false },
             title = { Text(label) },
-            text = { TimeInput(state = time) },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    if (preciseInput) TimeInput(state = time) else TimePicker(state = time)
+                    TextButton(onClick = { preciseInput = !preciseInput }) {
+                        Text(if (preciseInput) "使用时钟选择" else "精确输入时间")
+                    }
+                }
+            },
             dismissButton = { TextButton(onClick = { editing = false }) { Text("取消") } },
             confirmButton = {
                 TextButton(

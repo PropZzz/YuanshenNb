@@ -77,6 +77,7 @@ import app.shixu.core.ble.BleDeviceClassifier
 import app.shixu.core.ble.BleDiscoveredDevice
 import app.shixu.core.health.HealthConnectPermissions
 import app.shixu.core.health.HealthConnectSdkStatus
+import app.shixu.core.health.HealthConnectSourceNames
 import app.shixu.core.network.generated.models.AssistantUIContext
 import app.shixu.core.network.generated.models.DataFreshness
 import app.shixu.core.network.generated.models.EnergyDrivers
@@ -530,12 +531,18 @@ private fun WearableDiagnosticsAccordion(
                 if (reducedMotion) tween(0) else spring(dampingRatio = 0.78f, stiffness = 400f),
             label = "Diagnostics chevron rotation",
         )
-    val hcStatus = state.healthReport?.sdkStatus ?: HealthConnectSdkStatus.UNAVAILABLE
+    val healthReport = state.healthReport
+    val hcStatus = healthReport?.sdkStatus ?: HealthConnectSdkStatus.UNAVAILABLE
     val hcLabel =
         when {
             hcStatus != HealthConnectSdkStatus.AVAILABLE -> "健康数据未开启"
-            !state.healthReport?.missingPermissionLabels.isNullOrEmpty() -> "健康数据待完善"
-            else -> "健康数据已连接"
+            !healthReport?.missingPermissionLabels.isNullOrEmpty() -> "健康数据待完善"
+            healthReport?.readError != null -> "健康数据读取失败"
+            healthReport?.readAttempted != true -> "健康服务可用 · 已授权，尚未读取"
+            healthReport.recordsReadCount == 0 -> "已读取 · 暂无记录"
+            healthReport.pendingQueueCount > 0 -> "读到 ${healthReport.recordsReadCount} 条 · ${healthReport.pendingQueueCount} 条待上传"
+            healthReport.uploadedCount > 0 -> "最近队列上传确认 ${healthReport.uploadedCount} 条"
+            else -> "已读取 ${healthReport.recordsReadCount} 条记录"
         }
     val bleConnected =
         state.bleState is BleConnectionState.Streaming ||
@@ -727,11 +734,39 @@ private fun HealthConnectSection(
 
         Text(
             text =
-                state.syncMetadata.lastHealthSyncSummary?.takeIf { it.isNotBlank() }
+                report?.let { if (it.readAttempted) "最近同步：${it.summary}" else it.summary }?.takeIf { it.isNotBlank() }
+                    ?: state.syncMetadata.lastHealthSyncSummary?.takeIf { it.isNotBlank() }
                     ?: "授权后可自动读取睡眠与心率数据",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+
+        if (report != null) {
+            Text(
+                text = "SDK：${when (sdkStatus) {
+                    HealthConnectSdkStatus.AVAILABLE -> "可用"
+                    HealthConnectSdkStatus.UPDATE_REQUIRED -> "需更新"
+                    HealthConnectSdkStatus.UNAVAILABLE -> "不可用"
+                }} · 已授权 ${report.grantedPermissions.size}/${HealthConnectPermissions.REQUIRED_PERMISSIONS.size} 项 · 待上传 ${report.pendingQueueCount} 条",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (report.readAttempted) {
+                Text(
+                    text = if (report.readError != null) "读取失败：${report.readError}"
+                    else "最近一次读取 ${report.recordsReadCount} 条样本 · 新增入队 ${report.enqueuedCount} 条 · 队列上传确认 ${report.uploadedCount} 条",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (report.recordsReadCount > 0) {
+                    Text(
+                        text = HealthConnectSourceNames.display(report.sourceAppNames),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
 
         if (sdkStatus != HealthConnectSdkStatus.AVAILABLE) {
             OutlinedButton(
@@ -1186,6 +1221,8 @@ private fun BleDiscoveredDeviceRow(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.primary,
+                maxLines = 1,
+                softWrap = false,
             )
         }
     }
@@ -1299,27 +1336,25 @@ private fun BleConnectedDeviceCard(
                 )
             }
 
-            Row(
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (primaryActionLabel != null && onPrimaryAction != null) {
                     OutlinedButton(
                         onClick = onPrimaryAction,
                         shape = CircleShape,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(primaryActionLabel)
+                        Text(primaryActionLabel, maxLines = 1, softWrap = false)
                     }
                 }
                 OutlinedButton(
                     onClick = onDisconnect,
                     shape = CircleShape,
-                    modifier =
-                        if (primaryActionLabel != null) Modifier
-                        else Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("断开连接")
+                    Text("断开连接", maxLines = 1, softWrap = false)
                 }
             }
         }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -513,5 +515,30 @@ fun GlacierAlertDialog(
         titleContentColor = colors.onSurface,
         textContentColor = colors.onSurfaceVariant,
         properties = properties,
+    )
+}
+
+/** Popup surface shared by compact actions and choice menus throughout the app. */
+@Composable
+fun GlacierDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val glass = LocalShixuGlassTokens.current
+    val shape = RoundedCornerShape(18.dp)
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        modifier = modifier
+            .clip(shape)
+            .background(glass.glassFillStrong)
+            .border(0.8.dp, glass.glassBorderTop, shape),
+        shape = shape,
+        containerColor = glass.glassFillStrong,
+        tonalElevation = 0.dp,
+        shadowElevation = 12.dp,
+        content = content,
     )
 }

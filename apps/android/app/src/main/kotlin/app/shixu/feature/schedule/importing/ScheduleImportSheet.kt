@@ -198,15 +198,21 @@ internal fun ScheduleImportSheet(
                     HairlineDivider()
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = ::close, enabled = !submitting) { Text(if (saved > 0) "完成" else "返回") }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(
                     onClick = { viewModel.confirm(onChanged) },
                     enabled = !busy && !offline && selectedCount > 0,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = colors.onPrimary),
-                ) { Text("确认导入 $selectedCount 条") }
+                ) { Text("导入 $selectedCount 条", maxLines = 1, softWrap = false) }
+                TextButton(
+                    onClick = ::close,
+                    enabled = !submitting,
+                    modifier = Modifier.align(Alignment.End),
+                ) {
+                    Text(if (saved > 0) "完成" else "返回", maxLines = 1, softWrap = false)
+                }
             }
         }
     }
