@@ -124,116 +124,6 @@ fun CalendarScreen(
     }
 
     Box(Modifier.fillMaxSize()) {
-        if (state.view == CalendarView.DAY && !state.showRangeLoading) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                CalendarToolbar(
-                    state = state,
-                    onSelectView = viewModel::selectView,
-                    onSelectDay = viewModel::selectDay,
-                    onStepPeriod = viewModel::shiftPeriod,
-                    onRefresh = viewModel::refresh,
-                    onToggleEnergy = viewModel::toggleEnergyOverlay,
-                    onImport = { showImport = true },
-                    onRescue = { viewModel.openRescueSheet() },
-                    onOpenAssistant =
-                        onOpenAssistant?.let { launch ->
-                            {
-                                launch(
-                                    AssistantLaunchRequest(
-                                        AssistantUIContext(
-                                            activeRoute = "calendar",
-                                            focusedDay = state.selectedDay,
-                                        )
-                                    )
-                                )
-                            }
-                        },
-                )
-                Column(
-                    Modifier.fillMaxWidth()
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (state.isOffline)
-                        CalendarGlassBanner(
-                            Icons.Outlined.CloudOff,
-                            semantic.warning,
-                            "离线工作模式",
-                            "更改将在联网后同步，待同步 ${state.pendingSyncCount} 项。",
-                            "重试",
-                            viewModel::refresh,
-                        )
-                    else if (state.pendingSyncCount > 0)
-                        CalendarGlassBanner(
-                            Icons.Outlined.CloudUpload,
-                            semantic.steady,
-                            "有 ${state.pendingSyncCount} 项待同步",
-                            "本地更改已保存。",
-                            if (state.isSyncingQueue) "同步中" else "同步",
-                            { if (!state.isSyncingQueue) viewModel.syncPendingNow() },
-                        )
-                    else
-                        state.rangeError?.let {
-                            CalendarGlassBanner(
-                                Icons.Outlined.WarningAmber,
-                                semantic.warning,
-                                "日程暂未同步",
-                                it,
-                                "重试",
-                                viewModel::refresh,
-                            )
-                        }
-                    if (state.conflictMutations.isNotEmpty())
-                        ConflictMutationsBanner(
-                            state.conflictMutations,
-                            state.rangeItems,
-                            state.isSyncingQueue,
-                            viewModel::retryConflict,
-                            viewModel::discardConflict,
-                        )
-                    feedback
-                        ?.takeIf { it.isError }
-                        ?.let {
-                            CalendarGlassBanner(
-                                Icons.Outlined.WarningAmber,
-                                semantic.warning,
-                                "日程同步提示",
-                                it.message,
-                                "关闭",
-                                viewModel::clearFeedback,
-                            )
-                        }
-                    state.energy
-                        ?.overloadAlert
-                        ?.takeIf { state.selectedDay == state.today }
-                        ?.let { alert ->
-                            CalendarOverloadGlassBanner(
-                                alert,
-                                { viewModel.openRescueSheet(alert.triggerReason) },
-                                null,
-                            )
-                        }
-                }
-                CalendarTimeMap(
-                    state.selectedDay,
-                    state.userZoneId,
-                    state.dayItems,
-                    if (state.showEnergyOverlay) state.energy?.hourlyCurve.orEmpty()
-                    else emptyList(),
-                    state.hasCompleteRange,
-                    openItem,
-                    modifier =
-                        Modifier.weight(1f)
-                            .padding(bottom = LocalShixuDockBottomPadding.current + 8.dp),
-                    showEnergy = state.showEnergyOverlay,
-                    onToggleEnergy = viewModel::toggleEnergyOverlay,
-                )
-            }
-        } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 contentPadding =
@@ -403,7 +293,6 @@ fun CalendarScreen(
                     }
                 }
             }
-        }
         SnackbarHost(
             snackbar,
             Modifier.align(Alignment.BottomCenter)
@@ -549,6 +438,7 @@ private fun CalendarDiagram(
                             else emptyList(),
                         complete = pane.hasCompleteRange,
                         onOpenItem = openItem,
+                        modifier = Modifier.heightIn(min = 440.dp, max = 720.dp),
                     )
                 CalendarView.WEEK ->
                     CalendarWeekMap(pane, onSelectDay = selectDay, onOpenItem = openItem)

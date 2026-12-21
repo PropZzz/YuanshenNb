@@ -82,12 +82,15 @@ export function CalendarToolbar({ day, today, timezone, view, periodUnit, weekly
       </div>
     </div>
 
-    <nav className="calendar-week-picker" aria-label="本周日期">
-      {days.map(date => <button type="button" key={date} aria-pressed={date === day} aria-current={date === today ? "date" : undefined} aria-label={displayDay(date, { month: "long", day: "numeric", weekday: "long" })} onClick={() => onSelectDay(date)}>
-        <span>{date === today ? "今天" : displayDay(date, { weekday: "short" })}</span>
-        <time dateTime={date}>{Number(date.slice(-2))}</time>
-      </button>)}
-    </nav>
+    <LayoutGroup id={`${id}-days`}>
+      <nav className="calendar-week-picker" aria-label="本周日期">
+        {days.map(date => <button type="button" key={date} aria-pressed={date === day} aria-current={date === today ? "date" : undefined} aria-label={displayDay(date, { month: "long", day: "numeric", weekday: "long" })} onClick={() => onSelectDay(date)}>
+          {date === day && <m.span aria-hidden="true" layoutId="calendar-day" className="calendar-day-indicator" transition={reducedMotion ? { duration: 0 } : { type: "spring", bounce: 0, visualDuration: .2 }} />}
+          <span>{date === today ? "今天" : displayDay(date, { weekday: "short" })}</span>
+          <time dateTime={date}>{Number(date.slice(-2))}</time>
+        </button>)}
+      </nav>
+    </LayoutGroup>
     {error && <p className="calendar-selection-status" role="alert">{error}</p>}
   </section>;
 }

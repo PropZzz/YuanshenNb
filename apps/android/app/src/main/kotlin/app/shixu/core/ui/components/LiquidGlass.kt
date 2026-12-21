@@ -1,9 +1,11 @@
 package app.shixu.core.ui.components
 
 import android.provider.Settings
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -527,6 +529,7 @@ fun GlacierDropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val glass = LocalShixuGlassTokens.current
+    val reducedMotion = rememberReducedMotion()
     val shape = RoundedCornerShape(18.dp)
     DropdownMenu(
         expanded = expanded,
@@ -534,7 +537,8 @@ fun GlacierDropdownMenu(
         modifier = modifier
             .clip(shape)
             .background(glass.glassFillStrong)
-            .border(0.8.dp, glass.glassBorderTop, shape),
+            .border(0.8.dp, glass.glassBorderTop, shape)
+            .animateContentSize(if (reducedMotion) tween(0) else tween(180)),
         shape = shape,
         containerColor = glass.glassFillStrong,
         tonalElevation = 0.dp,

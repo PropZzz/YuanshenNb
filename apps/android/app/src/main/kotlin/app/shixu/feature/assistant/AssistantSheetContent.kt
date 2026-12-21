@@ -2,6 +2,8 @@ package app.shixu.feature.assistant
 
 
 import android.content.Intent
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +70,9 @@ fun AssistantSheetContent(
     initiallyProviders: Boolean = false,
     onCalendarOpened: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onQuickCapture: (() -> Unit)? = null,
+    onSettingsClosed: () -> Unit = {},
 ) {
-    var providers by remember { mutableStateOf(initiallyProviders) }
+    var providers by rememberSaveable { mutableStateOf(initiallyProviders) }
     var sessionMenu by remember { mutableStateOf(false) }
     var renaming by remember(state.account?.key) { mutableStateOf<AssistantSessionDTO?>(null) }
     var title by remember(renaming?.id) { mutableStateOf(renaming?.title.orEmpty()) }
@@ -79,6 +83,7 @@ fun AssistantSheetContent(
         state.sending ||
             state.executing != null ||
             state.batch?.running == true ||
+            state.providerBusy ||
             recording ||
             state.recording
     val account = state.account
@@ -92,6 +97,23 @@ fun AssistantSheetContent(
     val userBubbleFg = Color(0xFFF4FBFA)
     val sheetShape =
         RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
+
+    val closeSettings = {
+        providers = false
+        sessionMenu = false
+        viewModel.clearProviderSecrets()
+        onSettingsClosed()
+    }
+    LaunchedEffect(state.providerApplied, state.providerBusy) {
+        if (state.providerApplied && !state.providerBusy) {
+            viewModel.consumeProviderApplied()
+            closeSettings()
+        }
+    }
+    // The shared overlay has no Activity back dispatcher.
+    if (LocalOnBackPressedDispatcherOwner.current != null) {
+        BackHandler(enabled = providers) { if (!busy) closeSettings() }
+    }
 
     LaunchedEffect(
         state.messages.size,
@@ -161,10 +183,7 @@ fun AssistantSheetContent(
                 trailing = {
                     if (providers) {
                         LiquidGlassOrb(
-                            onClick = {
-                                providers = false
-                                viewModel.clearProviderSecrets()
-                            },
+                            onClick = closeSettings,
                             contentDescription = "返回",
                             size = 36.dp,
                             enabled = !busy,
