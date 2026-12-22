@@ -1,7 +1,10 @@
 package app.shixu.feature.schedule
 
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +57,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -96,12 +98,21 @@ import java.time.ZoneId
 
 @Composable
 fun CalendarScreen(
+    onFocusTask: ((ScheduleItemDTO) -> Unit)? = null,
     viewModel: ScheduleViewModel = activityHiltViewModel(),
     onOpenAssistant: ((AssistantLaunchRequest) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val now = if (state.view == CalendarView.DAY || state.view == CalendarView.GANTT) java.time.Instant.EPOCH else calendarNow()
     val importViewModel: ScheduleImportViewModel = activityHiltViewModel()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    val widgetDetail by viewModel.widgetDetail.collectAsStateWithLifecycle()
+    LaunchedEffect(widgetDetail) {
+        widgetDetail?.let { (key, id) ->
+            detailId = id
+            viewModel.consumeWidgetDetail(key)
+        }
+    }
     var showImport by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val feedback = state.feedback
@@ -270,19 +281,14 @@ fun CalendarScreen(
                     }
                     if (state.dayItems.isEmpty()) {
                         item {
-                            EmptyStateCard(
-                                icon = Icons.Outlined.CalendarToday,
-                                title = "暂无日程",
-                                description =
-                                    if (state.hasCompleteRange) "点击右下角 + 安排一件想完成的事。"
-                                    else "可先新建日程，联网后将自动同步。",
-                                actionLabel = "新增当天日程",
-                                onAction = { viewModel.openCreateEditor(day = state.selectedDay) },
-                            )
+                            CalendarEmpty { viewModel.openCreateEditor(day = state.selectedDay) }
                         }
                     } else {
                         items(state.dayItems, key = { it.id.toString() }) { item ->
                             ScheduleItemCard(
+                                now = now,
+                                onFocus = onFocusTask?.let { launch -> { launch(item) } },
+                                onComplete = { viewModel.completeFromList(item) },
                                 item = item,
                                 syncState = state.syncStatesByItemId[item.id],
                                 zoneId = state.userZoneId,
@@ -452,8 +458,8 @@ private fun CalendarDiagram(
                     CalendarGanttMap(pane, { if (isCurrent) onGanttScale(it) }, selectDay, openItem)
                 CalendarView.LIST -> {
                     val points = pane.energy?.hourlyCurve.orEmpty()
-                    if (pane.showEnergyOverlay && points.isNotEmpty())
-                        HourlyEnergyHeatRibbon(points, pane.userZoneId)
+                    if (pane.showEnergyOverlay)
+                        CalendarEnergyLine(points, pane.userZoneId, pane.selectedDay, pane.energy?.dataFreshness?.value, pane.energy?.score)
                 }
             }
         }
@@ -559,77 +565,18 @@ private fun CalendarOverloadGlassBanner(
 }
 
 @Composable
-private fun HourlyEnergyHeatRibbon(points: List<HourlyEnergyPoint>, zoneId: ZoneId) {
-    val semantic = LocalShixuSemanticColors.current
-    LiquidGlassSurface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        strong = false,
-        elevation = 2.dp,
-    ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("当日精力走势", style = MaterialTheme.typography.labelLarge)
-                Text(
-                    text = "极佳 · 平稳 · 偏紧 · 需休息",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().height(14.dp).clip(CircleShape),
-                horizontalArrangement = Arrangement.spacedBy(1.5.dp),
-            ) {
-                points.forEach { pt ->
-                    val color =
-                        when (pt.tier) {
-                            EnergyTier.peak -> semantic.peak
-                            EnergyTier.steady -> semantic.steady
-                            EnergyTier.strained -> semantic.strained
-                            EnergyTier.depleted -> semantic.depleted
-                        }
-                    Box(
-                        modifier =
-                            Modifier.weight(1f).fillMaxSize().background(color.copy(alpha = 0.85f))
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                val firstHour =
-                    points.firstOrNull()?.hourStartAt?.atZoneSameInstant(zoneId)?.hour ?: 0
-                val midPoint = points.getOrNull(points.size / 2)
-                val lastHour =
-                    points.lastOrNull()?.hourStartAt?.atZoneSameInstant(zoneId)?.hour ?: 23
-                Text(
-                    text = "%02d:00".format(firstHour),
-                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                midPoint?.let {
-                    Text(
-                        text =
-                            "%02d:00 (${it.score})"
-                                .format(it.hourStartAt.atZoneSameInstant(zoneId).hour),
-                        style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    text = "%02d:00".format(lastHour),
-                    style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+internal fun CalendarEmpty(onCreate: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().background(if (colors.background.luminance() > .5f) Color.White else colors.surface,
+        RoundedCornerShape(20.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(48.dp).background(colors.primaryContainer, CircleShape), contentAlignment = Alignment.Center) {
+            Icon(Icons.Outlined.CalendarToday, null, tint = colors.primary)
+        }
+        Text("暂无日程", style = MaterialTheme.typography.titleMedium)
+        Text("点击下方按钮添加日程。", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        OutlinedButton(onClick = onCreate, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("新增当天日程")
         }
     }
 }
@@ -756,12 +703,16 @@ private fun resolveConflictTitle(
         ?: rangeItems.firstOrNull { it.id.toString() == mutation.localItemId }?.title
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun ScheduleItemCard(
+    now: java.time.Instant,
     item: ScheduleItemDTO,
     syncState: String?,
     zoneId: ZoneId,
     onClick: () -> Unit,
+    onFocus: (() -> Unit)? = null,
+    onComplete: (() -> Unit)? = null,
 ) {
     val semantic = LocalShixuSemanticColors.current
     val palette = MaterialTheme.colorScheme
@@ -769,6 +720,10 @@ private fun ScheduleItemCard(
     val interactionSource = remember { MutableInteractionSource() }
     val sliceShape = RoundedCornerShape(18.dp)
     val isCompleted = item.status == ScheduleStatus.completed
+    val canFinish = !isCompleted && item.status != ScheduleStatus.cancelled &&
+        syncState != CachedScheduleItemEntity.SYNC_STATE_CONFLICT
+    val live = canFinish && !now.isBefore(item.startAt.toInstant()) && now.isBefore(item.endAt.toInstant())
+    var actions by remember(item.id) { mutableStateOf(false) }
 
     val (badgeText, badgeColor) =
         when {
@@ -778,6 +733,8 @@ private fun ScheduleItemCard(
                 "待同步" to semantic.warning
             item.meetingProposalId != null -> "团队" to semantic.steady
             isCompleted -> "已完成" to palette.onSurfaceVariant
+            item.status == ScheduleStatus.cancelled -> "已取消" to palette.onSurfaceVariant
+            live -> "进行中" to palette.primary
             else -> null to Color.Transparent
         }
 
@@ -785,75 +742,86 @@ private fun ScheduleItemCard(
         item.presentation?.attributeTag?.appearance?.label
             ?: ShixuFormatters.categoryLabel(item.category)
 
-    LiquidGlassSurface(
-        modifier =
-            Modifier.fillMaxWidth()
-                .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.98f)
-                .clip(sliceShape)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClick = onClick,
-                ),
-        shape = sliceShape,
-        strong = false,
-        elevation = 1.dp,
-    ) {
-        Row(
+    Box {
+        if (actions) androidx.compose.material3.DropdownMenu(expanded = true, onDismissRequest = { actions = false }) {
+            androidx.compose.material3.DropdownMenuItem(text = { Text("查看详情") }, onClick = { actions = false; onClick() })
+            if (live && onFocus != null) androidx.compose.material3.DropdownMenuItem(text = { Text("专注") },
+                onClick = { actions = false; onFocus() })
+            if (canFinish && onComplete != null) androidx.compose.material3.DropdownMenuItem(text = { Text("标为完成") },
+                onClick = { actions = false; onComplete() })
+        }
+        LiquidGlassSurface(
             modifier =
                 Modifier.fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.98f)
+                    .clip(sliceShape)
+                    .combinedClickable(
+                        onLongClickLabel = "日程操作",
+                        onLongClick = { actions = true },
+                        interactionSource = interactionSource,
+                        indication = null,
+                        role = Role.Button,
+                        onClick = onClick,
+                    ),
+            shape = sliceShape,
+            strong = false,
+            elevation = 1.dp,
         ) {
-            Box(
+            Row(
                 modifier =
-                    Modifier.width(3.5.dp).fillMaxHeight().clip(CircleShape).background(accent)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp),
+                    Modifier.fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Box(
+                    modifier =
+                        Modifier.width(3.5.dp).fillMaxHeight().clip(CircleShape).background(accent)
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = item.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (isCompleted) palette.onSurfaceVariant else palette.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (badgeText != null) {
+                            Text(
+                                text = badgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColor,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                     Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isCompleted) palette.onSurfaceVariant else palette.onSurface,
+                        text =
+                            "${ShixuFormatters.formatTimeRange(item.startAt, item.endAt, zoneId)} · ${item.durationMinutes}分 · $categoryOrAttr",
+                        style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
+                        color = palette.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
-                    if (badgeText != null) {
+                    if (item.notes.isNotBlank()) {
                         Text(
-                            text = badgeText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = badgeColor,
-                            fontWeight = FontWeight.SemiBold,
+                            text = item.notes,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.onSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                }
-                Text(
-                    text =
-                        "${ShixuFormatters.formatTimeRange(item.startAt, item.endAt, zoneId)} · ${item.durationMinutes}分 · $categoryOrAttr",
-                    style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                    color = palette.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.notes.isNotBlank()) {
-                    Text(
-                        text = item.notes,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.onSurfaceVariant.copy(alpha = 0.85f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }

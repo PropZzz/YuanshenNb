@@ -93,6 +93,19 @@ class FocusViewModelIntegrationTest {
   vm.toggleStartPause(); now = start.plusSeconds(15); vm.onForegrounded(); dispatcher.scheduler.runCurrent()
   assertFalse(vm.uiState.value.timer.isRunning); assertEquals(1, pending.size); collect.cancel()
  }
+ @Test fun customCountdownStartsAndResetsWithExactDuration() = withHarness {
+  initialize()
+  backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+  settle { vm.uiState.value.todayItems.isNotEmpty() }
+  vm.selectPresetMinutes(37)
+  settle { vm.uiState.value.timer.displaySeconds == 2220L }
+  vm.toggleStartPause()
+  settle { vm.uiState.value.timer.isRunning }
+  assertEquals(now.toEpochMilli() + 2220000L, vm.uiState.value.timer.deadlineAtEpochMs)
+  vm.resetTimer()
+  settle { !vm.uiState.value.timer.isRunning }
+  assertEquals(2220L, vm.uiState.value.timer.displaySeconds)
+ }
  @Test fun realViewModelSkipsAndProtectsAnUnrelatedRunningTimer() = withHarness {
   initialize(); backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }; settle { vm.uiState.value.todayItems.isNotEmpty() }
   vm.toggleStartPause(); now = start; vm.onForegrounded(); settle { vm.uiState.value.upcomingAutoStartPrompt?.conflict == true }

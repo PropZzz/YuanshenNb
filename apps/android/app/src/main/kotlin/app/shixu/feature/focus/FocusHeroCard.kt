@@ -14,6 +14,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,6 +77,7 @@ internal fun FocusHeroCard(
     val accent = if (active) glass.heroAccent else colors.primary
     var taskMenu by remember { mutableStateOf(false) }
     var presetMenu by remember { mutableStateOf(false) }
+    var customDuration by rememberSaveable(active, timer.mode) { mutableStateOf(false) }
     val shape = RoundedCornerShape(28.dp)
     CompositionLocalProvider(LocalContentColor provides fg) {
         Box(
@@ -111,7 +113,7 @@ internal fun FocusHeroCard(
                                     FocusTimerMode.FLOW to "正计时",
                                 ),
                             selection = timer.mode,
-                            onSelect = onSelectMode,
+                            onSelect = { customDuration = false; onSelectMode(it) },
                             modifier = Modifier.weight(1f),
                         )
                         if (timer.mode == FocusTimerMode.POMODORO) {
@@ -136,10 +138,16 @@ internal fun FocusHeroCard(
                                     )
                                 }
                                 GlacierDropdownMenu(presetMenu, { presetMenu = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("自定义时间") },
+                                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                        onClick = { presetMenu = false; customDuration = true },
+                                    )
                                     listOf(25, 45, 60, 90).forEach { minutes ->
                                         DropdownMenuItem(
                                             text = { Text("$minutes 分钟") },
                                             onClick = {
+                                                customDuration = false
                                                 onSelectPreset(minutes)
                                                 presetMenu = false
                                             },
@@ -190,6 +198,12 @@ internal fun FocusHeroCard(
                             color = muted,
                             style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
                         )
+                    }
+                }
+                if (customDuration && !active && timer.mode == FocusTimerMode.POMODORO) {
+                    CustomDurationInput("自定义倒计时", timer.presetMinutes, { customDuration = false }) {
+                        customDuration = false
+                        onSelectPreset(it)
                     }
                 }
                 Column {
@@ -394,6 +408,8 @@ internal fun FocusTickRuler(timer: FocusTimerState, active: Boolean, accent: Col
         val inset = 5.dp.toPx()
         val width = size.width - 2 * inset
         val current = ticks.minByOrNull { kotlin.math.abs(it - elapsedMinutes) }
+        val lastLabelWidth = measurer.measure(totalMinutes.toString(), style).size.width
+        var labelEnd = -8.dp.toPx()
         ticks.forEachIndexed { i, minute ->
             val x = inset + width * minute / totalMinutes
             val major = i % 5 == 0 || i == ticks.lastIndex
@@ -416,17 +432,12 @@ internal fun FocusTickRuler(timer: FocusTimerState, active: Boolean, accent: Col
             )
             if (major) {
                 val label = measurer.measure(minute.toString(), style)
-                drawText(
-                    label,
-                    topLeft =
-                        Offset(
-                            (x - label.size.width / 2f).coerceIn(
-                                0f,
-                                (size.width - label.size.width).coerceAtLeast(0f),
-                            ),
-                            29.dp.toPx(),
-                        ),
-                )
+                val left = (x - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
+                val gap = 8.dp.toPx()
+                if (i == ticks.lastIndex || (left >= labelEnd + gap && left + label.size.width + gap <= size.width - lastLabelWidth)) {
+                    drawText(label, topLeft = Offset(left, 29.dp.toPx()))
+                    labelEnd = left + label.size.width
+                }
             }
         }
     }

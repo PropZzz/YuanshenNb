@@ -1,5 +1,6 @@
 package app.shixu.app
 
+import androidx.compose.ui.graphics.luminance
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -51,7 +52,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CalendarMonth
@@ -182,6 +183,9 @@ private data class DeepLinkRequest(
     val assistantCalendarToken: String? = null,
     val focusItemId: String? = null,
     val focusOwnerId: String? = null,
+    val widgetOwner: String? = null,
+    val widgetDate: java.time.LocalDate? = null,
+    val widgetItem: String? = null,
 )
 
 @AndroidEntryPoint
@@ -215,14 +219,20 @@ class MainActivity : ComponentActivity() {
 
     private fun consumeIntent(intent: Intent?) {
         val sourceIntent = intent ?: return
+        val widgetDate = sourceIntent.getStringExtra(app.shixu.widget.WIDGET_DATE)?.let {
+            runCatching { java.time.LocalDate.parse(it) }.getOrNull()?.takeIf { day -> day.year in 1..9999 }
+        }
         val calendarToken = sourceIntent.getStringExtra(app.shixu.feature.assistant.AssistantCalendarBridge.EXTRA_TOKEN)
         val route = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_NAV_ROUTE)
-            ?: if (calendarToken != null) "calendar" else return
+            ?: if (calendarToken != null || widgetDate != null) "calendar" else return
         val openRescue = sourceIntent.getBooleanExtra(ShixuNotificationHelper.EXTRA_OPEN_RESCUE, false)
         val reasonRaw = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_RESCUE_REASON)
         val reason = reasonRaw?.let { RescueTriggerReason.decode(it) }
         pendingDeepLink = DeepLinkRequest(
             route = route,
+            widgetDate = widgetDate,
+            widgetOwner = sourceIntent.getStringExtra(app.shixu.widget.WIDGET_OWNER),
+            widgetItem = sourceIntent.getStringExtra(app.shixu.widget.WIDGET_ITEM),
             focusItemId = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_FOCUS_ITEM_ID),
             focusOwnerId = sourceIntent.getStringExtra(ShixuNotificationHelper.EXTRA_FOCUS_OWNER_ID),
             assistantCalendarToken = calendarToken,
@@ -233,6 +243,9 @@ class MainActivity : ComponentActivity() {
             },
             sessionKey = sourceIntent.getStringExtra(QuickCaptureActivity.EXTRA_SESSION_KEY),
         )
+        sourceIntent.removeExtra(app.shixu.widget.WIDGET_DATE)
+        sourceIntent.removeExtra(app.shixu.widget.WIDGET_OWNER)
+        sourceIntent.removeExtra(app.shixu.widget.WIDGET_ITEM)
     }
 }
 
@@ -370,6 +383,14 @@ private fun ShixuMainScaffold(
 
     LaunchedEffect(pendingDeepLink) {
         val dl = pendingDeepLink ?: return@LaunchedEffect
+        if (dl.widgetDate != null) {
+            if (dl.widgetOwner == currentUser.id.toString()) {
+                scheduleViewModel.openFromWidget(dl.widgetDate, dl.widgetItem)
+                navigateToTab("calendar")
+            }
+            onDeepLinkConsumed()
+            return@LaunchedEffect
+        }
         if (dl.focusItemId != null) {
             if (dl.focusOwnerId != currentUser.id.toString()) { onDeepLinkConsumed(); return@LaunchedEffect }
             runCatching { java.util.UUID.fromString(dl.focusItemId) }.getOrNull()?.let { focusViewModel.selectNotificationTask(it, currentUser.id, null) }
@@ -480,7 +501,10 @@ private fun ShixuMainScaffold(
                             )
                         }
                         composable("calendar") {
-                            CalendarScreen(onOpenAssistant = ::openAssistant)
+                            CalendarScreen(onOpenAssistant = ::openAssistant, onFocusTask = { task ->
+                                if (!focus.timer.isRunning && focus.timer.progress == 0f) focusViewModel.selectTask(task.id)
+                                navigateToTab("focus")
+                            })
                         }
                         composable("team") {
                             TeamScreen()
@@ -573,7 +597,7 @@ private fun GlacierTopBar(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(1.dp),
         ) {
-            Text(
+            if (subtitle.isNotBlank()) Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -586,7 +610,9 @@ private fun GlacierTopBar(
             ) {
                 Text(
                     text = title,
+                    modifier = Modifier.weight(1f, fill = false),
                     style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -604,43 +630,10 @@ private fun GlacierTopBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val assistantInteraction = remember { MutableInteractionSource() }
-            LiquidGlassSurface(
-                modifier = Modifier
-                    .heightIn(min = 44.dp)
-                    .liquidPressScale(interactionSource = assistantInteraction, pressedScale = 0.96f)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = assistantInteraction,
-                        indication = null,
-                        role = Role.Button,
-                        onClick = onOpenAssistant,
-                    )
-                    .semantics { contentDescription = "智能助手" },
-                shape = CircleShape,
-                strong = true,
-                prismEdge = false,
-                elevation = 4.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "助手",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                    )
-                }
+            val light = MaterialTheme.colorScheme.background.luminance() > .5f
+            androidx.compose.material3.IconButton(onClick = onOpenAssistant, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.Outlined.ChatBubbleOutline, "智能助手", modifier = Modifier.size(24.dp),
+                    tint = if (light) Color(0xFF142F2B) else MaterialTheme.colorScheme.onSurface)
             }
             if (showAvatar) {
                 LiquidGlassOrb(
