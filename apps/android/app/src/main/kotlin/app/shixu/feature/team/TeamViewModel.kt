@@ -138,6 +138,7 @@ class TeamViewModel @Inject constructor(
 
     fun selectWorkspace(workspaceId: UUID) {
         _uiState.update { it.copy(selectedWorkspaceId = workspaceId, errorMessage = null, feedbackMessage = null) }
+        app.shixu.widget.widgetWorkspaceChanges.tryEmit(workspaceId)
         loadWorkspaceDetails(workspaceId)
     }
 

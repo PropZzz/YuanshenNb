@@ -1,5 +1,6 @@
 package app.shixu.app
 
+import app.shixu.widget.ensureBootstrapped
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.shixu.core.data.AppSessionState
@@ -87,7 +88,7 @@ class AppSessionViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            authRepository.bootstrap()
+            authRepository.ensureBootstrapped()
         }
     }
 

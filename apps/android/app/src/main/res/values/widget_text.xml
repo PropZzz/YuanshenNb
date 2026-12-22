@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_previous_month">上个月</string>
+    <string name="widget_next_month">下个月</string>
+    <string name="widget_today">今天</string>
+    <string name="widget_quick_add">快捷添加</string>
+    <string name="widget_day_一">一</string>
+    <string name="widget_day_二">二</string>
+    <string name="widget_day_三">三</string>
+    <string name="widget_day_四">四</string>
+    <string name="widget_day_五">五</string>
+    <string name="widget_day_六">六</string>
+    <string name="widget_weekday_7">日</string>
+    <string name="widget_complete">完成日程</string>
+    <string name="widget_loading">正在加载…</string>
+    <string name="widget_reset_label">重置计时</string>
+</resources>

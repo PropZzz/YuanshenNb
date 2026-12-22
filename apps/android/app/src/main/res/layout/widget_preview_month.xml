@@ -1,0 +1,4 @@
+<ImageView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="324dp"
+    android:scaleType="fitCenter" android:adjustViewBounds="true"
+    android:src="@drawable/widget_sample_month" android:contentDescription="@string/widget_month_desc" />

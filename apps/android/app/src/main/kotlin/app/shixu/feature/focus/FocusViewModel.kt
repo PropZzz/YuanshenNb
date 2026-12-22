@@ -81,6 +81,7 @@ class FocusViewModel @Inject constructor(
     private val connectivityObserver: ConnectivityObserver,
     private val clock: () -> Instant,
     private val focusPreferences: FocusPreferencesRepository,
+    private val sharedTimer: SharedFocusTimer = SharedFocusTimer(),
 ) : ViewModel() {
 
     private data class ScheduleSnapshot(
@@ -98,8 +99,8 @@ class FocusViewModel @Inject constructor(
     private var autoIdentity: Pair<UUID?, Long>? = null
     private var timerVersion = 0L
     private var notificationSelection: Pair<UUID, UUID>? = null
-    private val timerInternal = MutableStateFlow(FocusTimerState())
-    private val mutationBusy = MutableStateFlow(false)
+    private val timerInternal = sharedTimer.state
+    private val mutationBusy = sharedTimer.busy
     private val feedback = MutableStateFlow<String?>(null)
 
     private val userIdFlow = authRepository.sessionState
@@ -182,42 +183,8 @@ class FocusViewModel @Inject constructor(
             while (isActive) {
                 wallClock.value = clock()
                 reconcileAutoStart()
-                val t = timerInternal.value
-                if (t.isRunning) {
-                    val nowMs = clock().toEpochMilli()
-                    when (t.mode) {
-                        FocusTimerMode.POMODORO -> {
-                            val totalSec = t.targetSeconds.coerceAtLeast(1L)
-                            val deadline = t.deadlineAtEpochMs ?: nowMs
-                            val remainingSec = ((deadline - nowMs) / 1000L).coerceAtLeast(0L)
-                            val elapsedRatio = ((totalSec - remainingSec).toFloat() / totalSec.toFloat()).coerceIn(0f, 1f)
-                            if (remainingSec == 0L) {
-                                timerInternal.update {
-                                    it.copy(
-                                        isRunning = false,
-                                        deadlineAtEpochMs = null,
-                                        pausedSeconds = totalSec,
-                                        displaySeconds = 0L,
-                                        progress = 1f,
-                                    )
-                                }
-                                feedback.value = "专注计时完成，建议进入恢复缓冲并记录状态"
-                            } else {
-                                timerInternal.update {
-                                    it.copy(displaySeconds = remainingSec, progress = elapsedRatio)
-                                }
-                            }
-                        }
-
-                        FocusTimerMode.FLOW -> {
-                            val startMs = t.startedAtEpochMs ?: nowMs
-                            val elapsedSec = ((nowMs - startMs) / 1000L).coerceAtLeast(0L)
-                            val ratio = ((elapsedSec % 3600L) / 3600f).coerceIn(0f, 1f)
-                            timerInternal.update {
-                                it.copy(displaySeconds = elapsedSec, progress = ratio)
-                            }
-                        }
-                    }
+                if (sharedTimer.tick(clock().toEpochMilli())) {
+                    feedback.value = "专注计时完成，建议进入恢复缓冲并记录状态"
                 }
                 val timestamp = clock().toEpochMilli()
                 val nextBoundary = autoItems.flatMap { item ->
@@ -270,58 +237,13 @@ class FocusViewModel @Inject constructor(
         timerVersion++
         val nowMs = clock().toEpochMilli()
         if (!timerInternal.value.isRunning) autoItems.firstOrNull { it.id == timerInternal.value.selectedTaskId }?.let(autoStart::started)
-        timerInternal.update { t ->
-            if (t.isRunning) {
-                when (t.mode) {
-                    FocusTimerMode.POMODORO -> {
-                        val rem = ((t.deadlineAtEpochMs ?: nowMs) - nowMs).div(1000L).coerceAtLeast(0L)
-                        t.copy(isRunning = false, pausedSeconds = rem, displaySeconds = rem, deadlineAtEpochMs = null)
-                    }
-
-                    FocusTimerMode.FLOW -> {
-                        val elapsed = ((nowMs - (t.startedAtEpochMs ?: nowMs)) / 1000L).coerceAtLeast(0L)
-                        t.copy(isRunning = false, pausedSeconds = elapsed, displaySeconds = elapsed, startedAtEpochMs = null)
-                    }
-                }
-            } else {
-                when (t.mode) {
-                    FocusTimerMode.POMODORO -> {
-                        val baseSec = if (t.displaySeconds > 0L) t.displaySeconds else t.presetMinutes * 60L
-                        t.copy(
-                            isRunning = true,
-                            startedAtEpochMs = nowMs,
-                            deadlineAtEpochMs = nowMs + baseSec * 1000L,
-                            displaySeconds = baseSec,
-                        )
-                    }
-
-                    FocusTimerMode.FLOW -> {
-                        val alreadyElapsed = t.pausedSeconds
-                        t.copy(
-                            isRunning = true,
-                            startedAtEpochMs = nowMs - alreadyElapsed * 1000L,
-                            deadlineAtEpochMs = null,
-                        )
-                    }
-                }
-            }
-        }
+        sharedTimer.toggle(nowMs)
     }
 
     fun resetTimer() {
         if (mutationBusy.value) return
         timerVersion++
-        timerInternal.update { t ->
-            val resetSec = if (t.mode == FocusTimerMode.POMODORO) t.presetMinutes * 60L else 0L
-            t.copy(
-                isRunning = false,
-                startedAtEpochMs = null,
-                deadlineAtEpochMs = null,
-                pausedSeconds = resetSec,
-                displaySeconds = resetSec,
-                progress = 0f,
-            )
-        }
+        sharedTimer.reset()
     }
 
     fun selectTask(taskId: UUID?) {
@@ -369,7 +291,7 @@ class FocusViewModel @Inject constructor(
         val identity = currentIdentity()
         if (autoIdentity != identity) {
             autoIdentity = identity; notificationSelection = null; autoStart.reset(); promptInternal.value = null
-            timerInternal.value = FocusTimerState(); mutationBusy.value = false; feedback.value = null; timerVersion++
+            sharedTimer.bind(identity.first); mutationBusy.value = false; feedback.value = null; timerVersion++
         }
         notificationSelection?.let { (itemId, owner) ->
             if (identity.first == owner && !timerInternal.value.isRunning && autoItems.any { it.id == itemId && it.userId == owner }) {

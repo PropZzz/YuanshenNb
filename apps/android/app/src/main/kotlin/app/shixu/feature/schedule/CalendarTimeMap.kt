@@ -525,6 +525,10 @@ internal fun scheduleAccent(item: ScheduleItemDTO): Color {
 @Composable
 internal fun AttributeTag.accentColor(): Color {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return resolvedAccent(isDark)
+}
+
+internal fun AttributeTag.resolvedAccent(isDark: Boolean): Color {
     if (!isDark) return appearance.accent
     return when (this) {
         AttributeTag.review -> Color(0xFFC084FC)
