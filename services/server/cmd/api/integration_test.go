@@ -82,7 +82,7 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 		t.Fatal("review authentication rejection lost RFC 9457 content type")
 	}
 	expect(call("GET", "/api/v1/health", "", nil), 200)
-	register := call("POST", "/api/v1/auth/register", "", api.RegisterRequest{Email: "runtime@example.com", DisplayName: "Runtime", Password: "runtime-password", Timezone: "UTC"})
+	register := call("POST", "/api/v1/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: "runtime@example.com", DisplayName: "Runtime", Password: "runtime-password", Timezone: "UTC"}))
 	expect(register, 201)
 	var tokens api.AuthTokensResponse
 	if err := json.Unmarshal(register.Body.Bytes(), &tokens); err != nil {
@@ -145,7 +145,7 @@ func TestPostgresRuntimeAuthScheduleEnergyAndWorkspaceHTTP(t *testing.T) {
 	expect(team, 201)
 	var workspace api.WorkspaceDTO
 	json.Unmarshal(team.Body.Bytes(), &workspace)
-	invitee := call("POST", "/api/v1/auth/register", "", api.RegisterRequest{Email: "invitee@example.com", DisplayName: "Invitee", Password: "runtime-password", Timezone: "Asia/Shanghai"})
+	invitee := call("POST", "/api/v1/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: "invitee@example.com", DisplayName: "Invitee", Password: "runtime-password", Timezone: "Asia/Shanghai"}))
 	expect(invitee, 201)
 	var inviteeTokens api.AuthTokensResponse
 	if err := json.Unmarshal(invitee.Body.Bytes(), &inviteeTokens); err != nil {

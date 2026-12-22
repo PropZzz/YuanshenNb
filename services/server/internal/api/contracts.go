@@ -34,12 +34,29 @@ type UserProfile struct {
 	UpdatedAt   time.Time `json:"updatedAt" format:"date-time"`
 }
 
+type RegistrationCodeRequest struct {
+	Email string `json:"email" format:"email" maxLength:"254"`
+}
+type RegistrationCodeReceipt struct {
+	RetryAfterSeconds int `json:"retryAfterSeconds"`
+	ExpiresInSeconds  int `json:"expiresInSeconds"`
+}
+
+type PasswordResetRequest struct {
+	Email            string `json:"email" format:"email" maxLength:"254"`
+	VerificationCode string `json:"verificationCode" pattern:"^[0-9]{6}$"`
+	NewPassword      string `json:"newPassword" minLength:"8" maxLength:"128"`
+}
+type PasswordResetReceipt struct {
+	OK bool `json:"ok"`
+}
 type RegisterRequest struct {
-	Email       string `json:"email" format:"email"`
-	DisplayName string `json:"displayName" minLength:"1" maxLength:"64"`
-	Password    string `json:"password" minLength:"8" maxLength:"128"`
-	Timezone    string `json:"timezone,omitempty" default:"Asia/Shanghai"`
-	DeviceName  string `json:"deviceName,omitempty" maxLength:"120"`
+	VerificationCode string `json:"verificationCode" pattern:"^[0-9]{6}$"`
+	Email            string `json:"email" format:"email"`
+	DisplayName      string `json:"displayName" minLength:"1" maxLength:"64"`
+	Password         string `json:"password" minLength:"8" maxLength:"128"`
+	Timezone         string `json:"timezone,omitempty" default:"Asia/Shanghai"`
+	DeviceName       string `json:"deviceName,omitempty" maxLength:"120"`
 }
 
 type LoginRequest struct {

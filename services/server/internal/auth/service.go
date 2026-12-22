@@ -41,7 +41,10 @@ func scanUser(row pgx.Row) (User, error) {
 	err := row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Timezone, &u.ThemeMode, &u.CreatedAt, &u.UpdatedAt)
 	return u, err
 }
-func (s *Service) Register(ctx context.Context, email, name, password, zone, device string) (Tokens, error) {
+func (s *Service) RegisterVerified(ctx context.Context, email, name, password, zone, device, code string) (Tokens, error) {
+	return s.register(ctx, email, name, password, zone, device, &code)
+}
+func (s *Service) register(ctx context.Context, email, name, password, zone, device string, code *string) (Tokens, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	name = strings.TrimSpace(name)
 	if zone == "" {
@@ -54,15 +57,20 @@ func (s *Service) Register(ctx context.Context, email, name, password, zone, dev
 	if _, e = time.LoadLocation(zone); e != nil {
 		return Tokens{}, ErrValidation
 	}
-	hash, e := HashPassword(password)
-	if e != nil {
-		return Tokens{}, e
-	}
 	tx, e := s.pool.Begin(ctx)
 	if e != nil {
 		return Tokens{}, e
 	}
 	defer tx.Rollback(ctx)
+	if code != nil {
+		if e = s.verifyCode(ctx, tx, email, *code); e != nil {
+			return Tokens{}, e
+		}
+	}
+	hash, e := HashPassword(password)
+	if e != nil {
+		return Tokens{}, e
+	}
 	user, e := scanUser(tx.QueryRow(ctx, "INSERT INTO users(email,display_name,password_hash,timezone) VALUES($1,$2,$3,$4) RETURNING "+userColumns, email, name, hash, zone))
 	if e != nil {
 		var pe *pgconn.PgError
@@ -96,11 +104,23 @@ func (s *Service) Login(ctx context.Context, email, password, device string) (To
 	if !VerifyPassword(hash, password) {
 		return Tokens{}, ErrCredentials
 	}
-	user, e := s.Me(ctx, id)
+	tx, e := s.pool.Begin(ctx)
 	if e != nil {
 		return Tokens{}, e
 	}
-	return s.issue(ctx, s.pool, user, uuid.New(), device)
+	defer tx.Rollback(ctx)
+	user, e := scanUser(tx.QueryRow(ctx, "SELECT "+userColumns+" FROM users WHERE id=$1 AND password_hash=$2 FOR UPDATE", id, hash))
+	if errors.Is(e, pgx.ErrNoRows) {
+		return Tokens{}, ErrCredentials
+	}
+	if e != nil {
+		return Tokens{}, e
+	}
+	out, e := s.issue(ctx, tx, user, uuid.New(), device)
+	if e != nil {
+		return Tokens{}, e
+	}
+	return out, tx.Commit(ctx)
 }
 
 type executor interface {
@@ -210,4 +230,37 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, name, zone, theme *s
 		return User{}, ErrValidation
 	}
 	return scanUser(s.pool.QueryRow(ctx, "UPDATE users SET display_name=COALESCE($2,display_name),timezone=COALESCE($3,timezone),theme_mode=COALESCE($4,theme_mode) WHERE id=$1 RETURNING "+userColumns, id, name, zone, theme))
+}
+
+func (s *Service) ResetPassword(ctx context.Context, email, code, password string) error {
+	if n := utf8.RuneCountInString(password); n < 8 || n > 128 {
+		return ErrValidation
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	var id uuid.UUID
+	err = tx.QueryRow(ctx, "SELECT id FROM users WHERE email=$1 FOR UPDATE", strings.ToLower(strings.TrimSpace(email))).Scan(&id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrCodeInvalid
+	}
+	if err != nil {
+		return err
+	}
+	if err = s.verifyCode(ctx, tx, "reset:"+id.String(), code); err != nil {
+		return err
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, "UPDATE users SET password_hash=$1,updated_at=now() WHERE id=$2", hash, id); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, "UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL", id); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

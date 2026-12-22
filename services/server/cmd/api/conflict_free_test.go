@@ -55,7 +55,7 @@ func TestPostgresConflictFreeScheduleHTTP(t *testing.T) {
 		}
 	}
 	register := func(email string) api.AuthTokensResponse {
-		res := call("POST", "/auth/register", "", api.RegisterRequest{Email: email, DisplayName: "strict", Password: "strict-test-password", Timezone: "UTC"}, nil)
+		res := call("POST", "/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: email, DisplayName: "strict", Password: "strict-test-password", Timezone: "UTC"}), nil)
 		expect(res, 201)
 		var tokens api.AuthTokensResponse
 		if err := json.Unmarshal(res.Body.Bytes(), &tokens); err != nil {

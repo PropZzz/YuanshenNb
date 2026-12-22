@@ -147,3 +147,11 @@ GitHub 门禁入口为 `.github/workflows/v2-web.yml`，V2 PR、V2 分支 push �
 ### 日程自动专注验证
 
 自动专注沿用对象归属 SQL 和乐观版本前置条件。测试需覆盖提前边界、item reminder 优先、跳过/改期、实际计时起点、暂停后不自动重启、已有专注/自定义/休息冲突、失败单次请求与手动重试、账号/epoch 隔离、游客本地计时、旧偏好默认兼容。Android 需同时验证纯状态机与真实 FocusViewModel 的离线入队和注销清理。数据库新增约束、默认值与幂等更新时间须在真实 PostgreSQL 下验证；最终执行 Go vet/race、Web typecheck/build/test、Android testDebugUnitTest/lintDebug。Windows Go race 按既有说明使用外部链接器。
+
+
+## 邮箱验证码注册
+
+验证码仅存 HMAC-SHA256 摘要，绑定小写邮箱，5 分钟有效，每次最多试错 5 次。验证与开户在同一事务中进行。SMTP 只允许 TLS 465 或 STARTTLS 587，禁止把发信凭据打入客户端。
+
+## 忘记密码
+匿名 POST /api/v1/auth/password-reset-code 提交 email，返回重发间隔与有效期，未注册邮箱收到相同响应但不发信。匿名 POST /api/v1/auth/password-reset 提交 email、verificationCode（六位字符串）、newPassword（8–128 字符）。成功返回 ok，重新登录。注册与重置共用发送额度，重置码绑定用户 ID，五分钟过期，五次错误失效。改密、销毁验证码和撤销全部刷新令牌在同一事务完成。已签发的访问令牌在原有效期内仍可用。

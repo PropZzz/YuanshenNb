@@ -18,6 +18,8 @@ type HealthOutput struct {
 	Body   HealthResponse
 }
 
+type CodeInput struct{ Body RegistrationCodeRequest }
+type CodeOutput struct{ Body RegistrationCodeReceipt }
 type RegisterInput struct {
 	Body RegisterRequest
 }
@@ -305,7 +307,12 @@ type SystemHandlers interface {
 	GetHealth(ctx context.Context, in *struct{}) (*HealthOutput, error)
 }
 
+type ResetInput struct{ Body PasswordResetRequest }
+type ResetOutput struct{ Body PasswordResetReceipt }
 type AuthHandlers interface {
+	SendResetCode(context.Context, *CodeInput) (*CodeOutput, error)
+	ResetPassword(context.Context, *ResetInput) (*ResetOutput, error)
+	SendRegistrationCode(context.Context, *CodeInput) (*CodeOutput, error)
 	RegisterUser(ctx context.Context, in *RegisterInput) (*AuthTokensOutput, error)
 	LoginUser(ctx context.Context, in *LoginInput) (*AuthTokensOutput, error)
 	RefreshTokens(ctx context.Context, in *RefreshInput) (*AuthTokensOutput, error)
@@ -478,6 +485,15 @@ func registerSystemRoutes(api huma.API, h SystemHandlers) {
 func registerAuthPublicRoutes(api huma.API, h AuthHandlers) {
 	isNil := h == nil
 	refreshSecurity := []map[string][]string{{"RefreshTokenCookie": {}}, {}}
+
+	huma.Register(api, huma.Operation{OperationID: "sendResetCode", Method: http.MethodPost, Path: "/api/v1/auth/password-reset-code", Summary: "发送重置密码验证码", Tags: []string{"Auth"}, Errors: []int{422, 429, 503}}, pick(h, isNil, func(x AuthHandlers) func(context.Context, *CodeInput) (*CodeOutput, error) { return x.SendResetCode }))
+	huma.Register(api, huma.Operation{OperationID: "resetPassword", Method: http.MethodPost, Path: "/api/v1/auth/password-reset", Summary: "验证邮箱并重置密码", Tags: []string{"Auth"}, Errors: []int{422}}, pick(h, isNil, func(x AuthHandlers) func(context.Context, *ResetInput) (*ResetOutput, error) { return x.ResetPassword }))
+	huma.Register(api, huma.Operation{
+		OperationID: "sendRegistrationCode", Method: http.MethodPost, Path: "/api/v1/auth/registration-code",
+		Summary: "发送邮箱注册验证码", Tags: []string{"Auth"}, Errors: []int{422, 429, 503},
+	}, pick(h, isNil, func(x AuthHandlers) func(context.Context, *CodeInput) (*CodeOutput, error) {
+		return x.SendRegistrationCode
+	}))
 
 	huma.Register(api, huma.Operation{
 		OperationID:   "registerUser",

@@ -57,7 +57,7 @@ func TestPostgresAssistantAllProtectedOperations(t *testing.T) {
 	for _, route := range [][2]string{{"GET", "/providers"}, {"POST", "/providers"}, {"PATCH", "/providers/" + id}, {"DELETE", "/providers/" + id}, {"POST", "/providers/" + id + "/activate"}, {"POST", "/providers/use-system-default"}, {"POST", "/providers/test"}, {"GET", "/sessions"}, {"POST", "/sessions"}, {"DELETE", "/sessions/" + id}, {"GET", "/sessions/" + id + "/messages"}, {"POST", "/sessions/" + id + "/messages"}, {"PATCH", "/sessions/" + id + "/messages/" + id + "/proposals/" + id}} {
 		expect(call(route[0], base+route[1], "", nil), 401)
 	}
-	register := call("POST", "/auth/register", "", api.RegisterRequest{Email: uuid.NewString() + "@assistant.test", Password: "assistant-test-password", DisplayName: "Assistant", Timezone: "UTC"})
+	register := call("POST", "/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: uuid.NewString() + "@assistant.test", Password: "assistant-test-password", DisplayName: "Assistant", Timezone: "UTC"}))
 	expect(register, 201)
 	var auth api.AuthTokensResponse
 	json.Unmarshal(register.Body.Bytes(), &auth)

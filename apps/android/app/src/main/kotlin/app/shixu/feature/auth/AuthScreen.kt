@@ -84,6 +84,10 @@ fun AuthScreen(
         viewModel::updateDisplayName,
         viewModel::updatePassword,
         viewModel::submit,
+        viewModel::updateCode,
+        viewModel::sendCode,
+        viewModel::forgot,
+        viewModel::confirm,
     )
 }
 
@@ -97,8 +101,12 @@ internal fun AuthContent(
     onDisplayName: (String) -> Unit,
     onPassword: (String) -> Unit,
     onSubmit: () -> Unit,
+    onCode: (String) -> Unit = {},
+    onSendCode: () -> Unit = {},
+    onForgot: () -> Unit = {},
+    onConfirm: (String) -> Unit = {},
 ) {
-    var showPassword by remember(state.isRegisterMode) { mutableStateOf(false) }
+    var showPassword by remember(state.isRegisterMode, state.resetting) { mutableStateOf(false) }
     val palette = MaterialTheme.colorScheme
     val glass = LocalShixuGlassTokens.current
     val reducedMotion = rememberReducedMotion()
@@ -183,12 +191,20 @@ internal fun AuthContent(
                         modifier = Modifier.padding(22.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        WorkbenchSegments(
+                        if (state.resetting) {
+                            androidx.activity.compose.BackHandler { onToggleMode(false) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                                Text("重置密码", style = MaterialTheme.typography.titleLarge)
+                                androidx.compose.material3.TextButton(onClick = { onToggleMode(false) }) { Text("返回登录") }
+                            }
+                        } else WorkbenchSegments(
                             options = listOf(false to "登录账号", true to "注册新账号"),
                             selection = state.isRegisterMode,
                             onSelect = onToggleMode,
                         )
 
+                        if (state.resetDone) Text("密码已重置，请使用新密码登录", color = palette.primary)
                         Text(
                             "工作或个人邮箱",
                             style = MaterialTheme.typography.labelMedium,
@@ -197,6 +213,7 @@ internal fun AuthContent(
                         OutlinedTextField(
                             value = state.email,
                             onValueChange = onEmail,
+                            enabled = !state.sendingCode && !state.isSubmitting,
                             placeholder = { Text("name@example.com") },
                             singleLine = true,
                             isError = state.emailError != null,
@@ -206,6 +223,34 @@ internal fun AuthContent(
                             modifier = Modifier.fillMaxWidth(),
                         )
 
+                        if (state.isRegisterMode || state.resetting) {
+                            OutlinedTextField(
+                                value = state.verificationCode,
+                                onValueChange = onCode,
+                                enabled = !state.isSubmitting && !state.sendingCode,
+                                label = { Text("邮箱验证码") },
+                                placeholder = { Text("6 位数字") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                trailingIcon = {
+                                    androidx.compose.material3.TextButton(
+                                        onClick = onSendCode,
+                                        enabled = !state.isSubmitting && !state.sendingCode && state.cooldown == 0,
+                                    ) {
+                                        Text(when {
+                                            state.sendingCode -> "发送中…"
+                                            state.cooldown > 0 -> "${state.cooldown} 秒后重发"
+                                            state.sentTo == state.email.trim() -> "重新发送"
+                                            else -> "发送验证码"
+                                        })
+                                    }
+                                },
+                                supportingText = if (state.sentTo == state.email.trim())
+                                    ({ Text(if (state.resetting) "若邮箱已注册，请在 5 分钟内输入重置验证码" else "验证码已发送，5 分钟内有效，请查看收件箱或垃圾邮件") }) else null,
+                            )
+                        }
                         AnimatedVisibility(
                             visible = state.isRegisterMode,
                             enter =
@@ -233,11 +278,13 @@ internal fun AuthContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(
-                                "登录密码",
+                                if (state.resetting) "新密码" else "登录密码",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Text(
+                            if (!state.isRegisterMode && !state.resetting) {
+                                androidx.compose.material3.TextButton(onClick = onForgot) { Text("忘记密码？") }
+                            } else Text(
                                 "至少 8 位字符",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = palette.onSurfaceVariant,
@@ -268,6 +315,16 @@ internal fun AuthContent(
                             modifier = Modifier.fillMaxWidth(),
                         )
 
+                        if (state.resetting) {
+                            OutlinedTextField(
+                                value = state.confirmation, onValueChange = onConfirm,
+                                label = { Text("确认新密码") }, singleLine = true,
+                                enabled = !state.isSubmitting,
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         if (!state.errorMessage.isNullOrBlank()) {
                             StateBanner(
                                 tone = TagTone.warning,
@@ -279,7 +336,7 @@ internal fun AuthContent(
 
                         Button(
                             onClick = onSubmit,
-                            enabled = !state.isSubmitting,
+                            enabled = !state.isSubmitting && !state.sendingCode,
                             modifier =
                                 Modifier.fillMaxWidth()
                                     .heightIn(min = 52.dp)
@@ -301,7 +358,7 @@ internal fun AuthContent(
                                 Text("正在验证…")
                             } else {
                                 Text(
-                                    text = if (state.isRegisterMode) "注册并进入工作台" else "进入工作台",
+                                    text = if (state.resetting) "重置密码" else if (state.isRegisterMode) "注册并进入工作台" else "进入工作台",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )

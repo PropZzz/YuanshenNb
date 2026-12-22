@@ -61,9 +61,9 @@ func TestPostgresAuthSessionHTTPAuditAndRemoteRevocation(t *testing.T) {
 		}
 		return tokens
 	}
-	web := decodeTokens(call("POST", "/auth/register", "", "", api.RegisterRequest{Email: "session-http@example.com", DisplayName: "Session HTTP", Password: "password-123", Timezone: "UTC", DeviceName: "Web browser"}, 201))
+	web := decodeTokens(call("POST", "/auth/register", "", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: "session-http@example.com", DisplayName: "Session HTTP", Password: "password-123", Timezone: "UTC", DeviceName: "Web browser"}), 201))
 	app := decodeTokens(call("POST", "/auth/login", "", "", api.LoginRequest{Email: web.User.Email, Password: "password-123", DeviceName: "Independent App"}, 200))
-	other := decodeTokens(call("POST", "/auth/register", "", "", api.RegisterRequest{Email: "foreign-session-http@example.com", DisplayName: "Other", Password: "password-123", Timezone: "UTC", DeviceName: "Foreign device"}, 201))
+	other := decodeTokens(call("POST", "/auth/register", "", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: "foreign-session-http@example.com", DisplayName: "Other", Password: "password-123", Timezone: "UTC", DeviceName: "Foreign device"}), 201))
 	expired := decodeTokens(call("POST", "/auth/login", "", "", api.LoginRequest{Email: web.User.Email, Password: "password-123", DeviceName: "Expired device"}, 200))
 	if _, err := pool.Exec(context.Background(), "UPDATE refresh_tokens SET expires_at=NOW()-interval '1 second' WHERE user_id=$1 AND token_hash=$2", web.User.ID, auth.TokenHash(expired.RefreshToken)); err != nil {
 		t.Fatal(err)

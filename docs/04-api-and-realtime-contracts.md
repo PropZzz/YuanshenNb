@@ -148,7 +148,7 @@ Provider LIST/GET 返回掩码，永不返回密钥。编辑表单省略或留�
 | # | 方法与路径 | 鉴权 | 核心请求字段 (Query / Body) | 核心响应字段 | 语义与关键状态码 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `GET /health` | 公开 | — | `ok`, `version`, `dbStatus`, `serverTime` | 数据库连通性探针；异常返回 `503 ProblemDetail (SERVICE_UNAVAILABLE)` |
-| 2 | `POST /auth/register` | 公开 | `email`, `displayName`, `password(>=8)`, `timezone?`, `deviceName?` | `accessToken`, `expiresInSeconds`, `refreshToken`, `user` + `Set-Cookie` | 创建账号并初始化默认 `energy_profiles`；邮箱已存在返 `409 EMAIL_ALREADY_EXISTS` |
+| 2 | `POST /auth/register` | 公开 | `email`, `verificationCode`, `displayName`, `password(>=8)`, `timezone?`, `deviceName?` | `accessToken`, `expiresInSeconds`, `refreshToken`, `user` + `Set-Cookie` | 创建账号并初始化默认 `energy_profiles`；邮箱已存在返 `409 EMAIL_ALREADY_EXISTS` |
 | 3 | `POST /auth/login` | 公开 | `email`, `password`, `deviceName?` | `accessToken`, `expiresInSeconds`, `refreshToken`, `user` + `Set-Cookie` | Argon2id 校验，创建新令牌族 (`family_id`)；凭证错误返 `401 INVALID_CREDENTIALS` |
 | 4 | `POST /auth/refresh` | 公开 | `refreshToken?` (可选 Body) 或 `Cookie: rc_refresh_token`, `deviceName?` | `accessToken`, `expiresInSeconds`, `refreshToken`, `user` + `Set-Cookie` | **令牌轮换**：旧令牌立即作废并签发同族新令牌；检测到已轮换令牌被重放则吊销整族并返 `401 TOKEN_REUSE_DETECTED` |
 | 5 | `POST /auth/logout` | Bearer | `refreshToken?` (可选 Body) 或 `Cookie: rc_refresh_token` | `204 No Content`（并清除 Cookie） | 吊销当前设备 Refresh Token 并下发 `Max-Age=0` Cookie |
@@ -495,3 +495,11 @@ DTO、枚举与路由由 [`api/planning.go`](../services/server/internal/api/pla
 GET/PUT /api/v1/auth/preferences 的 Huma DTO 新增必填 autoStartScheduledFocus 与 focusLeadNoticeMinutes。未保存默认值分别为 true、5；PUT 为完整替换，提前时长仅接受 1..30（0、31 返回 422）。更新 SQL 的 IS DISTINCT FROM 比较包含两列，重复保存不改变 updatedAt、不重复发布 planning.updated。接口类型以 contracts/openapi.json 生成，Web 与 Android 均已重新生成。
 
 日程自动开始沿用 PATCH /api/v1/schedule/items/{id}，提交 status=in_progress，并携带 X-Expected-Updated-At 避免旧日程快照覆盖另一端改期/完成。服务端继续按当前 user_id 校验对象归属。请求失败不会启动本地计时或自动重试该 occurrence；用户可手动重试。
+
+
+## 邮箱验证码注册
+
+POST /api/v1/auth/registration-code 接收 email，返回 retryAfterSeconds 和 expiresInSeconds，失败状态为 422、429 或 503。POST /api/v1/auth/register 新增必填字段 verificationCode，必须为六位数字字符串，错误或过期返回 422。
+
+## 忘记密码
+匿名 POST /api/v1/auth/password-reset-code 提交 email，返回重发间隔与有效期，未注册邮箱收到相同响应但不发信。匿名 POST /api/v1/auth/password-reset 提交 email、verificationCode（六位字符串）、newPassword（8–128 字符）。成功返回 ok，重新登录。注册与重置共用发送额度，重置码绑定用户 ID，五分钟过期，五次错误失效。改密、销毁验证码和撤销全部刷新令牌在同一事务完成。已签发的访问令牌在原有效期内仍可用。

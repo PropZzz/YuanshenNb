@@ -32,6 +32,7 @@ import kotlinx.serialization.Contextual
  * @param displayName
  * @param email
  * @param password
+ * @param verificationCode
  * @param deviceName
  * @param timezone
  */
@@ -47,6 +48,9 @@ data class RegisterRequest (
 
     @SerialName(value = "password")
     val password: kotlin.String,
+
+    @SerialName(value = "verificationCode")
+    val verificationCode: kotlin.String,
 
     @SerialName(value = "deviceName")
     val deviceName: kotlin.String? = null,

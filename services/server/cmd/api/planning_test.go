@@ -56,7 +56,7 @@ func TestPostgresPlanningHTTPCRUDIsolationAndAtomicBatch(t *testing.T) {
 		call(op[0], "/api/v1"+op[1], "", nil, 401)
 	}
 	register := func(email string) string {
-		return call("POST", "/api/v1/auth/register", "", api.RegisterRequest{Email: email, DisplayName: "Planning", Password: "planning-password", Timezone: "UTC"}, 201)["accessToken"].(string)
+		return call("POST", "/api/v1/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: email, DisplayName: "Planning", Password: "planning-password", Timezone: "UTC"}), 201)["accessToken"].(string)
 	}
 	owner, other := register("planning-owner@example.com"), register("planning-other@example.com")
 	goal := call("POST", "/api/v1/goals", owner, map[string]any{"title": "  Research goal  ", "deadline": "2027-02-15", "steps": []any{map[string]any{"id": "step-1", "title": "Read paper", "completed": false}}}, 201)

@@ -11,9 +11,13 @@ import app.shixu.core.network.generated.models.AuthSessionListResponse
 import app.shixu.core.network.generated.models.AuthTokensResponse
 import app.shixu.core.network.generated.models.LoginRequest
 import app.shixu.core.network.generated.models.LogoutRequest
+import app.shixu.core.network.generated.models.PasswordResetReceipt
+import app.shixu.core.network.generated.models.PasswordResetRequest
 import app.shixu.core.network.generated.models.ProblemDetail
 import app.shixu.core.network.generated.models.RefreshTokenRequest
 import app.shixu.core.network.generated.models.RegisterRequest
+import app.shixu.core.network.generated.models.RegistrationCodeReceipt
+import app.shixu.core.network.generated.models.RegistrationCodeRequest
 import app.shixu.core.network.generated.models.UpdateMeRequest
 import app.shixu.core.network.generated.models.UserProfile
 import app.shixu.core.network.generated.models.WsTicketResponse
@@ -127,6 +131,21 @@ interface AuthApi {
     suspend fun registerUser(@Body registerRequest: RegisterRequest): Response<AuthTokensResponse>
 
     /**
+     * POST api/v1/auth/password-reset
+     * 验证邮箱并重置密码
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 422: Unprocessable Entity
+     *  - 500: Internal Server Error
+     *
+     * @param passwordResetRequest
+     * @return [PasswordResetReceipt]
+     */
+    @POST("api/v1/auth/password-reset")
+    suspend fun resetPassword(@Body passwordResetRequest: PasswordResetRequest): Response<PasswordResetReceipt>
+
+    /**
      * DELETE api/v1/auth/sessions/{familyId}
      * 吊销当前账户指定登录会话族的全部 Refresh Token
      *
@@ -142,6 +161,40 @@ interface AuthApi {
      */
     @DELETE("api/v1/auth/sessions/{familyId}")
     suspend fun revokeAuthSession(@Path("familyId") familyId: java.util.UUID): Response<Unit>
+
+    /**
+     * POST api/v1/auth/registration-code
+     * 发送邮箱注册验证码
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 422: Unprocessable Entity
+     *  - 429: Too Many Requests
+     *  - 500: Internal Server Error
+     *  - 503: Service Unavailable
+     *
+     * @param registrationCodeRequest
+     * @return [RegistrationCodeReceipt]
+     */
+    @POST("api/v1/auth/registration-code")
+    suspend fun sendRegistrationCode(@Body registrationCodeRequest: RegistrationCodeRequest): Response<RegistrationCodeReceipt>
+
+    /**
+     * POST api/v1/auth/password-reset-code
+     * 发送重置密码验证码
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 422: Unprocessable Entity
+     *  - 429: Too Many Requests
+     *  - 500: Internal Server Error
+     *  - 503: Service Unavailable
+     *
+     * @param registrationCodeRequest
+     * @return [RegistrationCodeReceipt]
+     */
+    @POST("api/v1/auth/password-reset-code")
+    suspend fun sendResetCode(@Body registrationCodeRequest: RegistrationCodeRequest): Response<RegistrationCodeReceipt>
 
     /**
      * PATCH api/v1/auth/me

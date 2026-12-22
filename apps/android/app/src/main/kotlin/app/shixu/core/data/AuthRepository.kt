@@ -15,6 +15,7 @@ import app.shixu.core.network.generated.models.HealthResponse
 import app.shixu.core.network.generated.models.LoginRequest
 import app.shixu.core.network.generated.models.LogoutRequest
 import app.shixu.core.network.generated.models.RegisterRequest
+import app.shixu.core.network.generated.models.RegistrationCodeRequest
 import app.shixu.core.network.generated.models.ThemeMode
 import app.shixu.core.network.generated.models.UpdateMeRequest
 import app.shixu.core.network.generated.models.UserProfile
@@ -145,7 +146,21 @@ class AuthRepository @Inject constructor(
         return handleAuthSuccess(result)
     }
 
+    suspend fun sendResetCode(email: String) = safeApiCall {
+        authApi.sendResetCode(RegistrationCodeRequest(email = email.trim()))
+    }
+
+    suspend fun resetPassword(email: String, code: String, password: String) = safeApiCall {
+        authApi.resetPassword(app.shixu.core.network.generated.models.PasswordResetRequest(
+            email = email.trim(), verificationCode = code, newPassword = password))
+    }
+
+    suspend fun sendRegistrationCode(email: String) = safeApiCall {
+        authApi.sendRegistrationCode(RegistrationCodeRequest(email = email.trim()))
+    }
+
     suspend fun register(
+        verificationCode: String,
         email: String,
         displayName: String,
         password: String,
@@ -155,6 +170,7 @@ class AuthRepository @Inject constructor(
         val result = safeApiCall {
             authApi.registerUser(
                 RegisterRequest(
+                    verificationCode = verificationCode,
                     email = email.trim(),
                     displayName = displayName.trim(),
                     password = password,
