@@ -29,11 +29,25 @@ export interface AuthModalProps {
 
 export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnFocusTo }: AuthModalProps) {
   const register = mode === "register";
+  const [reset, setReset] = useState(false);
+  const [done, setDone] = useState(false);
+  const needsCode = register || reset;
+  useEffect(() => { setReset(false); setDone(false); }, [mode, open]);
   const guest = useAuthStore(state => state.status === "guest");
   const [visible, setVisible] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [email, setEmail] = useState("");
+  const [verificationCode, setCode] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [sending, setSending] = useState(false);
+  const [seconds, setSeconds] = useState(0);
+  const codeId = useId();
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [seconds]);
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [name, setName] = useState("");
@@ -47,10 +61,16 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
   const confirmHintId = useId();
 
   useEffect(() => {
+    setPassword("");
+    setConfirmation("");
+    setVisible(false);
+    setSentTo("");
     setPending(false);
+    setSending(false);
+    setCode("");
     setError(null);
     return () => { authRequest.current?.abort(); authRequest.current = null; };
-  }, [open, mode]);
+  }, [open, mode, reset]);
 
   function close() {
     if (blocking) return;
@@ -71,14 +91,42 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
 
   const passwordLongEnough = password.length >= 8;
   const passwordsMatch = confirmation.length > 0 && password === confirmation;
-  const confirmMismatch = register && confirmation.length > 0 && password !== confirmation;
+  const confirmMismatch = needsCode && confirmation.length > 0 && password !== confirmation;
   const formErrored = Boolean(error);
+
+  async function sendCode() {
+    if (pending || seconds || sending || !needsCode) return;
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) {
+      setError(new Error("请先填写正确的邮箱"));
+      return;
+    }
+    const controller = new AbortController();
+    authRequest.current = controller;
+    setSending(true);
+    setError(null);
+    try {
+      const result = await apiClient.POST(reset ? "/api/v1/auth/password-reset-code" : "/api/v1/auth/registration-code", {
+        body: { email: email.trim() }, signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+      if (result.response.status === 429) throw new Error("发送过于频繁，请稍后重试");
+      if (!result.response.ok) throw new Error("验证码发送失败，请检查邮箱或稍后重试");
+      const receipt = unwrap(result);
+      setCode("");
+      setSentTo(email.trim());
+      setSeconds(receipt.retryAfterSeconds);
+    } catch (e) {
+      if (!controller.signal.aborted) setError(e);
+    } finally {
+      if (authRequest.current === controller) { authRequest.current = null; setSending(false); }
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (pending) return;
+    if (pending || sending) return;
     setError(null);
-    if (register && password !== confirmation) {
+    if (needsCode && password !== confirmation) {
       setError(new Error("两次输入的密码不一致"));
       return;
     }
@@ -88,6 +136,18 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
     const originalSession = useAuthStore.getState();
     const isCurrent = () => !controller.signal.aborted && authRequest.current === controller && useAuthStore.getState().sessionEpoch === originalSession.sessionEpoch;
     try {
+      if (reset) {
+        const result = await apiClient.POST("/api/v1/auth/password-reset", {
+          body: { email: email.trim(), verificationCode, newPassword: password },
+          signal: controller.signal,
+        });
+        if (!isCurrent()) return;
+        if (result.response.status === 422) throw new Error("验证码错误或已过期，请检查邮箱和验证码");
+        unwrap(result);
+        setReset(false);
+        setDone(true);
+        return;
+      }
       const credentials: ApiComponents["LoginRequest"] = {
         email: email.trim(),
         password,
@@ -99,6 +159,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
               signal: controller.signal,
               body: {
                 ...credentials,
+                verificationCode,
                 displayName: name.trim(),
                 timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
               },
@@ -120,8 +181,8 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
     }
   }
 
-  const title = !blocking ? guest ? "登录正式账号" : "切换账户" : register ? "创建账户通行证" : "账户通行证";
-  const subtitle = !blocking
+  const title = reset ? "重置密码" : !blocking ? guest ? "登录正式账号" : "切换账户" : register ? "创建账户通行证" : "账户通行证";
+  const subtitle = reset ? "输入注册邮箱，使用邮件中的六位验证码设置新密码。" : !blocking
     ? guest ? "登录或注册后可保存更改并跨设备同步；按 Esc 或点击外部可返回游客预览。" : "当前工作台上下文已保留；按 Esc 或点击外部可随时返回原会话。"
     : register
       ? "创建账号后立即同步你的日程节律、深度专注保护与团队隐私偏好。"
@@ -182,7 +243,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
             {subtitle}
           </DialogPrimitive.Description>
 
-          <nav className={`auth-tabs ${register ? "is-register" : ""}`} aria-label="账号操作">
+          {reset ? <button type="button" className="button button-ghost" disabled={sending || pending} onClick={() => setReset(false)}>返回登录</button> : <nav className={`auth-tabs ${register ? "is-register" : ""}`} aria-label="账号操作">
             <span className="auth-tab-pill" aria-hidden="true" />
             {onModeChange ? (
               <>
@@ -217,10 +278,11 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 </Link>
               </>
             )}
-          </nav>
+          </nav>}
+          {done && <p role="status">密码已重置，请使用新密码登录。</p>}
 
           <form onSubmit={submit} className="form-stack">
-            <fieldset disabled={pending} className="auth-fieldset">
+            <fieldset disabled={pending || sending} className="auth-fieldset">
               {register && (
                 <label className="field">
                   显示名称
@@ -241,7 +303,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => { setDone(false); setEmail(e.target.value); setCode(""); setError(null); }}
                   required
                   autoComplete="email"
                   placeholder="name@example.com"
@@ -249,9 +311,25 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 />
               </label>
 
+              {needsCode && (
+                <div className="field">
+                  <label htmlFor={codeId}>邮箱验证码</label>
+                  <div className="flex items-center gap-2">
+                    <input id={codeId} className="min-w-0 flex-1" type="text" inputMode="numeric"
+                      value={verificationCode} onChange={(e) => setCode(e.target.value.replace(/[^0-9]/g, "").slice(0, 6))}
+                      required pattern="[0-9]{6}" autoComplete="one-time-code" placeholder="6 位数字" />
+                    <Button type="button" disabled={sending || seconds > 0} onClick={sendCode}>
+                      {sending ? "发送中…" : seconds ? seconds + " 秒后重发" : sentTo && sentTo === email.trim() ? "重新发送" : "发送验证码"}
+                    </Button>
+                  </div>
+                  {sentTo && sentTo === email.trim() && <small role="status">{reset ? "若邮箱已注册，请在 5 分钟内输入重置验证码。" : "验证码已发送，5 分钟内有效，请查看收件箱或垃圾邮件。"}</small>}
+                </div>
+              )}
+
               <div className="field">
                 <div className="auth-label-row">
-                  <label htmlFor={passwordId}>密码</label>
+                  <label htmlFor={passwordId}>{reset ? "新密码" : "密码"}</label>
+                  {!needsCode && <button type="button" className="text-sm font-medium hover:underline" onClick={() => { setDone(false); setReset(true); }}>忘记密码？</button>}
                   {password.length > 0 && (
                     <span
                       id={passwordHintId}
@@ -270,7 +348,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                     minLength={8}
                     maxLength={128}
                     required
-                    autoComplete={register ? "new-password" : "current-password"}
+                    autoComplete={needsCode ? "new-password" : "current-password"}
                     placeholder="至少 8 位字符"
                     className="pr-12!"
                     aria-invalid={formErrored || (password.length > 0 && !passwordLongEnough) || undefined}
@@ -287,7 +365,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 </div>
               </div>
 
-              {register && (
+              {needsCode && (
                 <div className="field">
                   <div className="auth-label-row">
                     <label htmlFor={confirmId}>确认密码</label>
@@ -323,10 +401,10 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 variant="secondary"
                 pending={pending}
                 className="w-full min-h-12 text-sm!"
-                aria-label={register ? "创建账号并开始使用" : "登录并进入工作台"}
+                aria-label={reset ? "重置密码" : register ? "创建账号并开始使用" : "登录并进入工作台"}
               >
                 <SemanticIcon name="login" />
-                {register ? "创建账号" : "登录并进入工作台"}
+                {reset ? "重置密码" : register ? "创建账号" : "登录并进入工作台"}
               </Button>
             </fieldset>
           </form>

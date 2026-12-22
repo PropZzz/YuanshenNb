@@ -35,7 +35,7 @@ func TestPostgresWebSocketTicketReplayAndCommittedScheduleEvent(t *testing.T) {
 		}
 		return res
 	}
-	registration := request("/auth/register", "", api.RegisterRequest{Email: "ws@example.com", DisplayName: "Socket", Password: "runtime-password", Timezone: "UTC"})
+	registration := request("/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: "ws@example.com", DisplayName: "Socket", Password: "runtime-password", Timezone: "UTC"}))
 	var tokens api.AuthTokensResponse
 	json.NewDecoder(registration.Body).Decode(&tokens)
 	registration.Body.Close()

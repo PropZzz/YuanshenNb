@@ -76,7 +76,7 @@ it("preserves query parameters when redirecting an unauthenticated deep link to 
 
 it("validates the restored confirmation password before submitting registration",async()=>{
  useAuthStore.getState().markUnauthenticated();window.history.replaceState({},"","/register");const fetcher=vi.fn();vi.stubGlobal("fetch",fetcher);render(<App/>);const user=userEvent.setup();
- await user.type(screen.getByLabelText("显示名称"),"验收账户");await user.type(screen.getByLabelText("邮箱地址"),"confirm@example.com");await user.type(screen.getByLabelText("密码",{exact:true}),"Example-Password-1");await user.type(screen.getByLabelText("确认密码",{exact:true}),"Example-Password-2");await user.click(screen.getByRole("button",{name:"创建账号并开始使用"}));
+ await user.type(screen.getByLabelText("显示名称"),"验收账户");await user.type(screen.getByLabelText("邮箱地址"),"confirm@example.com");await user.type(screen.getByLabelText("邮箱验证码"),"123456");await user.type(screen.getByLabelText("密码",{exact:true}),"Example-Password-1");await user.type(screen.getByLabelText("确认密码",{exact:true}),"Example-Password-2");await user.click(screen.getByRole("button",{name:"创建账号并开始使用"}));
  expect(await screen.findByText("两次输入的密码不一致")).toBeTruthy();expect(fetcher).not.toHaveBeenCalled();
 });
 
@@ -236,4 +236,23 @@ it("starts and completes a real task through status mutations", async () => {
   await waitFor(() => expect((screen.getByRole("button", { name: "完成当前任务" }) as HTMLButtonElement).disabled).toBe(false));
   await user.click(screen.getByRole("button", { name: "完成当前任务" }));
   await waitFor(() => expect(statuses).toEqual(["in_progress", "completed"]));
+});
+
+it("sends a registration code and clears it when the address changes",async()=>{
+ useAuthStore.getState().markUnauthenticated();
+ window.history.replaceState({}, "", "/register");
+ const fetcher=vi.fn(async()=>respond({retryAfterSeconds:60,expiresInSeconds:300}));
+ vi.stubGlobal("fetch",fetcher);
+ render(<App/>);
+ const user=userEvent.setup();
+ const address=screen.getByLabelText("邮箱地址");
+ await user.type(address,"new@example.com");
+ await user.click(screen.getByRole("button",{name:"发送验证码"}));
+ expect(await screen.findByText(/验证码已发送/)).toBeTruthy();
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ const input=screen.getByLabelText("邮箱验证码") as HTMLInputElement;
+ await user.type(input,"012345");
+ expect(input.value).toBe("012345");
+ await user.clear(address);
+ expect(input.value).toBe("");
 });

@@ -22,6 +22,15 @@ type stubAuthHandlers struct {
 	meCalls           int
 }
 
+func (s *stubAuthHandlers) SendResetCode(context.Context, *api.CodeInput) (*api.CodeOutput, error) {
+	return &api.CodeOutput{}, nil
+}
+func (s *stubAuthHandlers) ResetPassword(context.Context, *api.ResetInput) (*api.ResetOutput, error) {
+	return &api.ResetOutput{}, nil
+}
+func (s *stubAuthHandlers) SendRegistrationCode(context.Context, *api.CodeInput) (*api.CodeOutput, error) {
+	return &api.CodeOutput{}, nil
+}
 func (s *stubAuthHandlers) RegisterUser(context.Context, *api.RegisterInput) (*api.AuthTokensOutput, error) {
 	return &api.AuthTokensOutput{Status: http.StatusCreated}, nil
 }
@@ -407,9 +416,9 @@ func TestOpenAPIExportInvariants(t *testing.T) {
 		}
 	}
 	// 接口总数显式锁定：任何增删都必须在此处同步更新，
-	// 以免新路由未经契约评审就上线。73 = 原有 70 + 保留策略的 GET/PUT/purge 三个。
-	if opCount != 73 {
-		t.Fatalf("expected 73 REST operations, got %d", opCount)
+	// 以免新路由未经契约评审就上线。76 = 原有 74 + 密码重置两个接口。
+	if opCount != 76 {
+		t.Fatalf("expected 76 REST operations, got %d", opCount)
 	}
 
 	for _, enumSchema := range []string{"CognitiveLoad", "EnergyTier", "ErrorCode", "PrivacyLevel", "WsEventType"} {

@@ -11,6 +11,9 @@ export type HealthResponse = ApiComponents["HealthResponse"];
 const PUBLIC_AUTH_PATHS = new Set([
   "/api/v1/auth/login",
   "/api/v1/auth/register",
+  "/api/v1/auth/registration-code",
+  "/api/v1/auth/password-reset-code",
+  "/api/v1/auth/password-reset",
   "/api/v1/auth/refresh",
 ]);
 

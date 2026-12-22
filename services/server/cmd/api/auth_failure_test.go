@@ -37,7 +37,7 @@ func TestPostgresAuthDatabaseFailureIsNotInvalidCredentials(t *testing.T) {
 				return response
 			}
 			registered := call("/api/v1/auth/register", map[string]string{
-				"email": "failure@example.com", "displayName": "Failure", "password": "password-123", "timezone": "UTC",
+				"verificationCode": verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: "failure@example.com"}).VerificationCode, "email": "failure@example.com", "displayName": "Failure", "password": "password-123", "timezone": "UTC",
 			})
 			if registered.Code != 201 {
 				t.Fatalf("register returned %d", registered.Code)

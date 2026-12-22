@@ -50,7 +50,7 @@ func TestPostgresFocusPreferencesHTTP(t *testing.T) {
 		call(op[0], op[1], "", "", nil, 401)
 	}
 	register := func(email string) map[string]any {
-		return call("POST", "/auth/register", "", "", api.RegisterRequest{Email: email, DisplayName: "Focus", Password: "focus-preferences-pass", Timezone: "America/New_York"}, 201)
+		return call("POST", "/auth/register", "", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: email, DisplayName: "Focus", Password: "focus-preferences-pass", Timezone: "America/New_York"}), 201)
 	}
 	owner, other := register("focus-owner@example.com"), register("focus-other@example.com")
 	token, foreignToken := owner["accessToken"].(string), other["accessToken"].(string)

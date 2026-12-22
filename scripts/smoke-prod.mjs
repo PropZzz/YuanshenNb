@@ -247,12 +247,14 @@ async function smoke(config) {
     });
 
     const id = `${Date.now()}-${randomBytes(4).toString('hex')}`;
-    const email = `smoke-${id}@example.com`, password = `Smoke-${randomBytes(16).toString('hex')}!`;
+    const verificationCode = process.env.SMOKE_REGISTRATION_CODE?.trim();
+    if (verificationCode) secrets.add(verificationCode);
+    const email = process.env.SMOKE_REGISTRATION_EMAIL?.trim() || `smoke-${id}@example.com`, password = `Smoke-${randomBytes(16).toString('hex')}!`;
     secrets.add(password);
     report.account = email;
     await check('3. Register isolated App account + HttpOnly cookie', async () => {
       const result = await request('/api/v1/auth/register', { method: 'POST', status: 201,
-        body: { email, password, displayName: 'Production smoke test', timezone: 'Asia/Shanghai', deviceName: 'smoke-app' } });
+        body: { email, password, verificationCode, displayName: 'Production smoke test', timezone: 'Asia/Shanghai', deviceName: 'smoke-app' } });
       remember(app, result); // Retain the session for cleanup even if a later assertion fails.
       tokens(result.data);
       cookie(result);

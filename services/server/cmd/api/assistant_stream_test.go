@@ -62,7 +62,7 @@ func TestPostgresAssistantRuntimeStreamUsesBearerAndStoresPair(t *testing.T) {
 		router.ServeHTTP(rec, req)
 		return rec
 	}
-	register := call("/api/v1/auth/register", "", api.RegisterRequest{Email: uuid.NewString() + "@stream.test", Password: "assistant-test-password", DisplayName: "Stream", Timezone: "UTC"})
+	register := call("/api/v1/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: uuid.NewString() + "@stream.test", Password: "assistant-test-password", DisplayName: "Stream", Timezone: "UTC"}))
 	if register.Code != 201 {
 		t.Fatalf("register%d %s", register.Code, register.Body.String())
 	}

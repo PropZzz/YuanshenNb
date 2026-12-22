@@ -27,34 +27,36 @@ const (
 )
 
 type Config struct {
-	AppEnv                 string
-	Addr                   string
-	DatabaseURL            string
-	JWTSecret              string
-	CookieSecure           bool
-	CORSAllowedOrigins     []string
-	AccessTokenTTL         time.Duration
-	RefreshTokenTTL        time.Duration
-	WSTicketTTL            time.Duration
-	MaxRequestBodyBytes    int64
-	AIProvider             string
-	AIConfigEncryptionKey  string
-	AIAllowPrivateURLs     bool
-	AITimeout              time.Duration
-	AICaptureMaxBodyBytes  int64
-	AIRateLimitPerMinute   int
-	AIGeminiAPIKey         string
-	AIGeminiBaseURL        string
-	AIGeminiModel          string
-	AIOpenAIAPIKey         string
-	AIOpenAIBaseURL        string
-	AIOpenAIModel          string
-	AIOpenAISupportsVision bool
-	AIOpenAISupportsAudio  bool
-	AIASRAPIKey            string
-	AIASRBaseURL           string
-	AIASRModel             string
-	loadErr                error
+	MailRelay                                            bool
+	SMTPHost, SMTPPort, SMTPUser, SMTPPassword, SMTPFrom string
+	AppEnv                                               string
+	Addr                                                 string
+	DatabaseURL                                          string
+	JWTSecret                                            string
+	CookieSecure                                         bool
+	CORSAllowedOrigins                                   []string
+	AccessTokenTTL                                       time.Duration
+	RefreshTokenTTL                                      time.Duration
+	WSTicketTTL                                          time.Duration
+	MaxRequestBodyBytes                                  int64
+	AIProvider                                           string
+	AIConfigEncryptionKey                                string
+	AIAllowPrivateURLs                                   bool
+	AITimeout                                            time.Duration
+	AICaptureMaxBodyBytes                                int64
+	AIRateLimitPerMinute                                 int
+	AIGeminiAPIKey                                       string
+	AIGeminiBaseURL                                      string
+	AIGeminiModel                                        string
+	AIOpenAIAPIKey                                       string
+	AIOpenAIBaseURL                                      string
+	AIOpenAIModel                                        string
+	AIOpenAISupportsVision                               bool
+	AIOpenAISupportsAudio                                bool
+	AIASRAPIKey                                          string
+	AIASRBaseURL                                         string
+	AIASRModel                                           string
+	loadErr                                              error
 }
 
 // Load 从进程环境变量加载配置，缺失项回退到开发环境安全默认值。
@@ -110,7 +112,10 @@ func Load() Config {
 	loadErrors = append(loadErrors, aiTimeoutErr, aiMaxBodyErr, aiRateErr, visionErr, audioErr, privateErr)
 
 	return Config{
-		AppEnv:                 appEnv,
+		AppEnv:    appEnv,
+		MailRelay: os.Getenv("SHIXU_MAIL_RELAY") == "ssh",
+		SMTPHost:  strings.TrimSpace(os.Getenv("SMTP_HOST")), SMTPPort: strings.TrimSpace(os.Getenv("SMTP_PORT")),
+		SMTPUser: strings.TrimSpace(os.Getenv("SMTP_USER")), SMTPPassword: os.Getenv("SMTP_PASSWORD"), SMTPFrom: strings.TrimSpace(os.Getenv("SMTP_FROM")),
 		Addr:                   addr,
 		DatabaseURL:            dbURL,
 		JWTSecret:              jwtSecret,

@@ -60,7 +60,7 @@ func TestPostgresAssistantWebSocketPrivateCommittedEvents(t *testing.T) {
 		return out
 	}
 	register := func(email string) map[string]any {
-		return call("POST", "/auth/register", "", api.RegisterRequest{Email: email, DisplayName: "Socket test", Password: "assistant-sockets-test", Timezone: "UTC"}, 201)
+		return call("POST", "/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: email, DisplayName: "Socket test", Password: "assistant-sockets-test", Timezone: "UTC"}), 201)
 	}
 	owner, other := register("assistant-owner@example.com"), register("assistant-other@example.com")
 	token := owner["accessToken"].(string)

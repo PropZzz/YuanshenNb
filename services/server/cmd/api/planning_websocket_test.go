@@ -58,7 +58,7 @@ func TestPostgresPlanningWebSocketCommittedEventsAndPrivateRecipients(t *testing
 		return out
 	}
 	register := func(email string) map[string]any {
-		return call(http.MethodPost, "/auth/register", "", api.RegisterRequest{Email: email, DisplayName: "Planning sockets", Password: "planning-sockets-password", Timezone: "UTC"}, http.StatusCreated)
+		return call(http.MethodPost, "/auth/register", "", verifiedFixture(t, pool, cfg, api.RegisterRequest{Email: email, DisplayName: "Planning sockets", Password: "planning-sockets-password", Timezone: "UTC"}), http.StatusCreated)
 	}
 	owner, teammate := register("planning-sockets-owner@example.com"), register("planning-sockets-teammate@example.com")
 	ownerToken, teammateToken := owner["accessToken"].(string), teammate["accessToken"].(string)

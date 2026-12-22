@@ -19,14 +19,16 @@ import (
 )
 
 type Auth struct {
-	service  *auth.Service
-	hub      *realtime.Hub
-	cfg      config.Config
-	OnChange func(context.Context, uuid.UUID)
+	SendResetMail auth.CodeSender
+	SendMail      auth.CodeSender
+	service       *auth.Service
+	hub           *realtime.Hub
+	cfg           config.Config
+	OnChange      func(context.Context, uuid.UUID)
 }
 
 func NewAuth(service *auth.Service, hub *realtime.Hub, cfg config.Config) *Auth {
-	return &Auth{service: service, hub: hub, cfg: cfg}
+	return &Auth{SendResetMail: cfg.ResetSender(), SendMail: cfg.RegistrationSender(), service: service, hub: hub, cfg: cfg}
 }
 func (a *Auth) Middleware(ctx huma.Context, next func(huma.Context)) {
 	parts := strings.Fields(ctx.Header("Authorization"))
@@ -80,9 +82,40 @@ func userDTO(u auth.User) api.UserProfile {
 func (a *Auth) tokens(t auth.Tokens, status int) *api.AuthTokensOutput {
 	return &api.AuthTokensOutput{Status: status, SetCookie: []string{(&http.Cookie{Name: "rc_refresh_token", Value: t.RefreshToken, Path: "/api/v1/auth", HttpOnly: true, Secure: a.cfg.CookieSecure, SameSite: http.SameSiteLaxMode, MaxAge: int(a.cfg.RefreshTokenTTL.Seconds())}).String()}, Body: api.AuthTokensResponse{AccessToken: t.AccessToken, RefreshToken: t.RefreshToken, ExpiresInSeconds: t.ExpiresInSeconds, User: userDTO(t.User)}}
 }
+func (a *Auth) SendRegistrationCode(ctx context.Context, in *api.CodeInput) (*api.CodeOutput, error) {
+	return codeReceipt(a.service.SendRegistrationCode(ctx, in.Body.Email, a.SendMail))
+}
+func (a *Auth) SendResetCode(ctx context.Context, in *api.CodeInput) (*api.CodeOutput, error) {
+	return codeReceipt(a.service.SendResetCode(ctx, in.Body.Email, a.SendResetMail))
+}
+func (a *Auth) ResetPassword(ctx context.Context, in *api.ResetInput) (*api.ResetOutput, error) {
+	b := in.Body
+	err := a.service.ResetPassword(ctx, b.Email, b.VerificationCode, b.NewPassword)
+	if errors.Is(err, auth.ErrCodeInvalid) {
+		return nil, api.NewProblem(422, api.ErrValidationFailed, auth.ErrCodeInvalid.Error())
+	}
+	if err != nil {
+		return nil, problem(err)
+	}
+	return &api.ResetOutput{Body: api.PasswordResetReceipt{OK: true}}, nil
+}
+func codeReceipt(err error) (*api.CodeOutput, error) {
+	switch {
+	case errors.Is(err, auth.ErrSendUnavailable):
+		return nil, api.NewProblem(503, api.ErrServiceUnavailable, "邮件服务暂不可用")
+	case errors.Is(err, auth.ErrSendLimited):
+		return nil, api.NewProblem(429, api.ErrTooManyRequests, "请求频繁，请稍后再试")
+	case err != nil:
+		return nil, problem(err)
+	}
+	return &api.CodeOutput{Body: api.RegistrationCodeReceipt{RetryAfterSeconds: 60, ExpiresInSeconds: 300}}, nil
+}
 func (a *Auth) RegisterUser(ctx context.Context, in *api.RegisterInput) (*api.AuthTokensOutput, error) {
 	b := in.Body
-	t, e := a.service.Register(ctx, b.Email, b.DisplayName, b.Password, b.Timezone, b.DeviceName)
+	t, e := a.service.RegisterVerified(ctx, b.Email, b.DisplayName, b.Password, b.Timezone, b.DeviceName, b.VerificationCode)
+	if errors.Is(e, auth.ErrCodeInvalid) {
+		return nil, api.NewProblem(422, api.ErrValidationFailed, auth.ErrCodeInvalid.Error())
+	}
 	if e != nil {
 		return nil, problem(e)
 	}
