@@ -72,10 +72,15 @@ class QuickCaptureViewModel @Inject constructor(private val repository: CaptureD
         if (state.value.saving || state.value.parsing) return
         mutableState.update { it.copy(cards = it.cards.mapIndexed { idx, card -> if (idx == index && card.editable) update(card) else card }) }
     }
-    fun addManualDraft() {
+    fun addManualDraft() = addDatedDraft(null)
+
+    fun addDatedDraft(day: java.time.LocalDate?) {
         if (state.value.session == null || state.value.saving || state.value.parsing) return
         if (state.value.cards.count { it.editable } >= 20) { reportError("每轮最多 20 条草稿"); return }
-        val now = OffsetDateTime.now(state.value.session?.zone ?: ZoneId.systemDefault()).withSecond(0).withNano(0)
+        val zone = state.value.session?.zone ?: ZoneId.systemDefault()
+        val local = java.time.ZonedDateTime.now(zone).withSecond(0).withNano(0)
+        val now = if (day == null || day == local.toLocalDate()) local.toOffsetDateTime()
+            else day.atTime(9, 0).atZone(zone).toOffsetDateTime()
         val draft = CaptureDraft(ScheduleCategory.routine, CognitiveLoad.low, emptyList(), now.plusMinutes(30), Flexibility.flexible,
             emptyList(), now, CaptureDraft.SuggestedAction.create_direct, "")
         mutableState.update { it.copy(cards = it.cards + CaptureCard(draft, title = it.text.trim(), manual = true), error = null) }

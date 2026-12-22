@@ -119,6 +119,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
+            OutlinedButton(
+                onClick = {
+                    context.startActivity(android.content.Intent(context, app.shixu.widget.WidgetSettingsActivity::class.java))
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("桌面小组件") }
+        }
+        item {
             SettingsIdentityCard(
                 state.user?.displayName.orEmpty(),
                 state.user?.email.orEmpty(),

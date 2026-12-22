@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="widget_radius">22dp</dimen>
+    <string name="widget_overview_title">时序 · 今日概览</string>
+    <string name="widget_overview_desc">剩余数量、完成进度和下一项安排</string>
+    <string name="widget_today_title">时序 · 今日日程</string>
+    <string name="widget_today_desc">按时间查看日程、完成任务或快捷录入</string>
+    <string name="widget_timeline_title">时序 · 时间轴日程</string>
+    <string name="widget_timeline_desc">沿时间线查看当前安排和剩余时间</string>
+    <string name="widget_month_title">时序 · 月历日程</string>
+    <string name="widget_month_desc">按月浏览，选择日期查看日程</string>
+</resources>

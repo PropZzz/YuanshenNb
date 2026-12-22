@@ -1,5 +1,6 @@
 package app.shixu.feature.capture
 
+import app.shixu.widget.ensureBootstrapped
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -115,9 +116,10 @@ class QuickCaptureActivity : ComponentActivity() {
         assistant = ViewModelProvider(this)[AssistantViewModel::class.java]
         if (!inputState.initialized) {
             inputState.initialized = true
+            if (intent.hasExtra(app.shixu.widget.WIDGET_DATE)) assistantMode = false
             proxy = bridge.consume(intent.getStringExtra(EXTRA_PROXY_TOKEN))
         }
-        if (auth.sessionState.value is AppSessionState.Bootstrapping) lifecycleScope.launch { auth.bootstrap() }
+        if (auth.sessionState.value is AppSessionState.Bootstrapping) lifecycleScope.launch { auth.ensureBootstrapped() }
         setContent {
             val viewModel: QuickCaptureViewModel = activityHiltViewModel()
             vm = viewModel
@@ -160,6 +162,15 @@ class QuickCaptureActivity : ComponentActivity() {
                         "record" -> requestRecording()
                         "record_hold" -> if (request.holdState?.value == HoldRecordingState.HOLDING) requestRecording() else { updateRecordingReleasedBeforeStart(); finish() }
                     }
+                } else if (intent.hasExtra(app.shixu.widget.WIDGET_DATE)) {
+                    if (intent.getStringExtra(app.shixu.widget.WIDGET_OWNER) != session.key.substringBefore(':')) {
+                        finish()
+                        return@LaunchedEffect
+                    }
+                    val date = runCatching {
+                        java.time.LocalDate.parse(intent.getStringExtra(app.shixu.widget.WIDGET_DATE))
+                    }.getOrNull()
+                    if (date != null && date.year in 1..9999) viewModel.addDatedDraft(date)
                 } else if (intent.hasExtra(EXTRA_ASSISTANT_LAUNCH)) {
                     assistantLaunch.consume(intent.getStringExtra(EXTRA_ASSISTANT_LAUNCH), session.key)?.let { launch ->
                         assistant.configure(launch.uiContext, launch.initialPrompt, launch.autoSend)

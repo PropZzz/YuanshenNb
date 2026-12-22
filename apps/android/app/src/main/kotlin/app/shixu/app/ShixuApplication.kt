@@ -13,10 +13,13 @@ class ShixuApplication : Application() {
     @Inject
     lateinit var realtimeSyncCoordinator: RealtimeSyncCoordinator
 
+    @Inject lateinit var widgetUpdates: app.shixu.widget.WidgetUpdateManager
+
     override fun onCreate() {
         super.onCreate()
         ShixuJson.install()
         NotificationChannels.ensureCreated(this)
         realtimeSyncCoordinator.startObserving()
+        widgetUpdates.observe()
     }
 }

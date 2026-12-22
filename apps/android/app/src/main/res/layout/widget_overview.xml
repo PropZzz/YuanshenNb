@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_card">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_paper" android:scaleType="fitXY" android:id="@+id/widget_paper" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="11dp" android:paddingEnd="9dp" android:paddingTop="3dp" android:paddingBottom="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="34dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:text="" android:textSize="15sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:layout_weight="1" android:textStyle="bold" android:id="@+id/widget_date" />
+            <ImageView android:layout_width="32dp" android:layout_height="34dp" android:src="@drawable/widget_add" android:padding="5dp" android:contentDescription="@string/widget_quick_add" android:id="@+id/widget_add" />
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="16sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:textStyle="bold" android:paddingBottom="3dp" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:id="@+id/widget_count" />
+        <ImageView android:layout_width="match_parent" android:layout_height="5dp" android:scaleType="fitXY"
+            android:layout_marginBottom="3dp" android:id="@+id/widget_progress" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:orientation="vertical" android:gravity="center_vertical" android:layout_weight="1">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="13sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:textStyle="bold" android:fontFeatureSettings="tnum" android:id="@+id/widget_time" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="13sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:paddingTop="1dp" android:textStyle="bold" android:id="@+id/widget_title" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

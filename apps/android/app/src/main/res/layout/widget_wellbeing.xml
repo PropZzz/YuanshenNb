@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_card">
+    <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_paper" android:scaleType="fitXY" android:id="@+id/widget_paper" android:contentDescription="@null" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
+        android:gravity="center_vertical" android:paddingHorizontal="10dp" android:paddingVertical="4dp"
+        android:orientation="vertical" android:id="@+id/widget_body">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/widget_heading" android:layout_width="0dp" android:layout_weight="1"
+                android:layout_height="wrap_content" android:textStyle="bold" android:includeFontPadding="false"
+                android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+            <ImageView android:id="@+id/widget_symbol" android:layout_width="18dp"
+                android:layout_height="18dp" android:contentDescription="@null" />
+        </LinearLayout>
+        <TextView android:id="@+id/widget_metric" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="start|center_vertical" android:includeFontPadding="false" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum"
+            android:textSize="29sp" android:maxLines="1" android:ellipsize="end" />
+        <Chronometer android:id="@+id/widget_clock" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="start|center_vertical" android:includeFontPadding="false" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum"
+            android:textSize="29sp" android:maxLines="1" android:ellipsize="end" />
+        <ImageView android:id="@+id/widget_curve" android:layout_width="match_parent"
+            android:layout_height="28dp" android:scaleType="fitXY" android:contentDescription="@null" />
+        <TextView android:id="@+id/widget_source" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:gravity="start" android:includeFontPadding="false"
+            android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+        <LinearLayout android:id="@+id/widget_buttons" android:layout_width="match_parent"
+            android:layout_height="44dp" android:orientation="horizontal" android:gravity="center_vertical">
+            <FrameLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1">
+                <ImageView android:id="@+id/widget_button_fill" android:src="@drawable/widget_paper"
+                    android:layout_width="match_parent" android:layout_height="34dp" android:layout_gravity="center"
+                    android:scaleType="fitXY" android:contentDescription="@null" />
+                <TextView android:id="@+id/widget_toggle" android:layout_width="match_parent"
+                    android:layout_height="match_parent" android:gravity="center" android:textStyle="bold"
+                    android:textSize="14sp" android:maxLines="1" />
+            </FrameLayout>
+            <ImageView android:id="@+id/widget_reset" android:layout_width="44dp" android:layout_height="44dp"
+                android:padding="11dp" android:src="@drawable/widget_reset" android:contentDescription="@string/widget_reset_label" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>
