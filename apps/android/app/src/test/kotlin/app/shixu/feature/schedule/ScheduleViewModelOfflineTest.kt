@@ -128,7 +128,7 @@ class ScheduleViewModelOfflineTest {
 
             // 1. Offline create reflects immediately from Room with PENDING_CREATE state
             h.vm.openCreateEditor(LocalDate.of(2026, 12, 9))
-            h.vm.updateEditor { it.copy(title = "离线新增日程", startMinuteOfDay = 10 * 60, durationMinutes = 60) }
+            h.vm.updateEditor { it.copy(title = "离线新增日程", startMinuteOfDay = 10 * 60, durationMinutes = 77) }
             h.vm.saveEditor(allowOverlap = false)
             advanceUntilIdle()
 
@@ -136,6 +136,8 @@ class ScheduleViewModelOfflineTest {
             assertEquals(1, h.vm.uiState.value.dayItems.size)
             val created = h.vm.uiState.value.dayItems.single()
             assertEquals("离线新增日程", created.title)
+            assertEquals(77L, created.durationMinutes)
+            assertEquals(created.startAt.plusMinutes(77), created.endAt)
             assertEquals(CachedScheduleItemEntity.SYNC_STATE_PENDING_CREATE, h.vm.uiState.value.syncStatesByItemId[created.id])
             assertEquals(1, h.vm.uiState.value.pendingSyncCount)
 
@@ -256,7 +258,42 @@ class ScheduleViewModelOfflineTest {
         }
     }
 
-    private suspend fun createHarness(initialOnline: Boolean, name: String): VmHarness {
+    private class TestDisplay : CalendarDisplayPreferences {
+        override var timeline = false
+        override var showEnergy = true
+    }
+
+    @Test
+    fun dayModeAndEnergySurviveRecreationAndTemporaryNavigation() = runTest(dispatcher) {
+        val prefs = TestDisplay()
+        val first = createHarness(false, "display_first", prefs)
+        try {
+            assertEquals(CalendarView.LIST, first.vm.uiState.value.view)
+            assertTrue(first.vm.uiState.value.showEnergyOverlay)
+            first.vm.toggleEnergyOverlay()
+            first.vm.selectView(CalendarView.DAY)
+            first.vm.selectView(CalendarView.MONTH)
+        } finally { first.close() }
+        val second = createHarness(false, "display_second", prefs)
+        val job = launch { second.vm.uiState.collect() }
+        try {
+            assertEquals(CalendarView.DAY, second.vm.uiState.value.view)
+            assertFalse(second.vm.uiState.value.showEnergyOverlay)
+            advanceUntilIdle()
+            assertEquals(CalendarView.DAY, second.vm.uiState.value.view)
+            assertFalse(second.vm.uiState.value.showEnergyOverlay)
+            second.vm.selectView(CalendarView.LIST)
+            second.vm.toggleEnergyOverlay()
+            second.vm.openFromWidget(LocalDate.of(2026, 12, 9), null)
+        } finally { job.cancel(); second.close() }
+        val third = createHarness(false, "display_third", prefs)
+        try {
+            assertEquals(CalendarView.LIST, third.vm.uiState.value.view)
+            assertTrue(third.vm.uiState.value.showEnergyOverlay)
+        } finally { third.close() }
+    }
+
+    private suspend fun createHarness(initialOnline: Boolean, name: String, display: CalendarDisplayPreferences = TestDisplay()): VmHarness {
         val file = tempFolder.newFile("$name.preferences_pb")
         val scope = CoroutineScope(dispatcher + SupervisorJob())
         val ds = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
@@ -323,6 +360,7 @@ class ScheduleViewModelOfflineTest {
         val wsManager = ShixuWebSocketManager(authApi, OkHttpClient(), tokenStore)
         val vm = ScheduleViewModel(
             scheduleRepository = scheduleRepo,
+            display = display,
             energyRepository = energyRepo,
             authRepository = authRepo,
             wsManager = wsManager,

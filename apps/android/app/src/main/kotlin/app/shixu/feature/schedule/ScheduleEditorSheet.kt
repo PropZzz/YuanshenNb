@@ -57,6 +57,7 @@ import app.shixu.core.network.generated.models.ScheduleCategory
 import app.shixu.core.network.generated.models.SchedulePresentation.AttributeTag
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.TagTone
+import app.shixu.core.ui.components.CustomDurationInput
 import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.GlacierSheetHeader
@@ -102,6 +103,7 @@ fun ScheduleEditorSheet(
     val itemKey = state.editingItem?.id?.toString()
     var title by rememberSaveable(itemKey) { mutableStateOf(state.title) }
     var notes by rememberSaveable(itemKey) { mutableStateOf(state.notes) }
+    var customDuration by rememberSaveable(itemKey) { mutableStateOf(false) }
     var confirmingCancellation by rememberSaveable { mutableStateOf(false) }
     var moreExpanded by rememberSaveable(itemKey) { mutableStateOf(state.editingItem != null) }
 
@@ -209,8 +211,23 @@ fun ScheduleEditorSheet(
                                 GlacierChoicePill(
                                     label = label,
                                     selected = state.durationMinutes == mins,
-                                    onClick = { onUpdate { it.copy(durationMinutes = mins) } },
+                                    onClick = {
+                                        customDuration = false
+                                        onUpdate { it.copy(durationMinutes = mins) }
+                                    },
                                 )
+                            }
+                            val custom = DURATION_PRESETS.none { it.first == state.durationMinutes }
+                            GlacierChoicePill(
+                                label = if (custom) "自定义 · ${state.durationMinutes}分" else "自定义时间",
+                                selected = custom,
+                                onClick = { customDuration = !customDuration },
+                            )
+                        }
+                        if (customDuration && !isTeamManaged) {
+                            CustomDurationInput("自定义日程时长", state.durationMinutes, { customDuration = false }) { minutes ->
+                                customDuration = false
+                                onUpdate { it.copy(durationMinutes = minutes) }
                             }
                         }
                     }

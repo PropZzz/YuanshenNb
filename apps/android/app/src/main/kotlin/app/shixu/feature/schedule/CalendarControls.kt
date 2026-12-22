@@ -1,6 +1,9 @@
 package app.shixu.feature.schedule
 
 
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.clickable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -9,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,13 +90,6 @@ import app.shixu.core.ui.components.GlacierDropdownMenu
 internal val chineseDay: DateTimeFormatter =
     DateTimeFormatter.ofPattern("M月d日 EEEE", Locale.SIMPLIFIED_CHINESE)
 
-private val calendarViews =
-    listOf(
-        CalendarView.DAY to "日",
-        CalendarView.WEEK to "周",
-        CalendarView.MONTH to "月",
-        CalendarView.GANTT to "排期",
-    )
 private val compactMonth = DateTimeFormatter.ofPattern("uuuu.MM", Locale.ROOT)
 private val weekDayLetters = listOf("一", "二", "三", "四", "五", "六", "日")
 
@@ -116,6 +113,8 @@ internal fun CalendarToolbar(
     val glass = LocalShixuGlassTokens.current
     val reducedMotion = rememberReducedMotion()
     val showDayStrip = state.view == CalendarView.DAY || state.view == CalendarView.LIST
+    val tight = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp <
+        (if (selectedDay == state.today) 318 else 380) * androidx.compose.ui.platform.LocalDensity.current.fontScale
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth(),
@@ -133,7 +132,7 @@ internal fun CalendarToolbar(
                 Icon(Icons.Outlined.KeyboardArrowDown, "选择日期", Modifier.size(16.dp))
             }
             AnimatedVisibility(
-                selectedDay != state.today,
+                selectedDay != state.today && !tight,
                 enter = if (reducedMotion) fadeIn(tween(0)) else fadeIn() + expandHorizontally(),
                 exit = if (reducedMotion) fadeOut(tween(0)) else fadeOut() + shrinkHorizontally(),
             ) {
@@ -144,14 +143,18 @@ internal fun CalendarToolbar(
                     Text("今天", style = MaterialTheme.typography.labelSmall)
                 }
             }
-            WorkbenchSegments(
-                calendarViews,
+            if (!tight) WorkbenchSegments(
+                listOf(CalendarView.DAY to "日", CalendarView.WEEK to "周", CalendarView.MONTH to "月", CalendarView.GANTT to "排期"),
                 if (state.view == CalendarView.LIST) CalendarView.DAY else state.view,
-                onSelectView,
+                { onSelectView(if (it == CalendarView.DAY) state.preferredDayView else it) },
                 modifier = Modifier.weight(1f),
             )
+            if (tight) {
+                Spacer(Modifier.weight(1f))
+                if (selectedDay != state.today) TextButton(onClick = { onSelectDay(state.today) }) { Text("今天") }
+            }
             Box {
-                IconButton(onClick = { showingActions = true }, modifier = Modifier.size(44.dp)) {
+                IconButton(onClick = { showingActions = true }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.MoreHoriz, "更多日程操作")
                 }
                 GlacierDropdownMenu(showingActions, { showingActions = false }) {
@@ -181,7 +184,7 @@ internal fun CalendarToolbar(
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text(if (state.showEnergyOverlay) "关闭精力色带" else "显示精力色带") },
+                        text = { Text(if (state.showEnergyOverlay) "关闭精力走势" else "显示精力走势") },
                         leadingIcon = { Icon(Icons.Outlined.Layers, null) },
                         onClick = {
                             showingActions = false
@@ -212,13 +215,24 @@ internal fun CalendarToolbar(
                 }
             }
         }
+        if (tight) WorkbenchSegments(
+            listOf(CalendarView.DAY to "日", CalendarView.WEEK to "周", CalendarView.MONTH to "月", CalendarView.GANTT to "排期"),
+            if (state.view == CalendarView.LIST) CalendarView.DAY else state.view,
+            { onSelectView(if (it == CalendarView.DAY) state.preferredDayView else it) },
+            modifier = Modifier.fillMaxWidth(),
+        )
         if (showDayStrip) {
-            Row(Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().pointerInput(selectedDay) {
+                var distance = 0f
+                detectHorizontalDragGestures(onDragStart = { distance = 0f }, onDragEnd = {
+                    if (kotlin.math.abs(distance) > 40.dp.toPx()) onSelectDay(selectedDay.plusWeeks(if (distance < 0) 1L else -1L))
+                }) { change, dx -> change.consume(); distance += dx }
+            }) {
                 CalendarRange.week(selectedDay).days.forEachIndexed { index, day ->
                     val selected = day == selectedDay
                     val bg by
                         animateColorAsState(
-                            if (selected) palette.primary
+                        if (selected) androidx.compose.ui.graphics.Color(0xFF0E5147)
                             else androidx.compose.ui.graphics.Color.Transparent,
                             tween(if (reducedMotion) 0 else 190),
                             label = "Calendar selected date",
@@ -228,7 +242,7 @@ internal fun CalendarToolbar(
                             .heightIn(min = 64.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .selectable(selected, role = Role.Tab, onClick = { onSelectDay(day) })
-                            .semantics { contentDescription = chineseDay.format(day) }
+                            .semantics { contentDescription = chineseDay.format(day) + (if (day == state.today) "，今天" else "") + (if (day in state.markedWeekDays) "，有日程" else "") }
                             .padding(vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -236,24 +250,25 @@ internal fun CalendarToolbar(
                         Text(
                             weekDayLetters[index],
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (selected) palette.primary else palette.onSurfaceVariant,
+                            color = if (selected || day == state.today) palette.primary else palette.onSurfaceVariant,
                         )
                         Box(
-                            Modifier.size(32.dp).clip(CircleShape).background(bg),
+                        Modifier.size(36.dp).clip(CircleShape).background(bg)
+                                .then(if (!selected && day == state.today) Modifier.border(1.dp, palette.primary, CircleShape) else Modifier),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 day.dayOfMonth.toString(),
                                 style =
                                     MaterialTheme.typography.titleMedium.merge(TabularNumeralStyle),
-                                color = if (selected) palette.onPrimary else palette.onSurface,
+                            color = if (selected) androidx.compose.ui.graphics.Color.White else if (day == state.today) palette.primary else palette.onSurface,
                             )
                         }
                         Box(
                             Modifier.size(4.dp)
                                 .clip(CircleShape)
                                 .background(
-                                    if (selected) palette.tertiary
+                                    if (day in state.markedWeekDays) palette.primary
                                     else androidx.compose.ui.graphics.Color.Transparent
                                 )
                         )
@@ -289,7 +304,7 @@ internal fun CalendarToolbar(
         val pickerColors = DatePickerDefaults.colors(containerColor = glass.sheetBackground)
         DatePickerDialog(
             onDismissRequest = { pickingDate = false },
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.large,
             colors = pickerColors,
             confirmButton = {
                 TextButton(

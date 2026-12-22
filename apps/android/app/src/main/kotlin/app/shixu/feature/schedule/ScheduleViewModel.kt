@@ -35,6 +35,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -104,11 +105,13 @@ data class CalendarFeedback(val message: String, val isError: Boolean = false)
 data class CalendarUiState(
     val selectedDay: LocalDate = LocalDate.now(),
     val today: LocalDate = selectedDay,
-    val view: CalendarView = CalendarView.DAY,
+    val view: CalendarView = CalendarView.LIST,
     val ganttScale: GanttScale = GanttScale.WEEK,
     val range: CalendarRange = CalendarRange.day(selectedDay),
     val showEnergyOverlay: Boolean = true,
+    val preferredDayView: CalendarView = CalendarView.LIST,
     val dayItems: List<ScheduleItemDTO> = emptyList(),
+    val markedWeekDays: Set<LocalDate> = emptySet(),
     val rangeItems: List<ScheduleItemDTO> = emptyList(),
     val syncStatesByItemId: Map<UUID, String> = emptyMap(),
     val energy: EnergyTodayResponse? = null,
@@ -135,11 +138,12 @@ class ScheduleViewModel @Inject constructor(
     private val wsManager: ShixuWebSocketManager,
     private val connectivityObserver: ConnectivityObserver,
     private val clock: () -> Instant,
+    private val display: CalendarDisplayPreferences,
 ) : ViewModel() {
 
     private data class Selection(
         val day: LocalDate? = null,
-        val view: CalendarView = CalendarView.DAY,
+        val view: CalendarView = CalendarView.LIST,
         val scale: GanttScale = GanttScale.WEEK,
     )
 
@@ -163,8 +167,10 @@ class ScheduleViewModel @Inject constructor(
         val conflicts: List<PendingScheduleMutationEntity>,
     )
 
-    private val selectionFlow = MutableStateFlow(Selection())
-    private val showEnergyOverlayFlow = MutableStateFlow(true)
+    private fun preferredDayView() = if (display.timeline) CalendarView.DAY else CalendarView.LIST
+
+    private val selectionFlow = MutableStateFlow(Selection(view = preferredDayView()))
+    private val showEnergyOverlayFlow = MutableStateFlow(display.showEnergy)
     private val feedbackFlow = MutableStateFlow<CalendarFeedback?>(null)
     private val editorFlow = MutableStateFlow<ScheduleEditorState?>(null)
     private val rescueFlow = MutableStateFlow(RescueSheetState())
@@ -203,13 +209,22 @@ class ScheduleViewModel @Inject constructor(
         val range = selection.view.range(day, selection.scale)
         val accountId = (session as? AppSessionState.Authenticated)?.user?.id
         val activeWindow = window?.takeIf { it.key == accountId?.let { id -> WindowKey(id, zone, range) } }
-        val rangeItems = range.itemsInRange(cachedRecords.map { it.item }, zone)
+        val cachedItems = cachedRecords.map { it.item }
+        val rangeItems = range.itemsInRange(cachedItems, zone)
+        // Day and list have a one-day range. Use only this account's cached week for markers.
+        val week = CalendarRange.week(day)
+        val weekItems = week.itemsInRange(cachedItems, zone)
+        val marked = week.days.filterTo(mutableSetOf()) { date ->
+            CalendarRange.day(date).itemsInRange(weekItems, zone).isNotEmpty()
+        }
         val syncStatesByItemId = cachedRecords.associate { it.item.id to it.syncState }
 
         CalendarUiState(
             selectedDay = day,
+            markedWeekDays = marked,
             today = today,
             view = selection.view,
+            preferredDayView = preferredDayView(),
             ganttScale = selection.scale,
             range = range,
             dayItems = CalendarRange.day(day).itemsInRange(rangeItems, zone),
@@ -270,7 +285,11 @@ class ScheduleViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = CalendarUiState(),
+        initialValue = CalendarUiState(
+            view = selectionFlow.value.view,
+            preferredDayView = selectionFlow.value.view,
+            showEnergyOverlay = showEnergyOverlayFlow.value,
+        ),
     )
 
     init {
@@ -281,9 +300,10 @@ class ScheduleViewModel @Inject constructor(
                     energyRefreshJob?.cancel()
                     windowFlow.value = null
                     datedEnergyFlow.value = null
-                    selectionFlow.value = Selection()
+                    selectionFlow.value = Selection(view = preferredDayView())
                     feedbackFlow.value = null
                     editorFlow.value = null
+                    widgetSelection.value = null
                     rescueFlow.value = RescueSheetState()
                 }
         }
@@ -292,6 +312,18 @@ class ScheduleViewModel @Inject constructor(
     fun selectDay(day: LocalDate) {
         selectionFlow.update { it.copy(day = day) }
         refreshWindow(forceSchedule = false)
+    }
+
+    private val widgetSelection = MutableStateFlow<Pair<UUID, String?>?>(null)
+    internal val widgetDetail = widgetSelection.asStateFlow()
+
+    fun openFromWidget(day: LocalDate, id: String?) {
+        openDay(day)
+        widgetSelection.value = UUID.randomUUID() to id
+    }
+
+    fun consumeWidgetDetail(key: UUID) {
+        widgetSelection.update { if (it?.first == key) null else it }
     }
 
     fun openDay(day: LocalDate) {
@@ -305,6 +337,10 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun selectView(view: CalendarView) {
+        // Opening a date from a widget or inspecting a month should not change this preference.
+        if (view == CalendarView.DAY || view == CalendarView.LIST) {
+            display.timeline = view == CalendarView.DAY
+        }
         selectionFlow.update { it.copy(view = view) }
         refreshWindow(forceSchedule = false)
     }
@@ -314,8 +350,38 @@ class ScheduleViewModel @Inject constructor(
         refreshWindow(forceSchedule = false)
     }
 
+    private val completing = mutableSetOf<UUID>()
+
+    fun completeFromList(item: ScheduleItemDTO) {
+        val current = uiState.value
+        if (current.dayItems.none { it == item } || item.status == ScheduleStatus.completed ||
+            item.status == ScheduleStatus.cancelled || current.syncStatesByItemId[item.id] ==
+            app.shixu.core.database.CachedScheduleItemEntity.SYNC_STATE_CONFLICT) return
+        val owner = (authRepository.sessionState.value as? AppSessionState.Authenticated)?.user?.id
+        if (owner != item.userId || !completing.add(item.id)) return
+        viewModelScope.launch {
+            try {
+                if (item.meetingProposalId != null && current.isOffline) {
+                    feedbackFlow.value = CalendarFeedback("团队会议需联网操作", true)
+                    return@launch
+                }
+                val result = scheduleRepository.updateItemOfflineFirst(item,
+                    app.shixu.core.network.generated.models.UpdateScheduleItemRequest(status = ScheduleStatus.completed))
+                if ((authRepository.sessionState.value as? AppSessionState.Authenticated)?.user?.id != owner) return@launch
+                feedbackFlow.value = when (result) {
+                    is ScheduleWriteResult.Synced -> CalendarFeedback("已完成")
+                    is ScheduleWriteResult.QueuedOffline -> CalendarFeedback("已保存到本机，联网后自动同步")
+                    is ScheduleWriteResult.HttpFailure -> CalendarFeedback("未完成，请打开详情核对最新状态", true)
+                    is ScheduleWriteResult.UnexpectedFailure -> CalendarFeedback(result.message, true)
+                }
+            } finally { completing.remove(item.id) }
+        }
+    }
+
     fun toggleEnergyOverlay() {
-        showEnergyOverlayFlow.update { !it }
+        val visible = !showEnergyOverlayFlow.value
+        display.showEnergy = visible
+        showEnergyOverlayFlow.value = visible
     }
 
     fun refresh() {
