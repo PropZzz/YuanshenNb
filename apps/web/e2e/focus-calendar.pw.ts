@@ -39,7 +39,7 @@ test("focus follows the current calendar item, its detail link and calendar comp
   await expect(page.getByLabel("日历关联状态")).toContainText("正在进行");
   await page.getByRole("button", { name: "任务倒计时", exact: true }).click();
   await expect(page.getByRole("timer")).toHaveText("60:00");
-  await page.getByRole("link", { name: "在智能日历中查看当前事项" }).click();
+  await page.getByRole("link", { name: "在日历中查看当前事项" }).click();
   const detail = page.getByRole("dialog", { name: "日程详情", exact: true });
   await expect(detail.getByRole("heading", { name: items[1].title, exact: true })).toBeVisible();
   await detail.getByRole("button", { name: "标记完成", exact: true }).click();
@@ -61,6 +61,6 @@ test("focus finds a future item when today is empty and keeps its date after rel
   await expect(page.getByLabel("当前事项时间")).toContainText("11月26日");
   await page.reload();
   await expect(page.getByRole("heading", { name: future.title })).toBeVisible();
-  await expect(page.getByRole("link", { name: "在智能日历中查看当前事项" })).toHaveAttribute("href", /day=2026-11-26/);
+  await expect(page.getByRole("link", { name: "在日历中查看当前事项" })).toHaveAttribute("href", /day=2026-11-26/);
   expect(errors).toEqual([]);
 });
