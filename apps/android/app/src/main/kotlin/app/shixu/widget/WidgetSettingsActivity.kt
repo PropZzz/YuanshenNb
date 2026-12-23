@@ -5,6 +5,12 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.window.Dialog
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -29,6 +35,7 @@ import kotlinx.coroutines.*
 internal val Kind.preview get() = when (this) {
     Kind.Overview -> R.layout.widget_preview_overview
     Kind.Today -> R.layout.widget_preview_today
+    Kind.Spotlight -> R.layout.widget_spotlight
     Kind.Timeline -> R.layout.widget_preview_timeline
     Kind.Energy -> R.layout.widget_preview_energy
     Kind.Focus -> R.layout.widget_preview_focus
@@ -39,7 +46,7 @@ class WidgetSettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            ShixuTheme {
+            ShixuTheme(darkTheme = false) {
                 Surface(Modifier.fillMaxSize()) { WidgetSettings { finish() } }
             }
         }
@@ -87,16 +94,78 @@ private fun WidgetSettings(close: () -> Unit) {
             }
         }
         Text("布局预览", style = MaterialTheme.typography.titleMedium)
-        Text("示意内容仅用于预览。添加后读取当前账号数据，离线时显示本地缓存。", style = MaterialTheme.typography.bodySmall)
-        Kind.entries.forEach { kind ->
-            Card(shape = RoundedCornerShape(22.dp)) {
-                Column(Modifier.padding(14.dp)) {
-                    Text("${kind.title}  ${kind.size}", style = MaterialTheme.typography.titleMedium)
-                    AndroidView(factory = { android.view.LayoutInflater.from(it).inflate(kind.preview, null) },
-                        modifier = Modifier.fillMaxWidth().wrapContentHeight())
+        Text("点按放大查看示例。添加后显示当前账号的日程和数据。", style = MaterialTheme.typography.bodySmall)
+        PreviewGallery()
+    }
+}
+
+@Composable
+private fun PreviewGallery() {
+    var expanded by rememberSaveable { mutableStateOf<Kind?>(null) }
+    val open: (Kind) -> Unit = { expanded = it }
+    Column(Modifier.widthIn(max = 420.dp).fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PreviewPair(Kind.Overview, Kind.Focus, open)
+        PreviewTile(Kind.Spotlight, Modifier.fillMaxWidth(.75f).align(Alignment.CenterHorizontally), open)
+        PreviewTile(Kind.Today, Modifier.fillMaxWidth(.75f).align(Alignment.CenterHorizontally), open)
+        PreviewPair(Kind.Timeline, Kind.Month, open)
+        PreviewPair(Kind.Energy, null, open)
+    }
+    expanded?.let { kind ->
+        Dialog(onDismissRequest = { expanded = null }) {
+            Surface(shape = RoundedCornerShape(24.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("${kind.title}  ${kind.size}", Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium)
+                        TextButton(onClick = { expanded = null }) { Text("关闭") }
+                    }
+                    SampleWidget(kind)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PreviewPair(first: Kind, second: Kind?, open: (Kind) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PreviewTile(first, Modifier.weight(1f), open)
+        if (second != null) PreviewTile(second, Modifier.weight(1f), open)
+        else Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun PreviewTile(kind: Kind, modifier: Modifier, open: (Kind) -> Unit) {
+    Column(modifier.clickable(onClickLabel = "放大预览") { open(kind) },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        SampleWidget(kind)
+        Text("${kind.title}  ${kind.size}", style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun SampleWidget(kind: Kind) {
+    val frame = Modifier.fillMaxWidth().aspectRatio(if (kind == Kind.Today || kind == Kind.Spotlight) 1.5f else 1f)
+    if (kind == Kind.Focus || kind == Kind.Energy) {
+        // Measure at the original 2x2 size so zooming scales text and controls together.
+        AndroidView(factory = { it.wellbeingPreview(kind) }, modifier = frame.layout { measurable, bounds ->
+            val side = 164.dp.roundToPx()
+            val child = measurable.measure(Constraints.fixed(side, side))
+            val zoom = bounds.maxWidth.toFloat() / side
+            layout(bounds.maxWidth, bounds.maxHeight) {
+                child.placeWithLayer(0, 0) {
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    scaleX = zoom
+                    scaleY = zoom
+                }
+            }
+        })
+    } else {
+        AndroidView(factory = { android.view.LayoutInflater.from(it).inflate(kind.preview, null) },
+            modifier = frame)
     }
 }
 
@@ -134,7 +203,13 @@ private fun EditWidget(id: Int, kind: Kind, cancel: () -> Unit, save: (Options) 
             }, style = if (focus || kind == Kind.Energy) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleMedium,
                 color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Text("外观", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("外观", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            TextButton(onClick = {
+                value = value.copy(theme = 1, accent = 0, opacity = 100, compact = false,
+                    colors = true, progress = true)
+            }) { Text("恢复样例外观") }
+        }
         Choice(listOf("跟随系统", "浅色", "深色"), value.theme) { value = value.copy(theme = it) }
         Choice(listOf("松青", "湖蓝", "紫藤"), value.accent, palette) { value = value.copy(accent = it) }
         Text("背景不透明度  ${value.opacity}%")

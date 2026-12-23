@@ -1,14 +1,22 @@
 <?xml version='1.0' encoding='utf-8'?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="36dp" android:id="@+id/widget_row">
-    <TextView android:layout_width="52dp" android:layout_height="wrap_content" android:text="" android:textSize="13sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:id="@+id/widget_time" />
-    <FrameLayout android:layout_width="18dp" android:layout_height="match_parent" android:id="@+id/widget_axis" android:layout_marginEnd="5dp">
-        <TextView android:layout_width="1dp" android:layout_height="match_parent" android:background="#5596ADAC" android:layout_gravity="center" />
-        <ImageView android:layout_width="12dp" android:layout_height="12dp" android:src="@drawable/widget_dot" android:layout_gravity="center" android:id="@+id/widget_node" android:contentDescription="@null" />
-    </FrameLayout>
-    <ImageView android:layout_width="3dp" android:layout_height="18dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:id="@+id/widget_bar" android:contentDescription="@null" android:layout_marginEnd="9dp" />
-    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_vertical" android:layout_weight="1">
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="14sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:fontFamily="sans-serif-medium" android:id="@+id/widget_title" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="11sp" android:textColor="@color/widget_ink" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:layout_marginTop="2dp" android:id="@+id/widget_detail" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+    <ImageView android:id="@+id/widget_row_surface"
+        android:layout_width="match_parent" android:layout_height="match_parent"
+        android:layout_marginVertical="1dp" android:scaleType="fitXY"
+        android:src="@drawable/widget_row_surface" android:visibility="gone"
+        android:importantForAccessibility="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:minHeight="44dp" android:id="@+id/widget_row">
+        <TextView android:layout_width="54dp" android:layout_height="wrap_content" android:text="" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="1sp" android:textSize="13sp" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:fontFeatureSettings="tnum" android:id="@+id/widget_time" />
+        <FrameLayout android:layout_width="18dp" android:layout_height="match_parent" android:id="@+id/widget_axis" android:layout_marginEnd="5dp">
+            <TextView android:layout_width="1dp" android:layout_height="match_parent" android:background="#5596ADAC" android:layout_gravity="center" />
+            <ImageView android:layout_width="12dp" android:layout_height="12dp" android:src="@drawable/widget_dot" android:layout_gravity="center" android:id="@+id/widget_node" android:contentDescription="@null" />
+        </FrameLayout>
+        <ImageView android:layout_width="3dp" android:layout_height="20dp" android:src="@drawable/widget_bar" android:scaleType="fitXY" android:id="@+id/widget_bar" android:contentDescription="@null" android:layout_marginEnd="9dp" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:orientation="vertical" android:gravity="center_vertical" android:layout_weight="1">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textStyle="bold" android:textSize="14sp" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:id="@+id/widget_title" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textSize="11sp" android:textColor="@color/widget_ink" android:includeFontPadding="false" android:maxLines="1" android:ellipsize="end" android:gravity="center_vertical" android:layout_marginTop="1dp" android:id="@+id/widget_detail" />
+        </LinearLayout>
+        <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/widget_ring" android:padding="12dp" android:contentDescription="@string/widget_complete" android:id="@+id/widget_check" />
     </LinearLayout>
-    <ImageView android:layout_width="44dp" android:layout_height="44dp" android:src="@drawable/widget_ring" android:padding="12dp" android:contentDescription="@string/widget_complete" android:id="@+id/widget_check" />
-</LinearLayout>
+</FrameLayout>
