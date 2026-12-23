@@ -2,7 +2,7 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:id="@+id/widget_card">
     <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_paper" android:scaleType="fitXY" android:id="@+id/widget_paper" android:contentDescription="@null" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
-        android:gravity="center_vertical" android:paddingHorizontal="10dp" android:paddingVertical="4dp"
+        android:gravity="top" android:paddingHorizontal="10dp" android:paddingVertical="4dp"
         android:orientation="vertical" android:id="@+id/widget_body">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="horizontal" android:gravity="center_vertical">
@@ -13,13 +13,19 @@
                 android:layout_height="18dp" android:contentDescription="@null" />
         </LinearLayout>
         <TextView android:id="@+id/widget_metric" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:gravity="start|center_vertical" android:includeFontPadding="false" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum"
+            android:layout_height="0dp" android:layout_weight="1.35"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+            android:autoSizeMaxTextSize="48sp" android:autoSizeStepGranularity="1sp"
+            android:gravity="start|center_vertical" android:includeFontPadding="false" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum"
             android:textSize="29sp" android:maxLines="1" android:ellipsize="end" />
         <Chronometer android:id="@+id/widget_clock" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:gravity="start|center_vertical" android:includeFontPadding="false" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum"
+            android:layout_height="0dp" android:layout_weight="1.35"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+            android:autoSizeMaxTextSize="48sp" android:autoSizeStepGranularity="1sp"
+            android:gravity="start|center_vertical" android:includeFontPadding="false" android:fontFamily="sans-serif-light" android:fontFeatureSettings="tnum"
             android:textSize="29sp" android:maxLines="1" android:ellipsize="end" />
         <ImageView android:id="@+id/widget_curve" android:layout_width="match_parent"
-            android:layout_height="28dp" android:scaleType="fitXY" android:contentDescription="@null" />
+            android:layout_height="0dp" android:layout_weight="0.84" android:scaleType="fitXY" android:contentDescription="@null" />
         <TextView android:id="@+id/widget_source" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:gravity="start" android:includeFontPadding="false"
             android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />

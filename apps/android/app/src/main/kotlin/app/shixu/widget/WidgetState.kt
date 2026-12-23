@@ -13,14 +13,14 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 internal enum class Kind(val title: String, val size: String) {
-    Overview("今日概览", "2×2"), Today("今日日程", "4×2"),
+    Overview("今日概览", "2×2"), Today("今日日程", "3×2"),
     Timeline("时间轴日程", "4×4"), Month("月历日程", "4×4 / 4×5"),
-    Energy("今日精力", "2×2"), Focus("专注计时", "2×2")
+    Energy("今日精力", "2×2"), Focus("专注计时", "2×2"), Spotlight("日程焦点", "3×2")
 }
 
 @Serializable
 internal data class Options(
-    val theme: Int = 0,
+    val theme: Int = 1,
     val opacity: Int = 100,
     val accent: Int = 0,
     val compact: Boolean = false,
@@ -99,6 +99,7 @@ internal data class DayState(
     val rows: List<Entry>,
     val next: Entry?,
     val marked: Set<LocalDate>,
+    val tomorrow: Entry? = null,
 ) {
     val remaining get() = total - finished
     val progress get() = if (total == 0) 0 else finished * 100 / total
@@ -126,5 +127,30 @@ internal fun project(
     val visible = daily.filter { options.completed || !it.done }
     val rows = if (kind == Kind.Today) visible.sortedBy { it.done } else visible
     val next = daily.firstOrNull { it.live } ?: daily.firstOrNull { !it.done && !it.overdue } ?: daily.firstOrNull { !it.done }
-    return DayState(date, today, daily.size, daily.count { it.done }, rows, next, marked)
+    val tomorrow = if (kind == Kind.Spotlight && next == null && daily.isNotEmpty())
+        entries.filter { !it.done && it.start.toLocalDate() == today.plusDays(1) }
+            .minByOrNull { it.start.toInstant() }
+    else null
+    return DayState(date, today, daily.size, daily.count { it.done }, rows, next, marked, tomorrow)
+}
+
+internal fun Entry.elapsedFraction(): Float {
+    if (!live) return 0f
+    val elapsed = Duration.between(start.toInstant(), now).toMillis()
+    val length = Duration.between(start.toInstant(), end.toInstant()).toMillis()
+    return (elapsed.toDouble() / length.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+}
+
+internal fun SpotlightSlots.gapMinutes(): Long? {
+    val event = main ?: return null
+    if (previous == null || event.record.isConflict || event.live || event.overdue) return null
+    return Duration.between(event.now, event.start.toInstant()).toMinutes().takeIf { it >= 30 }
+}
+
+internal data class SpotlightSlots(val previous: Entry?, val main: Entry?, val following: Entry?)
+
+internal fun DayState.spotlight(): SpotlightSlots {
+    val previous = rows.filter { it.done }.maxByOrNull { it.item.updatedAt.toInstant() }
+    val following = rows.firstOrNull { !it.done && !it.overdue && it != next }
+    return SpotlightSlots(previous, next, following)
 }

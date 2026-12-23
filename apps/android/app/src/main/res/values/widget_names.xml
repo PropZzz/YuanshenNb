@@ -9,4 +9,6 @@
     <string name="widget_timeline_desc">沿时间线查看当前安排和剩余时间</string>
     <string name="widget_month_title">时序 · 月历日程</string>
     <string name="widget_month_desc">按月浏览，选择日期查看日程</string>
+    <string name="widget_spotlight_title">时序 · 日程焦点</string>
+    <string name="widget_spotlight_desc">上一项已完成、当前或最近的安排，以及再下一项</string>
 </resources>
