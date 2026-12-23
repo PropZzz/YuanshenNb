@@ -42,28 +42,25 @@ afterEach(() => { cleanup(); cache.clear(); vi.unstubAllGlobals(); useAuthStore.
 
 it("uses complete server period aggregates even when the latest-history list is empty", async () => {
   mount();
-  const metric = await screen.findByText("周期精力均值");
+  const metric = await screen.findByText("平均精力");
   await waitFor(() => expect(metric.closest("article")?.textContent).toContain("72"));
   expect(metric.closest("article")?.textContent).toContain("已记录 2 天");
-  expect(screen.getByText("救援方案采纳").closest("article")?.textContent).toContain("25");
-  expect(screen.getByText("救援方案采纳").closest("article")?.textContent).toContain("已撤销 7 次");
-  expect(screen.getByText("计划完成率（Execution）").closest("article")?.textContent).toContain("64%");
+  expect(screen.getByText("日程调整").closest("article")?.textContent).toContain("25");
+  expect(screen.getByText("日程调整").closest("article")?.textContent).toContain("已撤销 7 次");
+  expect(screen.getByText("日程完成率").closest("article")?.textContent).toContain("64%");
   const reasons = screen.getByRole("group", { name: "周期救援触发原因" });
   expect(within(reasons).getByText("20 次")).toBeTruthy();
   expect(screen.getByRole("group", { name: "周期救援采纳策略" })).toBeTruthy();
   expect(requests.some(url => url.pathname.endsWith("/energy/today"))).toBe(false);
 });
 
-it("explains the three server-managed rescue strategies without unavailable tuning controls", () => {
+it("shows all three rescue strategies in results without a duplicate engineering explanation", async () => {
   mount();
-  const section = screen.getByRole("heading", { name: "服务端调度策略说明" }).closest("section")!;
-  expect(within(section).getByText(/服务端三策略引擎统一管理/)).toBeTruthy();
-  for (const strategy of ["优先保护截止期", "优先保留恢复缓冲", "最小化日程扰动"]) expect(section.textContent).toContain(strategy);
-  expect(section.textContent).toContain("明确确认后应用");
-  expect(section.textContent).toContain("不提供个人权重配置");
-  expect(within(section).queryByRole("slider")).toBeNull();
-  expect(within(section).queryByRole("button")).toBeNull();
+  const section = (await screen.findByRole("heading", { name: "调整原因与方案" })).closest("section")!;
+  for (const strategy of ["优先赶上截止时间", "多留休息时间", "少调整现有安排"]) expect(section.textContent).toContain(strategy);
+  expect(screen.queryByRole("heading", { name: "服务端调度策略说明" })).toBeNull();
   expect(screen.queryByRole("heading", { name: "时序调度算法微调" })).toBeNull();
+  expect(within(section).queryByRole("slider")).toBeNull();
 });
 
 it("keeps absent energy dates empty and exposes score, tier and freshness for each real point", async () => {
@@ -79,7 +76,7 @@ it("keeps absent energy dates empty and exposes score, tier and freshness for ea
 
 it("requests date-only week/month ranges and refreshes when paging periods", async () => {
   mount(); await screen.findByRole("img", { name: "周期精力走势" }); const user = userEvent.setup();
-  await user.click(screen.getByRole("button", { name: "月度概览" }));
+  await user.click(screen.getByRole("button", { name: "月复盘" }));
   const month = localDate(new Date(), "Asia/Shanghai").slice(0, 7);
   await waitFor(() => expect(requests.some(url => url.pathname.endsWith("/review/summary") && url.searchParams.get("from") === `${month}-01`)).toBe(true));
   const count = requests.filter(url => url.pathname.endsWith("/review/summary")).length;
@@ -89,7 +86,7 @@ it("requests date-only week/month ranges and refreshes when paging periods", asy
 });
 
 it("exports the actual reviewSummary and labels the limited snapshot log", async () => {
-  mount(); const button = screen.getByRole("button", { name: "生成周期报告" });
+  mount(); const button = screen.getByRole("button", { name: "导出报告" });
   await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
   await userEvent.setup().click(button);
   const report = JSON.parse(vi.mocked(downloadText).mock.calls[0][1]);
@@ -101,9 +98,9 @@ it("exports the actual reviewSummary and labels the limited snapshot log", async
 
 it("renders honest null metrics and links the empty trend to energy", async () => {
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => { const url = new URL(request.url); if (url.pathname.endsWith("/review/summary")) return json(emptyReviewSummary(url.searchParams.get("from")!, url.searchParams.get("to")!)); return json(url.pathname.endsWith("/rescue/history") ? { snapshots: [] } : { items: [] }); }));
-  mount(); await screen.findByText("本周期暂无精力快照");
-  expect(screen.getByText("周期精力均值").closest("article")?.textContent).toContain("—");
-  expect(screen.getByText("计划完成率（Execution）").closest("article")?.textContent).toContain("—");
+  mount(); await screen.findByRole("heading", { name: "本周期还没有精力记录" });
+  expect(screen.getByText("平均精力").closest("article")?.textContent).toContain("—");
+  expect(screen.getByText("日程完成率").closest("article")?.textContent).toContain("—");
   expect(screen.queryByRole("img", { name: "周期精力走势" })).toBeNull();
   expect(screen.getByRole("link", { name: "查看精力与穿戴同步" }).getAttribute("href")).toBe("/energy");
 });
@@ -112,9 +109,9 @@ it("shows summary failures and disables export until retry succeeds", async () =
   let ready = false;
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => { const url = new URL(request.url); if (url.pathname.endsWith("/review/summary")) return ready ? json(emptyReviewSummary()) : json({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", status: 503, code: "SERVICE_UNAVAILABLE", detail: "周期统计暂不可用" }, 503); return json(url.pathname.endsWith("/rescue/history") ? { snapshots: [] } : { items: [] }); }));
   mount(); expect((await screen.findByRole("alert")).textContent).toContain("周期统计暂不可用");
-  expect((screen.getByRole("button", { name: "生成周期报告" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "导出报告" }) as HTMLButtonElement).disabled).toBe(true);
   ready = true; await userEvent.setup().click(screen.getByRole("button", { name: "重新加载" }));
-  await screen.findByText("本周期暂无精力快照");
+  await screen.findByRole("heading", { name: "本周期还没有精力记录" });
 });
 
 it("invalidates all review ranges after schedule mutations and rescue undo", async () => {

@@ -59,17 +59,17 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       await expect(page.locator(".workbench-content .state-panel[role=status]")).toHaveCount(0);
       await page.evaluate(() => document.fonts.ready);
       if (route === "/profile") {
-        await expect(page.getByRole("img", { name: "近 7 天认知能量", exact: true })).toBeVisible();
+        await expect(page.getByRole("img", { name: "近 7 天精力", exact: true })).toBeVisible();
         await expect(page.getByRole("img", { name: "近 7 天实际专注时长", exact: true })).toBeVisible();
         await expect(page.getByRole("slider", { name: "默认专注时长滑块", exact: true })).toBeEnabled();
         await expect(page.getByRole("checkbox", { name: "专注时段免打扰", exact: true })).toBeEnabled();
         await touchTargets(page.locator(".focus-preferences-editor button, .profile-identity-actions button"));
-        await page.getByRole("button", { name: "账号安全审计", exact: true }).click();
-        const audit = page.getByRole("dialog", { name: "账号安全审计", exact: true });
+        await page.getByRole("button", { name: "登录设备", exact: true }).click();
+        const audit = page.getByRole("dialog", { name: "登录设备", exact: true });
         await expect(audit.getByText("独立 App 测试设备", { exact: true })).toBeVisible();
         await audit.getByRole("button", { name: /^撤销此设备会话/ }).click();
         await touchTargets(audit.locator("button"));
-        await audit.getByRole("button", { name: "保留会话", exact: true }).click();
+        await audit.getByRole("button", { name: "保留登录", exact: true }).click();
         expect(await audit.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
         await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
       }
@@ -80,7 +80,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await page.getByRole("button", { name: "取消", exact: true }).click();
       }
       if (route === "/integrations") {
-        const integration = page.getByRole("dialog", { name: "跨平台接入与文本解析" });
+        const integration = page.getByRole("dialog", { name: "日历与文本导入" });
         await integration.getByRole("button", { name: /ICS 原生/ }).click();
         await integration.getByLabel("导入日历或协同消息").fill("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:touch-batch1\nDTSTART:20261205T150000\nDTEND:20261205T153000\nSUMMARY:手机 ICS 预览\nEND:VEVENT\nEND:VCALENDAR");
         await integration.getByRole("button", { name: "解析 ICS 文本", exact: true }).click();
@@ -90,11 +90,11 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await page.keyboard.press("Escape"); await expect(integration).toHaveCount(0);
       }
       if (route === "/review") {
-        await expect(page.getByText("周期精力均值", { exact: true })).toBeVisible();
+        await expect(page.getByText("平均精力", { exact: true })).toBeVisible();
         await expect(page.getByRole("img", { name: "周期精力走势", exact: true })).toBeVisible();
       }
       await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
-      if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
+      if (route === "/diagnostics") await expect(page.getByText("尚未同步穿戴数据", { exact: true })).toBeVisible();
       for (const select of await page.locator("select:visible").all()) {
         await expect(select).toHaveCSS("background-repeat", "no-repeat");
         expect(await select.evaluate(node => getComputedStyle(node).backgroundPosition)).toBe("right 12px 50%");
@@ -131,12 +131,12 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       await page.screenshot({ path: `.impeccable/review/wp3-${width}-${theme}-${route.slice(1)}.png`, fullPage: true });
     }
     const nav = page.getByRole("navigation", { name: "移动端导航" });
-    await nav.getByRole("link", { name: "情绪与能量", exact: true }).click();
+    await nav.getByRole("link", { name: "精力与心情", exact: true }).click();
     await expect(page).toHaveURL(/\/energy$/);
-    await expect(nav.getByRole("link", { name: "情绪与能量", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("heading", { name: "情绪与能量追踪" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "独立 App 穿戴同步通道" })).toBeVisible();
-    await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "精力与心情", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("heading", { name: "精力与心情" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "穿戴同步" })).toBeVisible();
+    await expect(page.getByText("尚未同步穿戴数据", { exact: true })).toBeVisible();
     await assertVisualRefinement(page, "/energy", theme);
     await expect(page.locator(".mobile-quick-add")).toBeVisible();
     await page.locator(".mobile-quick-add").click();

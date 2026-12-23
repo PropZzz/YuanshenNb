@@ -16,23 +16,23 @@
 
 .settings-retention-options input{position:absolute;top:7px;right:7px;width:11px;height:11px;accent-color:var(--rc-primary)}
 
-.settings-retention-options strong{font-size:11px;font-weight:600}
+.settings-retention-options strong{font-size:12px;font-weight:600}
 
-.settings-retention-options small{font-size:8px;color:var(--rc-outline);line-height:1.6}
+.settings-retention-options small{font-size:12px;color:var(--rc-outline);line-height:1.6}
 
 .settings-retention-custom{display:flex;align-items:center;gap:11px;margin-top:14px;padding:13px 15px;border:1px solid var(--rc-line);border-radius:9px;background:var(--rc-surface-container-low);flex-wrap:wrap}
 
-.settings-retention-custom label{display:flex;align-items:center;gap:9px;font-size:10px;color:var(--rc-on-surface-variant)}
+.settings-retention-custom label{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--rc-on-surface-variant)}
 
 .settings-retention-custom input{width:96px;padding:8px 10px;border:1px solid var(--rc-line);border-radius:7px;background:var(--rc-surface-container-lowest);color:var(--rc-on-surface);font-size:12px;font-weight:500;font-variant-numeric:tabular-nums}
 
 .settings-retention-custom input:focus{outline:2px solid var(--rc-primary);outline-offset:1px}
 
-.settings-retention-custom .hint{font-size:9px;color:var(--rc-outline)}
+.settings-retention-custom .hint{font-size:12px;color:var(--rc-outline)}
 
 .settings-retention-custom .hint.invalid{color:var(--rc-error);font-weight:500}
 
-.settings-retention-summary{display:flex;align-items:flex-start;gap:8px;margin-top:18px;padding:13px 15px;border-radius:9px;background:var(--rc-surface-container-low);font-size:10px;line-height:1.8;color:var(--rc-on-surface-variant)}
+.settings-retention-summary{display:flex;align-items:flex-start;gap:8px;margin-top:18px;padding:13px 15px;border-radius:9px;background:var(--rc-surface-container-low);font-size:12px;line-height:1.8;color:var(--rc-on-surface-variant)}
 
 .settings-retention-summary b{color:var(--rc-primary);font-variant-numeric:tabular-nums}
 
@@ -40,7 +40,7 @@
 
 .settings-retention-spacer{flex:1;min-width:0}
 
-.settings-retention-confirm{display:flex;align-items:center;gap:8px;margin:0;font-size:11px;line-height:1.7;color:var(--rc-on-tertiary-container)}
+.settings-retention-confirm{display:flex;align-items:center;gap:8px;margin:0;font-size:12px;line-height:1.7;color:var(--rc-on-tertiary-container)}
 
 .settings-retention-confirm svg{flex:none}
 

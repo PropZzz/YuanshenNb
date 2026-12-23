@@ -19,12 +19,12 @@ test("rescue feedback cannot cover the undo confirmation on mobile", async ({ pa
   await page.goto(`/calendar?day=${day}`);
   await page.getByRole("button", { name: "切换摘要与救援快照栏" }).click();
   await page.getByRole("button", { name: "计算并比较救援方案" }).click();
-  const rescue = page.getByRole("dialog", { name: "日程救援决策台" });
+  const rescue = page.getByRole("dialog", { name: "调整日程安排" });
   await selectOption(rescue.getByLabel("救援原因"), "wearable_fatigue");
   await rescue.getByRole("button", { name: "生成三套方案" }).click();
   const options = page.getByRole("region", { name: "救援方案推演对比" });
-  await options.getByRole("button", { name: /优先保留恢复缓冲/ }).click();
-  await options.getByRole("button", { name: "确认应用当前方案" }).click();
+  await options.getByRole("button", { name: /多留休息时间/ }).click();
+  await options.getByRole("button", { name: "确认调整日程" }).click();
   await expect(options).toHaveCount(0);
   await expect(page.getByLabel("操作提示")).toContainText("已应用");
   await page.getByRole("button", { name: "撤销本次调整", exact: true }).first().click();

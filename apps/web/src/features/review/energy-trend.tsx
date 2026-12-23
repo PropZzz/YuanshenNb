@@ -24,7 +24,7 @@ export function ReviewEnergyTrend({ summary, title = "周期精力走势", embed
   const ticks = [...new Set([0, Math.round(span / 2), span])].map(offset => shiftDay(summary.from, offset));
   return <section className={`${embedded ? "" : "legacy-card "}review-energy-trend`} aria-labelledby={headingId}>
     <div className="review-trend-heading"><Heading id={headingId}>{title}</Heading><span>已记录 {recordedDays} 天 · {summary.timezone}</span></div>
-    <p className="review-trend-note">每日最新已存快照；仅连接相邻记录，缺失日期保留空缺。分数包含服务端估算，请逐点核对来源。</p>
+    <p className="review-trend-note">含作息估算，来源见每日详情，未记录的日期留空。</p>
     {points.length ? <>
       <svg viewBox="0 0 700 214" role="img" aria-label={title}>
         <title>{title}</title><desc>{summary.from} 至 {summary.to}，{recordedDays} 个已记录日期。未记录日期不补零、不推算；展开下方日期明细可核对每点的分数、档位及来源。</desc>
@@ -34,7 +34,7 @@ export function ReviewEnergyTrend({ summary, title = "周期精力走势", embed
         {ticks.map(day => <text key={day} x={x(day)} y="204" textAnchor="middle">{day.slice(5).replace("-", "/")}</text>)}
       </svg>
       <p className="review-trend-extrema">{peakDay && <span>最高 {peakDay.localDay} · {peakDay.score} 分</span>}{lowestDay && <span>最低 {lowestDay.localDay} · {lowestDay.score} 分</span>}</p>
-      <details className="review-trend-values"><summary>查看已记录日期、档位与来源</summary><div className="review-trend-table"><table><caption className="sr-only">周期每日最新精力快照明细</caption><thead><tr><th>日期 / 计算时间</th><th>精力</th><th>档位</th><th>数据来源</th></tr></thead><tbody>{points.map(point => <tr key={point.localDay}><td>{point.localDay}<small><time dateTime={point.computedAt}>{new Intl.DateTimeFormat("zh-CN", { timeZone: summary.timezone, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(point.computedAt))}</time></small></td><td>{point.score} 分</td><td>{tierLabels[point.tier]}</td><td>{freshnessLabels[point.dataFreshness]}</td></tr>)}</tbody></table></div></details>
-    </> : <div className="review-trend-empty"><h3>此周期还没有已存精力记录</h3><p>在独立 App 同步穿戴数据后查看精力页。无穿戴时可能产生节律估算快照，页面会如实标记来源。</p><Link className="button button-outline button-sm" to="/energy">查看精力与穿戴同步</Link></div>}
+      <details className="review-trend-values"><summary>查看每日精力与来源</summary><div className="review-trend-table"><table><caption className="sr-only">每日精力记录</caption><thead><tr><th>日期 / 更新时间</th><th>精力</th><th>档位</th><th>数据来源</th></tr></thead><tbody>{points.map(point => <tr key={point.localDay}><td>{point.localDay}<small><time dateTime={point.computedAt}>{new Intl.DateTimeFormat("zh-CN", { timeZone: summary.timezone, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(point.computedAt))}</time></small></td><td>{point.score} 分</td><td>{tierLabels[point.tier]}</td><td>{freshnessLabels[point.dataFreshness]}</td></tr>)}</tbody></table></div></details>
+    </> : <div className="review-trend-empty"><h3>本周期还没有精力记录</h3><p>在 App 同步穿戴数据，或查看根据作息估算的精力。</p><Link className="button button-outline button-sm" to="/energy">查看精力与穿戴同步</Link></div>}
   </section>;
 }

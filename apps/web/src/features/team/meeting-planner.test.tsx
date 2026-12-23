@@ -11,7 +11,7 @@ function mount() {
   return userEvent.setup();
 }
 it("marks a required title invalid and clears its error after editing", async () => {
-  const user = mount(); await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  const user = mount(); await user.click(screen.getByRole("button", { name: "查找合适时段" }));
   expect(screen.getByLabelText("会议主题").getAttribute("aria-invalid")).toBe("true");
   await user.type(screen.getByLabelText("会议主题"), "讨论");
   expect(screen.getByLabelText("会议主题").getAttribute("aria-invalid")).not.toBe("true");
@@ -19,17 +19,17 @@ it("marks a required title invalid and clears its error after editing", async ()
 it("identifies member selection and reversed search-time errors without sending a request", async () => {
   const user = mount(); await user.type(screen.getByLabelText("会议主题"), "讨论");
   await selectOption(user, screen.getByLabelText("成员的参会要求"), "excluded");
-  await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  await user.click(screen.getByRole("button", { name: "查找合适时段" }));
   expect(screen.getByLabelText("成员的参会要求").getAttribute("aria-invalid")).toBe("true");
   await selectOption(user, screen.getByLabelText("成员的参会要求"), "required");
   fireEvent.change(screen.getByLabelText("搜索结束时间"), { target: { value: "2026-12-01T08:00" } });
-  await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  await user.click(screen.getByRole("button", { name: "查找合适时段" }));
   expect(screen.getByLabelText("搜索结束时间").getAttribute("aria-invalid")).toBe("true");
 });
 
 it.each([
   ["会议时长", "30", { durationMinutes: 30, cognitiveLoad: "medium" }],
-  ["会议认知负荷", "high", { durationMinutes: 60, cognitiveLoad: "high" }],
+  ["会议费脑程度", "high", { durationMinutes: 60, cognitiveLoad: "high" }],
 ] as const)("invalidates old recommendations when %s changes and submits the new FormData", async (label, value, expected) => {
   const bodies: unknown[] = [];
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
@@ -37,11 +37,11 @@ it.each([
     return Response.json({ recommendations: [], blockingDiagnostics: [] });
   }));
   const user = mount(); await user.type(screen.getByLabelText("会议主题"), "讨论");
-  await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  await user.click(screen.getByRole("button", { name: "查找合适时段" }));
   await screen.findByText("为「讨论」找到 0 个窗口");
   await selectOption(user, screen.getByRole("combobox", { name: label }), value);
   expect(screen.queryByText("为「讨论」找到 0 个窗口")).toBeNull();
-  await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  await user.click(screen.getByRole("button", { name: "查找合适时段" }));
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(bodies[1]).toMatchObject(expected);
 });

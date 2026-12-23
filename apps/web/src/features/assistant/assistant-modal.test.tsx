@@ -56,7 +56,7 @@ it("switches a saved model directly from the lightweight menu", async () => {
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => request.url.endsWith("/providers") && request.method === "GET" ? Response.json({ items: [{ id: "model-1", name: "个人 Gemini", supportsVision: true, supportsAudio: true, isActive: false }], configSource: "system_default", systemDefaultAvailable: true }) : original(request)));
   mount(); await screen.findByText("这是跨端保存的历史");
   await userEvent.click(screen.getByRole("button", { name: "AI API 设置" }));
-  expect(screen.queryByRole("dialog", { name: "AI 模型与 API 调配" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "AI 助手设置" })).toBeNull();
   await userEvent.click(await screen.findByRole("menuitemradio", { name: /个人 Gemini/ }));
   await waitFor(() => expect(writes).toContain("/api/v1/assistant/providers/model-1/activate"));
 });
@@ -65,7 +65,7 @@ it("returns focus to the model pill after closing settings opened from its menu"
   const trigger = screen.getByRole("button", { name: "AI API 设置" });
   await userEvent.click(trigger);
   await userEvent.click(screen.getByRole("menuitem", { name: "管理全部 API 与习惯设置…" }));
-  const dialog = await screen.findByRole("dialog", { name: "AI 模型与 API 调配" });
+  const dialog = await screen.findByRole("dialog", { name: "AI 助手设置" });
   const close = dialog.querySelector<HTMLButtonElement>('[aria-label="关闭"]')!;
   await userEvent.click(close);
   await waitFor(() => expect(document.activeElement).toBe(trigger));

@@ -19,10 +19,10 @@ it("creates a real workspace from the empty team state",async()=>{
 it("previews a server recommendation and creates the meeting only after explicit confirmation",async()=>{
  login();const confirms:unknown[]=[];
  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{const path=new URL(request.url).pathname;if(path.endsWith("/recommend"))return json({recommendations:[{rank:1,startAt:"2026-11-20T02:00:00Z",endAt:"2026-11-20T03:00:00Z",score:81,summary:"经过保护窗口检查",breakdown:{energyMatchScore:80,focusShieldScore:100,compactnessScore:90,earlinessScore:75,optionalAttendanceRatio:1},affectedMembers:[],explanationTags:[]}],blockingDiagnostics:[]});if(path.endsWith("/confirm")){confirms.push(await request.json());return json({createdScheduleCount:1,proposal:{id:"meeting"}},201);}if(path==="/api/v1/workspaces")return json({workspaces:[workspace]});if(path.endsWith("/members"))return json({workspaceId:"team-1",members:[{workspaceId:"team-1",userId:"self",displayName:"本账号",timezone:"Asia/Shanghai",role:"owner",privacyLevel:"busy_only",joinedAt:profile.createdAt}]});if(path.endsWith("/availability"))return json({workspaceId:"team-1",members:[]});if(path.endsWith("/meetings"))return json({meetings:[]});return json({detail:"offline"},503);}));
- render(<App/>);const user=userEvent.setup();await user.click(await screen.findByRole("button",{name:"发起智能排会"}));await user.type(screen.getByLabelText("会议主题"),"真实方案讨论");await user.click(screen.getByRole("button",{name:"计算黄金窗口"}));await user.click(await screen.findByRole("button",{name:"预览并确认"}));expect(confirms).toEqual([]);expect(screen.getByRole("dialog",{name:"确认这个会议窗口？"})).toBeTruthy();await user.click(screen.getByRole("button",{name:"确认创建会议"}));await waitFor(()=>expect(confirms[0]).toMatchObject({title:"真实方案讨论",participantIds:["self"],startAt:"2026-11-20T02:00:00Z"}));
+ render(<App/>);const user=userEvent.setup();await user.click(await screen.findByRole("button",{name:"查找会议时间"}));await user.type(screen.getByLabelText("会议主题"),"真实方案讨论");await user.click(screen.getByRole("button",{name:"查找合适时段"}));await user.click(await screen.findByRole("button",{name:"预览并确认"}));expect(confirms).toEqual([]);expect(screen.getByRole("dialog",{name:"确认这个会议窗口？"})).toBeTruthy();await user.click(screen.getByRole("button",{name:"确认创建会议"}));await waitFor(()=>expect(confirms[0]).toMatchObject({title:"真实方案讨论",participantIds:["self"],startAt:"2026-11-20T02:00:00Z"}));
  await waitFor(()=>expect(screen.queryByRole("dialog",{name:"确认这个会议窗口？"})).toBeNull());
- await waitFor(()=>expect(screen.queryByRole("dialog",{name:"寻找黄金协作窗口"})).toBeNull());
- await user.click(screen.getByRole("button",{name:"发起智能排会"}));
+ await waitFor(()=>expect(screen.queryByRole("dialog",{name:"查找会议时间"})).toBeNull());
+ await user.click(screen.getByRole("button",{name:"查找会议时间"}));
  expect(screen.queryByRole("dialog",{name:"确认这个会议窗口？"})).toBeNull();
 });
 
@@ -42,14 +42,14 @@ it("closes a confirmed meeting before a slow background meeting refresh finishes
  }));
  render(<App />); const user = userEvent.setup();
  try {
-  await user.click(await screen.findByRole("button", { name: "发起智能排会" }));
+  await user.click(await screen.findByRole("button", { name: "查找会议时间" }));
   await user.type(screen.getByLabelText("会议主题"), "慢速后台刷新");
-  await user.click(screen.getByRole("button", { name: "计算黄金窗口" }));
+  await user.click(screen.getByRole("button", { name: "查找合适时段" }));
   await user.click(await screen.findByRole("button", { name: "预览并确认" }));
   await user.click(screen.getByRole("button", { name: "确认创建会议" }));
   await waitFor(() => expect(confirmed).toBe(true));
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "确认这个会议窗口？" })).toBeNull());
-  await waitFor(() => expect(screen.queryByRole("dialog", { name: "寻找黄金协作窗口" })).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "查找会议时间" })).toBeNull());
  } finally { releaseRefresh(json({ meetings: [] })); }
 });
 
@@ -79,9 +79,9 @@ it("opens the existing invitation capability in a drawer using the actual worksp
 it("compares all three server windows on the golden card without creating a meeting",async()=>{
  login();const response:ApiComponents["RecommendMeetingResponse"]={recommendations:[1,2,3].map((rank)=>({rank,startAt:`2026-11-20T0${rank+1}:00:00Z`,endAt:`2026-11-20T0${rank+2}:00:00Z`,score:90-rank,summary:`服务端推荐说明 ${rank}`,breakdown:{energyMatchScore:80,focusShieldScore:100,compactnessScore:90,earlinessScore:75,optionalAttendanceRatio:1},affectedMembers:[],explanationTags:[]})),blockingDiagnostics:[]};
  stubTeam([],response);render(<App/>);const user=userEvent.setup();
- await user.click(await screen.findByRole("button",{name:"发起智能排会"}));await user.type(screen.getByLabelText("会议主题"),"比较三个窗口");await user.click(screen.getByRole("button",{name:"计算黄金窗口"}));
+ await user.click(await screen.findByRole("button",{name:"查找会议时间"}));await user.type(screen.getByLabelText("会议主题"),"比较三个窗口");await user.click(screen.getByRole("button",{name:"查找合适时段"}));
  await screen.findAllByRole("button",{name:"预览并确认"});await user.click(screen.getByRole("button",{name:"关闭"}));
- const card=screen.getByRole("region",{name:"黄金协作窗口"});
+ const card=screen.getByRole("region",{name:"推荐会议时段"});
  await user.click(within(card).getByRole("button",{name:"查看第 2 推荐窗口"}));
  expect(within(card).getByText("11:00 — 12:00")).toBeTruthy();expect(within(card).getByText("服务端推荐说明 2")).toBeTruthy();expect(within(card).getByText("综合匹配 88/100")).toBeTruthy();
  expect(within(card).getByRole("button",{name:"查看第 2 推荐窗口"}).getAttribute("aria-pressed")).toBe("true");
@@ -137,7 +137,7 @@ it("syncs workspace and date to URL search params and opens a prefilled meeting 
  expect(new URLSearchParams(window.location.search).get("day")).toBe("2026-11-20");
  const tick = await screen.findByRole("button", { name: "从 14:00 附近发起智能排会" });
  await user.click(tick);
- const drawer = await screen.findByRole("dialog", { name: "寻找黄金协作窗口" });
+ const drawer = await screen.findByRole("dialog", { name: "查找会议时间" });
  expect((within(drawer).getByLabelText("搜索开始时间", { exact: true }) as HTMLInputElement).value).toBe("2026-11-20T14:00");
  expect((within(drawer).getByLabelText("搜索结束时间", { exact: true }) as HTMLInputElement).value).toBe("2026-11-20T17:00");
 });

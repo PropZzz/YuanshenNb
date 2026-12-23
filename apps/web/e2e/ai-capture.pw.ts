@@ -45,7 +45,7 @@ for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: revie
   const output = path.resolve(".impeccable/review"); await mkdir(output, { recursive: true });
   await page.screenshot({ animations: "disabled", path: path.join(output, `capture-${info.project.name}-${theme}.png`) });
   await modal.getByRole("button", { name: "进入救援重排", exact: true }).click();
-  const rescue = page.getByRole("dialog", { name: "日程救援决策台", exact: true });
+  const rescue = page.getByRole("dialog", { name: "调整日程安排", exact: true });
   await expect(rescue.getByRole("textbox", { name: "紧急任务", exact: true })).toHaveValue("紧急修复发布故障");
   await expect(rescue.getByRole("combobox", { name: "需要时长", exact: true })).toHaveAttribute("data-value", "60");
   await expect(rescue.getByRole("textbox", { name: "最晚完成时间", exact: true })).toHaveValue("2026-12-07T18:00");

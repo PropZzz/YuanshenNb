@@ -23,11 +23,11 @@ it("shows the offline pill and cached-content notice, then announces recovery on
   try {
     render(<App/>); await screen.findByRole("link", { name: /去安排第一段专注/ }, { timeout: 5_000 });
     act(() => { online = false; window.dispatchEvent(new Event("offline")); });
-    expect(screen.getByText("已离线 · 只读缓存")).toBeTruthy();
+    expect(screen.getByText("离线")).toBeTruthy();
     expect(screen.getByText(/当前已离线，正在显示只读缓存/)).toBeTruthy();
     expect(screen.getByRole("link", { name: /去安排第一段专注/ })).toBeTruthy();
     act(() => { online = true; window.dispatchEvent(new Event("online")); window.dispatchEvent(new Event("online")); });
-    expect(screen.queryByText("已离线 · 只读缓存")).toBeNull();
+    expect(screen.queryByText("离线")).toBeNull();
     expect(screen.getAllByText("网络已恢复，正在同步")).toHaveLength(1);
   } finally { status.mockRestore(); }
 });
@@ -128,7 +128,7 @@ it("opens fatigue protection directly without requiring an urgent task", async (
     return respond({ detail: "offline" }, 503);
   }));
   render(<App />);
-  await screen.findByRole("dialog", { name: "日程救援决策台" });
+  await screen.findByRole("dialog", { name: "调整日程安排" });
   expect(screen.getByLabelText("救援原因").getAttribute("data-value")).toBe("wearable_fatigue");
   expect(screen.queryByLabelText("紧急任务")).toBeNull();
 });
@@ -136,7 +136,7 @@ it("opens fatigue protection directly without requiring an urgent task", async (
 it("opens the original preferences drawer and saves its theme through the account endpoint",async()=>{
  useAuthStore.getState().setSession("access",profile);window.history.replaceState({},"","/focus");const bodies:unknown[]=[];
  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{const path=new URL(request.url).pathname;if(request.method==="PATCH"){const body=await request.json();bodies.push(body);return respond({...profile,...body});}if(path.includes("schedule/items"))return respond({items:[]});if(path.includes("rescue/history"))return respond({snapshots:[]});return respond({detail:"offline"},503);}));
- render(<App/>);const user=userEvent.setup();await user.click(screen.getByRole("button",{name:"设置"}));await user.click(screen.getByRole("button",{name:"深色模式"}));expect(bodies).toEqual([]);await user.click(screen.getByRole("button",{name:"保存并应用配置"}));await waitFor(()=>expect(bodies).toEqual([{themeMode:"dark"}]));await waitFor(()=>expect(useAuthStore.getState().themeMode).toBe("dark"));
+ render(<App/>);const user=userEvent.setup();await user.click(screen.getByRole("button",{name:"设置"}));await user.click(screen.getByRole("button",{name:"深色模式"}));expect(bodies).toEqual([]);await user.click(screen.getByRole("button",{name:"保存设置"}));await waitFor(()=>expect(bodies).toEqual([{themeMode:"dark"}]));await waitFor(()=>expect(useAuthStore.getState().themeMode).toBe("dark"));
 });
 
 it("does not display the previous account's cached schedules after an identity change",async()=>{
@@ -149,7 +149,7 @@ it("moves focus and returns to the top when navigating to another workbench view
  useAuthStore.getState().setSession("access",profile);window.history.replaceState({},"","/focus");
  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{const path=new URL(request.url).pathname;if(path.includes("schedule/items"))return respond({items:[]});if(path.includes("rescue/history"))return respond({snapshots:[]});return respond({detail:"offline"},503);}));
  render(<App/>);expect(screen.getByRole("navigation",{name:"主导航"}).querySelectorAll("a")).toHaveLength(9);expect(screen.getByRole("navigation",{name:"移动端导航"}).querySelectorAll("a")).toHaveLength(5);await userEvent.setup().click(document.querySelector('main a[href="/energy"]')!);
- await screen.findByRole("heading",{name:"情绪与能量追踪"},{timeout:5_000});
+ await screen.findByRole("heading",{name:"精力与心情"},{timeout:5_000});
  await waitFor(()=>expect(document.activeElement).toBe(screen.getByRole("main")));expect(window.scrollTo).toHaveBeenCalledWith(0,0);
 });
 

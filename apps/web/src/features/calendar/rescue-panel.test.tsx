@@ -26,7 +26,7 @@ afterEach(() => { cleanup();vi.useRealTimers(); caches.splice(0).forEach(cache =
 
 it("uses the reference drawer and prevents a deadline in the past from reaching the rescue engine",async()=>{
  const previews:unknown[]=[];vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{if(request.url.endsWith("/options")){previews.push(await request.json());return json(options);}return json({snapshots:[]});}));
- mount();expect(screen.getByRole("dialog",{name:"日程救援决策台"}).getAttribute("data-surface")).toBe("drawer");
+ mount();expect(screen.getByRole("dialog",{name:"调整日程安排"}).getAttribute("data-surface")).toBe("drawer");
  const user=userEvent.setup();await user.type(screen.getByLabelText("紧急任务"),"过期插单");
  const deadline=screen.getByLabelText("最晚完成时间");await user.clear(deadline);await user.type(deadline,"2000-01-01T10:00");await user.click(screen.getByRole("button",{name:"生成三套方案"}));
  expect(await screen.findByText(/截止时间必须晚于现在/)).toBeTruthy();expect(previews).toHaveLength(0);
@@ -55,9 +55,9 @@ it("previews fatigue recovery without inventing an urgent task and only applies 
   await selectOption(user, screen.getByLabelText("救援原因"), "wearable_fatigue");
   expect(screen.queryByLabelText("紧急任务")).toBeNull();
   await user.click(screen.getByRole("button", { name: "生成三套方案" }));
-  await screen.findByRole("button", { name: "确认应用当前方案" });
+  await screen.findByRole("button", { name: "确认调整日程" });
   expect(previews).toEqual([{ day, triggerReason: "wearable_fatigue" }]); expect(applies).toEqual([]);
-  await user.click(screen.getByRole("button", { name: "确认应用当前方案" }));
+  await user.click(screen.getByRole("button", { name: "确认调整日程" }));
   await waitFor(() => expect(applies).toEqual([{ day, triggerReason: "wearable_fatigue", strategy: "protect_deadline", baselineVersion: "baseline-v1", expectedOptionHash: "protect_deadline-hash" }]));
 });
 
@@ -66,9 +66,9 @@ it("invalidates the preview when the user changes the task after calculation", a
   mount(); const user = userEvent.setup();
   await user.type(screen.getByLabelText("紧急任务"), "旧任务");
   await user.click(screen.getByRole("button", { name: "生成三套方案" }));
-  await screen.findByRole("button", { name: "确认应用当前方案" });
+  await screen.findByRole("button", { name: "确认调整日程" });
   await user.type(screen.getByLabelText("紧急任务"), "已改变");
-  expect(screen.queryByRole("button", { name: "确认应用当前方案" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "确认调整日程" })).toBeNull();
 });
 
 it("retains one idempotency key when retrying the same rescue after a temporary failure", async () => {
@@ -82,17 +82,17 @@ it("retains one idempotency key when retrying the same rescue after a temporary 
     return json({ snapshots: [] });
   }));
   mount(); const user = userEvent.setup(); await user.type(screen.getByLabelText("紧急任务"), "重试任务");
-  await user.click(screen.getByRole("button", { name: "生成三套方案" })); await user.click(await screen.findByRole("button", { name: "确认应用当前方案" }));
-  await screen.findByText(/临时故障，请重试/); await user.click(screen.getByRole("button", { name: "确认应用当前方案" }));
+  await user.click(screen.getByRole("button", { name: "生成三套方案" })); await user.click(await screen.findByRole("button", { name: "确认调整日程" }));
+  await screen.findByText(/临时故障，请重试/); await user.click(screen.getByRole("button", { name: "确认调整日程" }));
   await waitFor(() => expect(keys).toHaveLength(2)); expect(keys[0]).toBeTruthy(); expect(keys[1]).toBe(keys[0]);
 });
 
 it("uses a secure v4 UUID fallback on HTTP and retains it when retrying",async()=>{
  const secureRandom=globalThis.crypto.getRandomValues.bind(globalThis.crypto),keys:(string|null)[]=[];vi.stubGlobal("crypto",{getRandomValues:secureRandom});
  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{if(request.url.endsWith("/options"))return json(options);if(request.url.endsWith("/apply")){keys.push(request.headers.get("Idempotency-Key"));return keys.length===1?json({type:"https://shixu.app/errors/SERVICE_UNAVAILABLE",code:"SERVICE_UNAVAILABLE",title:"Unavailable",status:503,detail:"临时故障，请重试"},503):json({snapshotId:"snapshot"});}return json({snapshots:[]});}));
- mount();const user=userEvent.setup();await selectOption(user, screen.getByLabelText("救援原因"), "wearable_fatigue");await user.click(screen.getByRole("button",{name:"生成三套方案"}));await user.click(await screen.findByRole("button",{name:"确认应用当前方案"}));
+ mount();const user=userEvent.setup();await selectOption(user, screen.getByLabelText("救援原因"), "wearable_fatigue");await user.click(screen.getByRole("button",{name:"生成三套方案"}));await user.click(await screen.findByRole("button",{name:"确认调整日程"}));
  await waitFor(()=>expect(keys).toHaveLength(1));expect(keys[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
- await screen.findByText(/临时故障，请重试/);await user.click(screen.getByRole("button",{name:"确认应用当前方案"}));await waitFor(()=>expect(keys).toHaveLength(2));expect(keys[1]).toBe(keys[0]);
+ await screen.findByText(/临时故障，请重试/);await user.click(screen.getByRole("button",{name:"确认调整日程"}));await waitFor(()=>expect(keys).toHaveLength(2));expect(keys[1]).toBe(keys[0]);
 });
 
 it("discards a delayed preview after the user changes its input", async () => {
@@ -105,6 +105,6 @@ it("discards a delayed preview after the user changes its input", async () => {
   await user.click(screen.getByRole("button", { name: "生成三套方案" }));
   await selectOption(user, screen.getByLabelText("救援原因"), "team_meeting_overload");
   await act(async () => { resolvePreview(json(options)); });
-  expect(screen.queryByRole("button", { name: "确认应用当前方案" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "确认调整日程" })).toBeNull();
   expect(screen.queryByLabelText("紧急任务")).toBeNull();
 });

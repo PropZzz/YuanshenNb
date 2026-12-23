@@ -1,5 +1,13 @@
 # Calm Precision Bento
 
+## V3.2 desktop console
+
+The current console refinement is implemented in `src/styles/console.css`, imported after the incumbent visual system. It retains the porcelain surfaces and deep-teal identity while tightening desktop navigation to 180px, the regular header to 54px and module gaps to 14px. Mobile actions retain 44px targets.
+
+Focus uses the existing clock with a horizontal minute window. Daily rows align start time, server energy tier, task duration and status. Ordinary rows use dividers, and the current row carries the selected surface. Energy uses a 35/55/80 segmented ruler and original hourly points. Rescue compares server diff timestamps and labels same-day moves separately from cross-day deferrals. All writes and confirmations stay in their existing handlers.
+
+The implementation record, backend mappings, validation and limitations are in [the V3.2 delivery record](../../docs/plans/2026-12-23-web-console-v32.md). Earlier sections below describe retained controls and business behavior.
+
 ## Shared floating controls
 
 Select, editable suggestions, calendar filters, assistant action menus and date/time pickers share the porcelain material in `src/components/ui/floating-menu.css`. The rc surface/outline/primary tokens carry light/dark and gray/jade preferences through body portals. Select triggers use default, soft and compact densities; compact controls grow to at least 40px below 780px. ChevronDown is a real icon, independent of CSS background images.

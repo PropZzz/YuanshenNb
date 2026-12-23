@@ -243,7 +243,7 @@ describe("focus cloud recording controls", () => {
   it("lets a guest run local focus without any real request or cloud write", async () => {
     useAuthStore.getState().enterGuestPreview();
     mount(); await screen.findByRole("heading", { level: 1 });
-    expect(screen.getByText(/游客专注仅保留/)).toBeTruthy();
+    expect(screen.getByText(/本次预览仅作本地计时/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "开始专注" }));
     await screen.findByRole("button", { name: "暂停专注" });
     await advance(61); fireEvent.click(screen.getByRole("button", { name: "暂停专注" }));

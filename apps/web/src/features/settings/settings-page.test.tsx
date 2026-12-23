@@ -49,10 +49,10 @@ describe("account, rhythm and workspace privacy settings", () => {
     expect(screen.getByRole("listbox", { name: "小时" })).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "确认时间" }));
     fireEvent.change(screen.getByLabelText("工作开始"), { target: { value: "08:30" } }); fireEvent.change(screen.getByLabelText("工作结束"), { target: { value: "17:30" } });
-    await user.click(screen.getByRole("radio", { name: /夜猫型/ })); await user.clear(screen.getByLabelText("最小恢复缓冲（分钟）")); await user.type(screen.getByLabelText("最小恢复缓冲（分钟）"), "20");
-    await user.click(screen.getByRole("button", { name: "添加专注窗口" }));
-    fireEvent.change(screen.getByLabelText("专注窗口 1 开始"), { target: { value: "09:45" } }); fireEvent.change(screen.getByLabelText("专注窗口 1 结束"), { target: { value: "11:15" } });
-    await user.click(screen.getByRole("button", { name: "保存工作节律" })); await screen.findByText("工作节律已保存");
+    await user.click(screen.getByRole("radio", { name: /夜猫型/ })); await user.clear(screen.getByLabelText("最短休息时间（分钟）")); await user.type(screen.getByLabelText("最短休息时间（分钟）"), "20");
+    await user.click(screen.getByRole("button", { name: "添加专注时段" }));
+    fireEvent.change(screen.getByLabelText("专注时段 1 开始"), { target: { value: "09:45" } }); fireEvent.change(screen.getByLabelText("专注时段 1 结束"), { target: { value: "11:15" } });
+    await user.click(screen.getByRole("button", { name: "保存作息" })); await screen.findByText("作息已保存");
     const request = calls.find(call => call.method === "PUT")!;
     expect(JSON.parse(await request.clone().text())).toEqual({ workStartMinute: 510, workEndMinute: 1050, chronotype: "night_owl", minRecoveryBufferMin: 20, preferredFocusWindows: [{ startMinute: 585, endMinute: 675 }] });
   });

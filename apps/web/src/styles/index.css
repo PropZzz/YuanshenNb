@@ -13,6 +13,9 @@
 @import "../features/settings/settings.css";
 @import "./reference.css";
 @import "./visual-system.css";
+@import "./console.css";
+@import "./console-review.css";
+@import "./plain-language.css";
 @import "../components/ui/floating-menu.css";
 
 @theme inline {

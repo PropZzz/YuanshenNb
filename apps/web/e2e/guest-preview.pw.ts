@@ -37,10 +37,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-login.png`) });
     await page.getByRole("button", { name: "以游客身份预览" }).click();
     await expect(page).toHaveURL(/\/focus$/); await ready(page);
-    await expect(page.getByText("游客只读预览", { exact: true })).toBeVisible();
-    await expect(page.getByText("当前处于游客预览模式 · 页面展示为本地演示样本，不支持写入服务器")).toBeVisible();
-    await expect(page.getByText("回放测试源", { exact: true }).filter({ visible: true }).first()).toBeVisible();
-    await expect(page.getByText("穿戴实时", { exact: true })).toHaveCount(0);
+    await expect(page.getByRole("status", { name: "游客预览，示例数据只读" })).toBeVisible();
+    await expect(page.getByText("显示示例日程和精力数据，更改不会保存。", { exact: true })).toBeVisible();
+    await expect(page.getByText("测试数据", { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByText("穿戴数据已同步", { exact: true })).toHaveCount(0);
     await page.keyboard.press("Control+k");
     let actionCenter = page.getByRole("dialog", { name: "全局命令" });
     await actionCenter.getByLabel("搜索命令").fill("theme");
@@ -55,17 +55,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("dialog", { name: "快捷键速查" })).toHaveCount(0);
     await actionCenter.getByLabel("搜索命令").fill("打开系统偏好");
     await page.keyboard.press("Enter");
-    const actionPreferences = page.getByRole("dialog", { name: "系统偏好与设置" });
+    const actionPreferences = page.getByRole("dialog", { name: "偏好设置" });
     await expect(actionPreferences).toHaveAttribute("data-motion-state", "open");
     await page.keyboard.press("Escape"); await expect(actionPreferences).toHaveCount(0);
     const dismissToasts = page.getByRole("button", { name: "关闭提示", exact: true });
     while (await dismissToasts.count()) await dismissToasts.first().click();
     await page.getByRole("button", { name: "设置", exact: true }).click();
-    const preferences = page.getByRole("dialog", { name: "系统偏好与设置" });
+    const preferences = page.getByRole("dialog", { name: "偏好设置" });
     await preferences.getByRole("button", { name: theme === "dark" ? "深色模式" : "浅色模式", exact: true }).click();
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*dark)/);
     await expect(preferences.getByText("游客模式仅本机临时预览外观，登录后可跨设备保存")).toBeVisible();
-    await preferences.getByRole("button", { name: "保存并应用配置" }).click();
+    await preferences.getByRole("button", { name: "保存设置" }).click();
     await expect(preferences.getByText(readonly)).toBeVisible();
     await page.keyboard.press("Escape"); await expect(preferences).toHaveCount(0);
     await page.getByRole("button", { name: "关闭提示", exact: true }).click();
@@ -105,23 +105,23 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Escape"); await expect(detail).toHaveCount(0);
 
     await page.evaluate(() => { history.pushState({}, "", "/calendar?rescue=1&trigger=wearable_fatigue"); dispatchEvent(new PopStateEvent("popstate")); });
-    const rescue = page.getByRole("dialog", { name: "日程救援决策台" });
+    const rescue = page.getByRole("dialog", { name: "调整日程安排" });
     await rescue.getByRole("button", { name: "生成三套方案", exact: true }).click();
     const staging = page.getByRole("region", { name: "救援方案推演对比" }); await expect(staging).toBeVisible();
     await expect(staging.getByText(/游客演示方案 · 非服务端实时求解/).first()).toBeVisible();
-    await staging.getByRole("button", { name: "确认应用当前方案" }).click();
+    await staging.getByRole("button", { name: "确认调整日程" }).click();
     await expect(staging.getByText(readonly)).toBeVisible(); await staging.getByRole("button", { name: "保留原日程" }).click();
 
     if (info.project.name === "mobile") {
-      await page.getByRole("navigation", { name: "移动端导航" }).getByRole("link", { name: "情绪与能量", exact: true }).click();
+      await page.getByRole("navigation", { name: "移动端导航" }).getByRole("link", { name: "精力与心情", exact: true }).click();
       await ready(page);
-    } else await visit(page, "情绪与能量");
+    } else await visit(page, "精力与心情");
     await assertVisualRefinement(page, "/energy", theme, { guest: true });
-    await expect(page.getByRole("heading", { name: "情绪与能量追踪" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "精力与心情" })).toBeVisible();
     const ruler = page.getByRole("group", { name: "精力曲线交互标尺，使用左右方向键或指针滑动查看逐小时预测" });
     await ruler.focus(); await page.keyboard.press("ArrowRight"); await page.keyboard.press("End");
     await fits(page); await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-energy.png`), fullPage: true });
-    await expect(page.getByText(/游客预览演示样本：准备投入一段安静的阅读/)).toBeVisible();
+    await expect(page.getByText(/示例记录：准备投入一段安静的阅读/)).toBeVisible();
     await page.getByRole("button", { name: "记录打卡", exact: true }).click();
     await expect(page.getByText(readonly).first()).toBeVisible();
 
@@ -148,42 +148,42 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByRole("heading", { name: "游客预览 · 演示工作区" })).toBeVisible();
     for (const level of ["仅忙闲", "忙闲与精力等级", "共享日程标题"]) await expect(page.getByText(level, { exact: true }).first()).toBeVisible();
     await fits(page); await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-team.png`), fullPage: true });
-    await page.getByRole("button", { name: "发起智能排会", exact: true }).click();
-    const planner = page.getByRole("dialog", { name: "寻找黄金协作窗口" });
+    await page.getByRole("button", { name: "查找会议时间", exact: true }).click();
+    const planner = page.getByRole("dialog", { name: "查找会议时间" });
     await planner.getByLabel("会议主题").fill("游客体验排会");
-    await planner.getByRole("button", { name: "计算黄金窗口" }).click();
+    await planner.getByRole("button", { name: "查找合适时段" }).click();
     await expect(planner.getByText(/游客演示方案 · 非服务端实时求解/).first()).toBeVisible();
     await planner.getByRole("button", { name: "预览并确认" }).first().click();
     const confirmation = page.getByRole("dialog", { name: "确认这个会议窗口？" });
     await confirmation.getByRole("button", { name: "确认创建会议" }).click(); await expect(confirmation.getByText(readonly)).toBeVisible();
     await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
 
-    for (const [label, route] of [["微任务", "/microtasks"], ["目标", "/goals"], ["智能复盘", "/review"], ["接入与诊断", "/diagnostics"], ["我的", "/profile"], ["账户设置", "/settings"], ["蓝牙设备", "/bluetooth"], ["跨平台接入", "/integrations"]]) {
+    for (const [label, route] of [["微任务", "/microtasks"], ["目标", "/goals"], ["智能复盘", "/review"], ["连接与设备", "/diagnostics"], ["我的", "/profile"], ["账户设置", "/settings"], ["蓝牙设备", "/bluetooth"], ["日历与文本导入", "/integrations"]]) {
       await visit(page, label); await expect(page).toHaveURL(new RegExp(`${route}$`)); await fits(page);
       if (route === "/review") {
-        await expect(page.getByText("周期精力均值", { exact: true })).toBeVisible();
+        await expect(page.getByText("平均精力", { exact: true })).toBeVisible();
         await expect(page.getByRole("img", { name: "周期精力走势", exact: true })).toBeVisible();
-        await page.getByRole("button", { name: "月度概览", exact: true }).click(); await ready(page);
+        await page.getByRole("button", { name: "月复盘", exact: true }).click(); await ready(page);
         await page.getByRole("button", { name: "上个周期", exact: true }).click(); await ready(page); await fits(page);
         await page.getByRole("button", { name: "当前月", exact: true }).click(); await ready(page);
-        await page.getByRole("button", { name: "周度审计", exact: true }).click(); await ready(page);
+        await page.getByRole("button", { name: "周复盘", exact: true }).click(); await ready(page);
       }
-      if (route === "/diagnostics") await expect(page.getByText("尚未收到独立 App 穿戴同步", { exact: true })).toBeVisible();
+      if (route === "/diagnostics") await expect(page.getByText("尚未同步穿戴数据", { exact: true })).toBeVisible();
       if (route === "/profile") {
-        await expect(page.getByRole("img", { name: "近 7 天认知能量", exact: true })).toBeVisible();
-        for (const [label, filename] of [["导出周报", "时序周报-"], ["导出完整数据副本", "时序账户副本-"]]) {
+        await expect(page.getByRole("img", { name: "近 7 天精力", exact: true })).toBeVisible();
+        for (const [label, filename] of [["导出周报", "时序周报-"], ["导出账户数据", "时序账户副本-"]]) {
           const downloaded = page.waitForEvent("download");
           await page.getByRole("button", { name: label, exact: true }).click();
           expect((await downloaded).suggestedFilename()).toContain(filename);
         }
-        await page.getByRole("button", { name: "账号安全审计", exact: true }).click();
-        const audit = page.getByRole("dialog", { name: "账号安全审计", exact: true });
+        await page.getByRole("button", { name: "登录设备", exact: true }).click();
+        const audit = page.getByRole("dialog", { name: "登录设备", exact: true });
         await expect(audit.getByText("当前演示会话", { exact: true }).first()).toBeVisible();
         await expect(audit.getByRole("button", { name: /^撤销此设备会话/ })).toHaveCount(0);
         await fits(page); await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
       }
       if (route === "/integrations") {
-        const integration = page.getByRole("dialog", { name: "跨平台接入与文本解析" });
+        const integration = page.getByRole("dialog", { name: "日历与文本导入" });
         await expect(integration).toBeVisible();
         await integration.getByRole("button", { name: /ICS 原生/ }).click();
         await integration.getByLabel("导入日历或协同消息").fill("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:guest-batch1\nDTSTART:20261205T150000\nDTEND:20261205T153000\nSUMMARY:游客 ICS 预览\nEND:VEVENT\nEND:VCALENDAR");
@@ -204,7 +204,7 @@ for (const theme of ["light", "dark"] as const) {
     await auth.getByRole("button", { name: "注册", exact: true }).click(); await expect(auth.getByLabel("确认密码", { exact: true })).toBeVisible();
     await page.screenshot({ path: path.join(output, `${info.project.name}-${theme}-account-modal.png`) });
     await page.keyboard.press("Escape"); await expect(auth).toHaveCount(0); await expect(page).toHaveURL(/\/focus$/);
-    await page.reload(); await ready(page); await expect(page.getByText("游客只读预览", { exact: true })).toBeVisible();
+    await page.reload(); await ready(page); await expect(page.getByRole("status", { name: "游客预览，示例数据只读" })).toBeVisible();
     await page.getByRole("button", { name: "退出预览" }).click(); await expect(page).toHaveURL(/\/login$/);
     expect(await page.evaluate(() => sessionStorage.getItem("shixu:guest-preview"))).toBeNull();
     await expect(page.getByRole("button", { name: "以游客身份预览" })).toBeVisible();

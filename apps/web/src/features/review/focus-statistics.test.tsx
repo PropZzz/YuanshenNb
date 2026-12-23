@@ -23,12 +23,12 @@ it("shows actual focus bars even without energy or schedules and leaves unrecord
   const chart = screen.getByRole("img", { name: "近 7 天实际专注时长" });
   expect([...chart.querySelectorAll("rect[data-day]")].map(node => node.getAttribute("data-day"))).toEqual(["2026-12-01", "2026-12-03"]);
   expect(chart.textContent).toContain("25.5 分钟");
-  expect(screen.queryByRole("img", { name: "近 7 天认知能量" })).toBeNull();
+  expect(screen.queryByRole("img", { name: "近 7 天精力" })).toBeNull();
 });
 
 it("reports actual minutes and the actual/planned ratio rather than a made-up accuracy score", () => {
   mount(<ReviewSummary summary={summary()} />);
-  const metric = screen.getByText("计划 vs 实际时长").closest("article")!;
+  const metric = screen.getByText("实际专注").closest("article")!;
   expect(metric.textContent).toContain("70.5 分钟");
   expect(metric.textContent).toContain("70.5%");
   expect(metric.textContent).toContain("计划 100 分钟");
@@ -36,7 +36,7 @@ it("reports actual minutes and the actual/planned ratio rather than a made-up ac
 
 it("keeps absent actual focus explicit and does not display a zero accuracy", () => {
   mount(<ReviewSummary summary={emptyReviewSummary()} />);
-  const metric = screen.getByText("计划 vs 实际时长").closest("article")!;
+  const metric = screen.getByText("实际专注").closest("article")!;
   expect(metric.textContent).toContain("暂无实际专注记录");
   expect(metric.textContent).not.toContain("0% 精准度");
 });
@@ -50,7 +50,7 @@ it("shows goal-linked measured focus and identifies its real 62-day period", asy
     return new Response(JSON.stringify(data), { headers: { "Content-Type": "application/json" } });
   }));
   mount(<GoalsPage />);
-  const label = await screen.findByText("认知投入");
+  const label = await screen.findByText("实际专注");
   await waitFor(() => expect(label.closest("article")?.textContent).toContain("70.5"));
   expect(label.closest("article")?.textContent).toContain("近 62 天");
   expect(requests.some(url => url.pathname.endsWith("/review/summary"))).toBe(true);

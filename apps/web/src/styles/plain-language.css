@@ -1,0 +1,52 @@
+/* Supporting pages share the existing console typography and palette. */
+.copy-details { color: var(--rc-on-surface-variant); font-size: 12px; line-height: 1.65; }
+.copy-details > summary { width: fit-content; cursor: pointer; padding: 6px 0; font-weight: 500; color: var(--rc-primary); }
+.copy-details[open] > summary { margin-bottom: 4px; }
+.copy-details p { margin: 0; max-width: 72ch; overflow-wrap: anywhere; }
+.device-details-heading { cursor: pointer; font-size: 16px; font-weight: 600; color: var(--rc-primary); }
+.legacy-gatt[open] > .legacy-section-heading,.legacy-gatt-write[open] > .legacy-section-heading { margin-top: 16px; }
+.profile-page .profile-card-heading h2,
+.profile-page .profile-chart-heading h2 { font-size: 18px; }
+.profile-page :is(.profile-tone-picker > p,.profile-service-list strong,.profile-compact-toggle strong),
+.preferences-sections h3,.preference-switch-row strong,.preference-locked strong,
+.focus-preferences-fields label,.settings-label-row h3,.settings-chronotype > h3,
+.legacy-form > label,.legacy-form-grid > label,
+.legacy-task-main > strong,.legacy-goal-chain strong { font-size: 14px; line-height: 1.55; }
+.profile-page :is(.profile-unavailable,.profile-service-list small,.profile-data-sovereignty p),
+.preferences-sections :is(.preference-unavailable,.preference-note),
+.legacy-page :is(.legacy-muted,.legacy-capability),
+.settings-page :is(.settings-field-note,.settings-label-row p,.settings-chronotype small,.settings-no-focus) { color: var(--rc-on-surface-variant); }
+.legacy-page :is(.legacy-micro-intro > div > p,.legacy-goal-card > p,.legacy-preview-card p,.legacy-empty > p) { font-size: 14px; line-height: 1.65; }
+.legacy-page :is(.legacy-section-heading h2,.legacy-task-group .legacy-section-heading h2) { font-size: 16px; }
+.legacy-task-main > span { row-gap: 4px; }
+.legacy-task-main,.legacy-goal-chain > label { min-width: 0; }
+.profile-page .profile-identity-actions .button,
+.preferences-drawer .preferences-footer > .button,
+.legacy-page .legacy-actions .button,.team-page .team-header-actions .button { font-size: 14px; }
+.profile-page .profile-tone-picker button { min-height: 40px; }
+.profile-page .profile-data-sovereignty { align-items: flex-start; }
+.profile-page .profile-donut-stack { align-content: start; grid-template-rows: auto auto; }
+.profile-page .profile-completion { min-height: 150px; }
+.profile-page .profile-structure { min-height: 180px; }
+.profile-page .profile-preference-grid { align-items: start; }
+.profile-page .profile-module { min-height: 0; gap: 18px; }
+.profile-page .profile-module:first-child { grid-column: 1; grid-row: 1 / span 3; }
+.profile-page .profile-module:nth-child(2) { grid-column: 2; grid-row: 1; }
+.profile-page .profile-module:nth-child(3) { grid-column: 2; grid-row: 2; }
+.profile-page .profile-module:nth-child(4) { grid-column: 2; grid-row: 3; }
+.team-page .team-availability .text-xs { font-size: 12px; }
+.legacy-diagnostics .legacy-system-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.assistant-provider-dialog :is(.assistant-muted,.assistant-provider-feedback,.field small) { font-size: 12px; line-height: 1.65; }
+.profile-data-sovereignty .copy-details { margin-top: 6px; }
+.team-workspace-header .team-header-copy h1 { margin-top: 0; }
+.legacy-integrations .legacy-source-options button strong { font-size: 14px; }
+@media(max-width:780px) {
+  .profile-page .profile-module:nth-child(n) { grid-column: auto; grid-row: auto; }
+  .legacy-diagnostics .legacy-system-cards { grid-template-columns: minmax(0,1fr); }
+  .profile-page .profile-card-heading h2 { font-size: 17px; }
+  .profile-page .profile-identity-actions .button { min-height: 44px; }
+  .legacy-page :is(.legacy-filter-pills,.legacy-actions) { flex-wrap: wrap; }
+  .legacy-page .legacy-filter-pills { display: flex; }
+  .legacy-page .legacy-filter-pills button { white-space: normal; }
+  .legacy-page :is(.legacy-task-complete,.legacy-segmented > button,.legacy-filter-pills > button) { min-height: 44px; }
+}

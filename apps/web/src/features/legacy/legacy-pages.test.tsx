@@ -47,8 +47,8 @@ describe("local records on ordinary HTTP origins", () => {
     await user.click(screen.getByRole("button", { name: "新建目标" }));
     const drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("目标名称"), "HTTP 本机目标");
-    await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "手动里程碑");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    await user.type(within(drawer).getByLabelText("执行步骤（每行一项）"), "手动里程碑");
+    await user.click(within(drawer).getByRole("button", { name: "保存目标" }));
     const saved = planning;
     expect(saved.goals[0].id).toBeTruthy(); expect(saved.goals[0].steps[0].id).toBeTruthy();
     expect(saved.goals[0].id).not.toBe(saved.goals[0].steps[0].id);
@@ -59,7 +59,7 @@ describe("local records on ordinary HTTP origins", () => {
     const user = userEvent.setup(), drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("多行快速捕捉"), "HTTP 捕捉一\nHTTP 捕捉二");
     await user.click(within(drawer).getByRole("button", { name: "预览清单" }));
-    await user.click(within(drawer).getByRole("button", { name: "确认保存到云端" }));
+    await user.click(within(drawer).getByRole("button", { name: "确认保存" }));
     const tasks = planning.tasks;
     expect(tasks).toHaveLength(2); expect(new Set(tasks.map((task: { id: string }) => task.id)).size).toBe(2);
   });
@@ -73,11 +73,11 @@ describe("restored microtask workspace", () => {
     const drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("任务标题"), "核对真实接口");
     fireEvent.change(within(drawer).getByLabelText("预估时长（分钟）"), { target: { value: "10" } });
-    await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
+    await user.click(within(drawer).getByRole("button", { name: "保存" }));
     await user.click(await screen.findByRole("button", { name: "查看微任务：核对真实接口" }));
     expect(within(screen.getByRole("dialog")).getByText("10 分钟")).toBeTruthy();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "编辑" }));
-    await user.type(within(screen.getByRole("dialog")).getByLabelText("任务描述"), "确认错误状态");
+    await user.type(within(screen.getByRole("dialog")).getByLabelText("备注（选填）"), "确认错误状态");
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存修改" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "标记完成" }));
     await waitFor(() => expect(planning.tasks[0]).toMatchObject({ title: "核对真实接口", description: "确认错误状态", durationMinutes: 10, completed: true }));
@@ -87,12 +87,12 @@ describe("restored microtask workspace", () => {
   it("opens the breakdown entry from a route and saves only manually entered steps", async () => {
     vi.stubGlobal("crypto", {});
     mount(<MicrotasksPage />, "/microtask-entry"); const user = userEvent.setup(), drawer = screen.getByRole("dialog");
-    expect(within(drawer).getByText(/自动拆解尚未接入/)).toBeTruthy();
+    expect(within(drawer).getByText(/请手动填写或导入步骤/)).toBeTruthy();
     await user.type(within(drawer).getByLabelText("原始任务或清单"), "完成接口核验");
     await user.type(within(drawer).getByLabelText("步骤 1 标题"), "核验失败返回");
-    await user.click(within(drawer).getByRole("button", { name: "添加额外拆解步骤" }));
+    await user.click(within(drawer).getByRole("button", { name: "添加步骤" }));
     await user.type(within(drawer).getByLabelText("步骤 2 标题"), "核验成功返回");
-    await user.click(within(drawer).getByRole("button", { name: "确认拆解并存入沙盒" }));
+    await user.click(within(drawer).getByRole("button", { name: "保存微任务" }));
     expect(planning.tasks.map(task => task.title)).toEqual(["核验失败返回", "核验成功返回"]);
     expect(planning.writes[0].path).toBe("/api/v1/microtasks/batch");
   });
@@ -102,7 +102,7 @@ describe("restored microtask workspace", () => {
     expect(localStorage.getItem(localWorkspaceKey("local-user"))).toBeNull();
     await user.click(within(drawer).getByRole("button", { name: "预览清单" }));
     expect(within(drawer).getByDisplayValue("确认接口")).toBeTruthy();
-    await user.click(within(drawer).getByRole("button", { name: "确认保存到云端" }));
+    await user.click(within(drawer).getByRole("button", { name: "确认保存" }));
     expect(planning.tasks).toHaveLength(2);
   });
   it("does not show save success when cloud persistence fails", async () => {
@@ -110,7 +110,7 @@ describe("restored microtask workspace", () => {
     await user.click(screen.getByRole("button", { name: "新建微任务" }));
     await user.type(within(screen.getByRole("dialog")).getByLabelText("任务标题"), "不应假保存");
     vi.stubGlobal("fetch", vi.fn(async () => json({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", code: "SERVICE_UNAVAILABLE", status: 503, detail: "云端暂时不可用" }, 503)));
-    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存到云端" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "保存" }));
     expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toContain("云端暂时不可用");
     expect(screen.queryByText("微任务已保存 · 云端")).toBeNull();
   });
@@ -121,8 +121,8 @@ describe("local goals and data", () => {
     mount(<GoalsPage />, "/goals?panel=decompose");
     expect(screen.getByRole("button", { name: "新建目标" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "打开智能日历" }).getAttribute("href")).toBe("/calendar");
-    expect(screen.getByText(/请先手动确认步骤，再前往智能日历选择真实空档/)).toBeTruthy();
-    expect(screen.getByText(/保存目标不会自动创建日程/)).toBeTruthy();
+    expect(screen.getByText(/步骤确定后，前往日历选择时间/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "打开智能日历" }).getAttribute("href")).toBe("/calendar");
     expect(screen.queryByRole("button", { name: /一键自动拆解|开始自动拆解|查看接入说明/ })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -131,8 +131,8 @@ describe("local goals and data", () => {
     await user.click(screen.getByRole("button", { name: "新建目标" }));
     const drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("目标名称"), "交付原版界面");
-    await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "恢复页面\n验证交互");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    await user.type(within(drawer).getByLabelText("执行步骤（每行一项）"), "恢复页面\n验证交互");
+    await user.click(within(drawer).getByRole("button", { name: "保存目标" }));
     const saved = planning;
     expect(saved.goals[0]).toMatchObject({ title: "交付原版界面", steps: [{ title: "恢复页面", completed: false }, { title: "验证交互", completed: false }] });
     expect(await screen.findByRole("heading", { name: "交付原版界面" })).toBeTruthy();
@@ -141,12 +141,12 @@ describe("local goals and data", () => {
     mount(<GoalsPage />); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "新建目标" }));
     let drawer = screen.getByRole("dialog"); await user.type(within(drawer).getByLabelText("目标名称"), "里程碑调整");
-    await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "准备数据\n核验数据");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    await user.type(within(drawer).getByLabelText("执行步骤（每行一项）"), "准备数据\n核验数据");
+    await user.click(within(drawer).getByRole("button", { name: "保存目标" }));
     await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2)); await user.click(screen.getAllByRole("checkbox")[1]); await waitFor(() => expect(planning.goals[0].steps[1].completed).toBe(true)); await user.click(screen.getByRole("button", { name: "目标详情" }));
-    drawer = screen.getByRole("dialog"); await user.clear(within(drawer).getByLabelText("里程碑清单（每行一项）"));
-    await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "核验数据");
-    await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
+    drawer = screen.getByRole("dialog"); await user.clear(within(drawer).getByLabelText("执行步骤（每行一项）"));
+    await user.type(within(drawer).getByLabelText("执行步骤（每行一项）"), "核验数据");
+    await user.click(within(drawer).getByRole("button", { name: "保存目标" }));
     await waitFor(() => expect(planning.goals[0].steps[0]).toMatchObject({ title: "核验数据", completed: true }));
   });
   it("exports only current user's input data, excludes credentials, and keeps accounts isolated", () => {
@@ -165,7 +165,7 @@ describe("service and reserved capabilities", () => {
     expect(screen.queryByText("FIPS 140-2 READY")).toBeNull();
     expect((globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.some(([request]) => new URL((request as Request).url).pathname === "/api/v1/health")).toBe(true);
     vi.stubGlobal("fetch", vi.fn(async () => json({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", status: 503, code: "SERVICE_UNAVAILABLE", detail: "真实健康探测失败" }, 503)));
-    await userEvent.setup().click(screen.getByRole("button", { name: "刷新探测" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "重新检查" }));
     await waitFor(() => expect(screen.getAllByText(/真实健康探测失败/).length).toBeGreaterThan(0));
   });
   it("keeps MCP input as a local draft and never claims parsing or import succeeded", async () => {
@@ -174,7 +174,7 @@ describe("service and reserved capabilities", () => {
     await user.click(screen.getByRole("button", { name: "保存本机草稿" }));
     expect(JSON.parse(localStorage.getItem(localWorkspaceKey("local-user"))!).drafts.integration).toBe("用户粘贴的会议原文");
     expect(screen.queryByRole("button", { name: "智能解析（未接入）" })).toBeNull();
-    expect(screen.getByText(/支持保存为本机草稿或一键转入微任务录入/)).toBeTruthy();
+    expect(screen.getByText(/消息与笔记可保存为草稿/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "手动录入为微任务" }).hasAttribute("disabled")).toBe(false);
     expect(screen.queryByText("置信度 99.4%")).toBeNull();
   });
@@ -192,11 +192,11 @@ describe("service and reserved capabilities", () => {
   it("describes App wearable collection without a fake hardware HRV setting", () => {
     mount(<BluetoothPage />);
     const section = screen.getByRole("heading", { name: "穿戴数据采集说明" }).closest("section")!;
-    expect(section.textContent).toContain("独立 Android App");
-    expect(section.textContent).toContain("服务端");
-    expect(section.textContent).toContain("尚不向服务端上传遥测数据");
+    expect(section.textContent).toContain("Android App");
+    expect(section.textContent).toContain("查看精力");
+    expect(section.textContent).toContain("连接设备并同步");
     expect(screen.queryByRole("checkbox")).toBeNull();
-    expect(screen.getByRole("heading", { name: "GATT 服务与特征值检查器" })).toBeTruthy();
+    expect(screen.getByText("设备原始数据（高级）").closest("details")?.hasAttribute("open")).toBe(false);
   });
   it("requests an actual Bluetooth chooser on an explicit click and connects the selected GATT device", async () => {
     const device = Object.assign(new EventTarget(), { id: "selected-device", name: "用户授权的心率设备", gatt: { connected: false, connect: vi.fn(), disconnect: vi.fn(), getPrimaryServices: vi.fn(async () => []) } });
@@ -245,14 +245,15 @@ describe("service and reserved capabilities", () => {
     vi.stubGlobal("isSecureContext", true); vi.stubGlobal("navigator", { bluetooth: { requestDevice: vi.fn(async () => device) } });
     const view = mount(<BluetoothPage />);
     await userEvent.setup().click(screen.getByRole("button", { name: "选择并连接设备" }));
-    await userEvent.setup().click(await screen.findByRole("button", { name: "订阅通知流" }));
+    await userEvent.setup().click(screen.getByText("设备原始数据（高级）"));
+    await userEvent.setup().click(await screen.findByRole("button", { name: "接收更新" }));
     view.unmount();
     expect(remove).toHaveBeenCalledWith("characteristicvaluechanged", expect.any(Function));
     await act(async () => { finish(); });
     expect(characteristic.stopNotifications).toHaveBeenCalled();
   });
   it("keeps the audit layout and explains unavailable measures with no sample history", async () => {
-    mount(<ReviewPage />); await screen.findByRole("heading", { name: "日程救援历史日志" });
+    mount(<ReviewPage />); await screen.findByRole("heading", { name: "日程调整记录" });
     expect(await screen.findByText("暂无救援记录")).toBeTruthy();
     expect(screen.getAllByText(/当前周期没有日程/).length).toBeGreaterThan(0);
     expect(screen.queryByText("86.4%")).toBeNull();

@@ -83,6 +83,7 @@ function AutoStartCoordinator() {
  const {ownerId, sessionEpoch, preferences, isLoading, isError} = useUserPreferences();
  const timezone = useAuthStore(state => state.user?.timezone ?? "Asia/Shanghai");
  const location = useLocation();
+ const guestPreview = useAuthStore(state => state.status === "guest");
  const completedCycles = useRef(new Set<string>());
  const [now, setNow] = useState(Date.now), session = useFocusSession(), cache = useQueryClient();
  const {records, notice, put} = useOccurrences();
@@ -146,7 +147,8 @@ function AutoStartCoordinator() {
  const conflict = busy || state.blocked, late = now - Date.parse(prompt.startAt) > 60000;
  function skip() { put(key, {status: "skipped"}); }
  async function start() { if (await beginScheduledFocus(prompt!, cache, {switchCurrent: conflict})) navigate("/focus"); }
- return <section role="dialog" aria-modal="false" aria-label="日程专注开始提示" className="surface-card focus-auto-start-prompt">
+ return <section role="dialog" aria-modal="false" aria-label="日程专注开始提示" className="surface-card focus-auto-start-prompt" data-demo={guestPreview || undefined}>
+  {guestPreview && <small className="focus-demo-label">游客模拟提醒 · 仅本机计时</small>}
   <h2>{state.status === "failed" ? "自动开始失败，请手动重试" : "即将专注 · " + prompt.title}</h2>
   <p>{prompt.title} · {localTime(prompt.startAt, timezone)} — {localTime(prompt.endAt, timezone)}</p>
   <p><span className="badge">{categoryLabels[prompt.category]}</span> <span className="badge badge-info">{loadLabels[prompt.cognitiveLoad]}</span></p>

@@ -386,7 +386,12 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     }
     private fun recoverSendFailure(pending: PendingAssistantTurn, failure: ApiResult<*>?, message: String? = null) {
         val apiIssue = (failure as? ApiResult.HttpError)?.httpCode in setOf(401, 403, 502, 503) || message.orEmpty().let { it.contains("模型") || it.contains("密钥") || it.contains("API") }
-        restoreTurn(pending, if (apiIssue) "当前模型好像连不上或密钥失效了" else "刚才响应有点慢，没连上。可先同步对话记录核对是否已送达。")
+        val detail = when (failure) {
+            is ApiResult.HttpError -> "${failure.failureMessage()}（HTTP ${failure.httpCode}）"
+            is ApiResult.NetworkError -> "刚才没连上。${failure.failureMessage()}"
+            else -> message?.takeIf { it.isNotBlank() } ?: "刚才没连上，请稍后重试"
+        }
+        restoreTurn(pending, "$detail。可先同步对话记录核对是否已送达。")
         mutableState.update { it.copy(recovery = if (apiIssue) AssistantRecovery.CHECK_API else AssistantRecovery.RETRY) }
     }
     private fun restoreTurn(pending: PendingAssistantTurn, error: String?, feedback: String? = null) {

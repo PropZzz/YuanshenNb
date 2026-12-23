@@ -95,7 +95,7 @@ export async function verifyDeployConfig(root = repo) {
   // Both $VAR and ${VAR:-default} are Compose interpolation. Do not treat
   // $$DATABASE_URL (expanded later by the migration shell) as a host variable.
   const references = new Set([...compose.matchAll(/(?<!\$)\$(?:\{([A-Za-z_][A-Za-z0-9_]*)(?=[:}?+\-])|([A-Za-z_][A-Za-z0-9_]*))/g)].map(match => match[1] ?? match[2]));
-  const optionalProviderKeys = new Set(['AI_GEMINI_API_KEY', 'AI_OPENAI_API_KEY', 'AI_ASR_API_KEY']);
+  const optionalProviderKeys = new Set(['AI_GEMINI_API_KEY', 'AI_OPENAI_API_KEY', 'AI_ASR_API_KEY', 'SMTP_HOST', 'SMTP_FROM', 'SMTP_USER', 'SMTP_PASSWORD']);
   for (const key of references) {
     if (optionalProviderKeys.has(key)) check(values.has(key), `.env.prod.example must define optional ${key} (empty disables the provider)`);
     else check(values.get(key), `.env.prod.example must define a nonempty ${key} (referenced by Compose)`);

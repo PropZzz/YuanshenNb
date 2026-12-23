@@ -35,7 +35,7 @@ const navItems = [
   { to: "/goals", label: "目标", icon: "flag", group: "" },
   { to: "/team", label: "团队", icon: "group", group: "协作" },
   { to: "/review", label: "智能复盘", icon: "insights", group: "系统" },
-  { to: "/diagnostics", label: "接入与诊断", icon: "hub", group: "" },
+  { to: "/diagnostics", label: "连接与设备", icon: "hub", group: "" },
   { to: "/profile", label: "我的", icon: "person", group: "" },
 ];
 const mobilePaths = ["/focus", "/calendar", "/energy", "/team", "/profile"];
@@ -55,10 +55,10 @@ const routeCommands: WorkbenchCommand[] = [
   { path: "/goals", label: "目标", group: "规划", icon: "flag" },
   { path: "/team", label: "团队", group: "协作", icon: "group" },
   { path: "/review", label: "智能复盘", group: "系统", icon: "insights" },
-  { path: "/diagnostics", label: "接入与诊断", group: "系统", icon: "hub" },
+  { path: "/diagnostics", label: "连接与设备", group: "系统", icon: "hub" },
   { path: "/profile", label: "我的", group: "系统", icon: "person" },
-  { path: "/integrations", label: "跨平台接入", group: "智能日历", icon: "apps" },
-  { path: "/bluetooth", label: "蓝牙设备", group: "接入与诊断", icon: "hub" },
+  { path: "/integrations", label: "日历与文本导入", group: "智能日历", icon: "apps" },
+  { path: "/bluetooth", label: "蓝牙设备", group: "连接与设备", icon: "hub" },
   { path: "/settings", label: "账户设置", group: "我的", icon: "settings" },
   { path: "/calendar?new=1", label: "新增日程", group: "快捷操作", icon: "add" },
   { path: "/calendar?rescue=1", label: "查看日程救援方案", group: "快捷操作 · Alt+S", icon: "shield" },
@@ -67,7 +67,7 @@ const routeCommands: WorkbenchCommand[] = [
 const actionCommands: WorkbenchCommand[] = [
   { kind: "action", action: "capture", label: "打开 AI 调度助手", group: "快捷操作 · Ctrl/Cmd+Shift+A", icon: "add_task", keywords: "capture AI 语音 图片" },
   { kind: "action", action: "theme", label: "切换深色 / 浅色外观", group: "外观与设置", icon: "palette", keywords: "theme dark light 主题" },
-  { kind: "action", action: "preferences", label: "打开系统偏好与设置", group: "外观与设置", icon: "settings", keywords: "preferences" },
+  { kind: "action", action: "preferences", label: "打开偏好设置", group: "外观与设置", icon: "settings", keywords: "preferences" },
   { kind: "action", action: "account", label: "切换账户 / 登录正式账号", group: "账户", icon: "switch_account", keywords: "account login" },
   { kind: "action", action: "exitGuest", label: "退出游客预览", group: "账户", icon: "logout", keywords: "guest" },
   { kind: "action", action: "refresh", label: "刷新当前页面数据", group: "视图操作", icon: "sync", keywords: "reload refresh" },
@@ -75,7 +75,7 @@ const actionCommands: WorkbenchCommand[] = [
 ];
 const shortcutGroups = [
   { title: "全局导航与动作", items: [
-    ["Ctrl / ⌘ + K", "全局命令面板"], ["?", "快捷键速查"], ["Alt + S", "日程救援决策台"],
+    ["Ctrl / ⌘ + K", "全局命令面板"], ["?", "快捷键速查"], ["Alt + S", "日程救援"],
     ["Ctrl / ⌘ + Shift + K", "快速捕获微任务"], ["Ctrl / ⌘ + Shift + B", "前往微任务"], ["Esc", "关闭当前浮层或退出沉浸"],
     ["Ctrl / ⌘ + Shift + A", "打开 AI 调度助手"],
   ] },
@@ -246,7 +246,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
       : health.isPending || realtime.state !== "connected"
         ? "is-reconnecting"
         : "is-connected";
-  const extraLabels: Record<string, string> = { "/energy": "情绪与能量", "/bluetooth": "蓝牙设备", "/settings": "账户设置", "/integrations": "跨平台接入" };
+  const extraLabels: Record<string, string> = { "/energy": "情绪与能量", "/bluetooth": "蓝牙设备", "/settings": "账户设置", "/integrations": "日历与文本导入" };
   const label = previewLocked ? "账户通行证" : active?.label ?? extraLabels[location.pathname] ?? "时间工作台";
   function preferences(open: boolean) {
     const next = new URLSearchParams(params);
@@ -402,11 +402,11 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             <div className="topbar-breadcrumb">
               <span className="mobile-wordmark">时序智配</span>
               <div className="desktop-breadcrumb">时序智配 <span>/</span> <strong>{label}</strong></div>
-              <span role="status" className={`connection-pill ${connectionState}`}>
+              <span role="status" aria-label={guest ? "游客预览，示例数据只读" : undefined} title={guest ? "示例数据 · 只读浏览" : undefined} className={`connection-pill ${connectionState}`}>
                 <i className="status-dot" aria-hidden="true" />
                 {previewLocked
                   ? "等待登录验证"
-                  : guest ? "游客只读预览" : !online ? "已离线 · 只读缓存" : health.isPending
+                  : guest ? "游客" : !online ? "离线" : health.isPending
                     ? "正在连接"
                     : health.isError
                       ? "服务暂不可用"
@@ -462,9 +462,9 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
           <main ref={main} id="main-content" tabIndex={-1} className="workbench-content">
             {!previewLocked && guest && (
               <div className="guest-preview-banner" role="status">
-                <div><strong>游客预览演示样本</strong><p>当前处于游客预览模式 · 页面展示为本地演示样本，不支持写入服务器</p></div>
+                <div><strong>演示模式</strong><p>显示示例日程和精力数据，更改不会保存。</p></div>
                 <div className="guest-preview-actions">
-                  <Button variant="outline" onClick={switchAccount}>登录 / 注册正式账号</Button>
+                  <Button variant="outline" onClick={switchAccount}>登录或注册</Button>
                   <Button variant="ghost" onClick={exitGuestPreview}>退出预览</Button>
                 </div>
               </div>

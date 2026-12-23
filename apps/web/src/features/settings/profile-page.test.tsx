@@ -43,8 +43,8 @@ afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); v
 describe("separate original profile surface", () => {
   it("shows the original profile modules without fabricating historical statistics", async () => {
     mount(); await screen.findByRole("heading", { name: "真实用户" });
-    for (const name of ["近 7 天专注与认知能量", "番茄钟与认知节律微调", "免打扰与认知护盾策略", "日历与外部协同双向同步", "工作台外观与快捷指令"]) expect(screen.getByRole("heading", { name })).toBeTruthy();
-    expect(await screen.findByText("近 7 天暂无精力快照或计划记录")).toBeTruthy();
+    for (const name of ["近 7 天专注与精力", "专注与休息", "提醒与隐私", "日历与导入", "外观与快捷键"]) expect(screen.getByRole("heading", { name })).toBeTruthy();
+    expect(await screen.findByText("近 7 天还没有记录")).toBeTruthy();
     expect(screen.queryByText("94.2")).toBeNull(); expect(screen.queryByText("连续专注第 42 天")).toBeNull();
     expect(screen.getByRole("button", { name: "数字工牌" })).toBeTruthy();
   });
@@ -61,7 +61,7 @@ describe("separate original profile surface", () => {
       }
       return original(request);
     }));
-    mount(); const chart = await screen.findByRole("img", { name: "近 7 天认知能量" });
+    mount(); const chart = await screen.findByRole("img", { name: "近 7 天精力" });
     expect(chart.querySelectorAll("circle[data-day]")).toHaveLength(2); expect(chart.querySelectorAll("polyline")).toHaveLength(0);
     expect(chart.textContent).toContain("回放测试源");
     expect(screen.getByText("7 天计划 180 分钟")).toBeTruthy();
@@ -92,8 +92,8 @@ describe("separate original profile surface", () => {
     expect(chart.querySelectorAll("circle[data-day]")).toHaveLength(1);
     expect(chart.querySelector("circle[data-day]")?.getAttribute("data-day")).toBe(from);
     expect(chart.textContent).toContain("45 分钟"); expect(chart.querySelectorAll("polyline")).toHaveLength(0);
-    expect(screen.queryByRole("img", { name: "近 7 天认知能量" })).toBeNull();
-    expect(screen.getByText(/近 7 天尚无精力快照/)).toBeTruthy();
+    expect(screen.queryByRole("img", { name: "近 7 天精力" })).toBeNull();
+    expect(screen.getByText(/近 7 天还没有精力记录/)).toBeTruthy();
   });
   it("replaces placeholder focus metrics with the real summary and identifies the seven-day scope", async () => {
     const original = globalThis.fetch;
@@ -105,13 +105,13 @@ describe("separate original profile surface", () => {
       return json(summary);
     }));
     mount();
-    await waitFor(() => expect(screen.getByText("连续专注打卡").parentElement?.textContent).toContain("3 天"));
-    const cumulative = screen.getByText("累积沉浸心流").parentElement!;
+    await waitFor(() => expect(screen.getByText("连续专注").parentElement?.textContent).toContain("3 天"));
+    const cumulative = screen.getByText("近 7 天专注").parentElement!;
     expect(cumulative.textContent).toContain("42.5 分钟"); expect(cumulative.textContent).toContain("近 7 天");
     expect(screen.getByRole("img", { name: "近 7 天实际专注时长" })).toBeTruthy();
   });
   it("exports a secret-free account copy from all required endpoints and includes archived microtasks", async () => {
-    mount(); await userEvent.setup().click(screen.getByRole("button", { name: "导出完整数据副本" }));
+    mount(); await userEvent.setup().click(screen.getByRole("button", { name: "导出账户数据" }));
     await waitFor(() => expect(downloadText).toHaveBeenCalledTimes(1));
     const payload = JSON.parse(vi.mocked(downloadText).mock.calls[0][1]);
     expect(payload.format).toBe("shixu-account-data"); expect(payload.data.user.id).toBe(user.id);
@@ -123,25 +123,25 @@ describe("separate original profile surface", () => {
     expect(await screen.findByText(/账户数据副本已导出/)).toBeTruthy();
   });
   it("lists current and remote devices and revokes only after a second confirmation", async () => {
-    mount(); const event = userEvent.setup(); await event.click(screen.getByRole("button", { name: "账号安全审计" }));
-    const drawer = screen.getByRole("dialog", { name: "账号安全审计" });
+    mount(); const event = userEvent.setup(); await event.click(screen.getByRole("button", { name: "登录设备" }));
+    const drawer = screen.getByRole("dialog", { name: "登录设备" });
     await within(drawer).findByText("独立 App"); expect(within(drawer).getByText("当前设备")).toBeTruthy();
-    expect(within(drawer).getAllByRole("button", { name: /撤销此设备会话/ })).toHaveLength(1);
-    await event.click(within(drawer).getByRole("button", { name: /撤销此设备会话/ }));
+    expect(within(drawer).getAllByRole("button", { name: /停止此设备续期/ })).toHaveLength(1);
+    await event.click(within(drawer).getByRole("button", { name: /停止此设备续期/ }));
     expect(requests.some(request => request.method === "DELETE")).toBe(false);
-    await event.click(within(drawer).getByRole("button", { name: "保留会话" }));
+    await event.click(within(drawer).getByRole("button", { name: "保留登录" }));
     expect(requests.some(request => request.method === "DELETE")).toBe(false);
-    await event.click(within(drawer).getByRole("button", { name: /撤销此设备会话/ }));
-    await event.click(within(drawer).getByRole("button", { name: "确认撤销会话" }));
+    await event.click(within(drawer).getByRole("button", { name: /停止此设备续期/ }));
+    await event.click(within(drawer).getByRole("button", { name: "确认停止续期" }));
     await waitFor(() => expect(within(drawer).queryByText("独立 App")).toBeNull());
     expect(requests.filter(request => request.method === "DELETE").map(request => new URL(request.url).pathname)).toEqual([`/api/v1/auth/sessions/${remoteFamily}`]);
-    expect(within(drawer).getByText(/已签发的访问令牌/)).toBeTruthy();
+    expect(within(drawer).getByText(/现有登录将在到期后失效/)).toBeTruthy();
   });
   it("removes app-blocking and online-calendar placeholders while correcting cloud privacy copy", async () => {
     mount(); await screen.findByRole("heading", { name: "真实用户" });
     expect(screen.queryByRole("button", { name: /添加应用/ })).toBeNull(); expect(screen.queryByText("外部在线日历")).toBeNull();
-    expect(screen.getByText(/日程、目标、微任务、心境与工作节律保存在当前账户的云端/)).toBeTruthy();
-    expect(screen.getByText(/界面色调、紧凑模式与编辑器草稿仅保存在当前浏览器/)).toBeTruthy();
+    expect(screen.getByText(/日程、目标、微任务、心情、作息、专注记录和提醒设置随账户保存/)).toBeTruthy();
+    expect(screen.getByText(/页面色调、紧凑模式及草稿仅保存在此浏览器/)).toBeTruthy();
   });
   it("edits the actual account in its own drawer and saves through the account API", async () => {
     mount(); await screen.findByRole("heading", { name: "真实用户" }); const event = userEvent.setup();

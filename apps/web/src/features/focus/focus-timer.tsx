@@ -50,5 +50,12 @@ export const FocusTimer = memo(function FocusTimer(props: Timing & { total: numb
     completedSegments.current.add(key);
     props.onComplete();
   }, [mode, startedAt, displayed, props.completionId, props.onComplete]);
-  return <><div className="focus-timer"><svg viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="105"/><circle cx="120" cy="120" r="105" className="timer-progress" strokeDasharray={660} strokeDashoffset={660 * (1 - Math.min(1, elapsed / total))}/></svg><div><strong role="timer" aria-label={props.resting ? "本次休息计时" : "本次专注计时"}>{formatTimer(displayed)}</strong><span>{props.resting ? "给大脑留一点恢复时间" : startedAt !== null ? "保持专注，按自己的节奏前进" : elapsed ? "已暂停 · 随时继续" : "准备好，进入专注"}</span></div></div>{mode === "countdown" && displayed === 0 && !props.resting && <Notice>计划专注时间已到。你可以继续工作、开始休息，或主动标记任务完成。</Notice>}</>;
+  const windowStart = mode === "flow" ? Math.floor(elapsed / 3600) * 60 : 0;
+  const windowMinutes = mode === "flow" ? 60 : Math.max(1, total / 60);
+  const progress = mode === "flow" ? (elapsed / 60 - windowStart) / 60 : Math.min(1, elapsed / Math.max(1, total));
+  return <><div className="focus-timer"><div><strong role="timer" aria-label={props.resting ? "本次休息计时" : "本次专注计时"}>{formatTimer(displayed)}</strong><span>{props.resting ? "休息剩余" : mode === "countdown" ? "剩余时间" : "已专注"} · 分 : 秒{startedAt === null && elapsed > 0 ? " · 已暂停" : ""}</span></div></div>
+    <div className="focus-tick-ruler" aria-hidden="true">
+      <div className="focus-ticks">{Array.from({length:61},(_,i)=><i key={i} className={i % 5 === 0 ? "major" : ""} style={{left:`${i/60*100}%`}} />)}<b style={{left:`${Math.max(0,Math.min(100,progress*100))}%`}} /></div>
+      <div className="focus-tick-labels">{Array.from({length:7},(_,i)=><span key={i}>{Math.round(windowStart+i*windowMinutes/6)}{i===6?" 分钟":""}</span>)}</div>
+    </div>{mode === "countdown" && displayed === 0 && !props.resting && <Notice>计划专注时间已到。你可以继续工作、开始休息，或主动标记任务完成。</Notice>}</>;
 });
