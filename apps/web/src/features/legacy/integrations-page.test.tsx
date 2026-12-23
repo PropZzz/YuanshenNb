@@ -26,7 +26,7 @@ function mount() {
   return render(<QueryClientProvider client={cache}><MemoryRouter initialEntries={["/integrations"]}><IntegrationsPage /><Location /></MemoryRouter></QueryClientProvider>);
 }
 async function preview(text: string) {
-  await userEvent.setup().click(screen.getByRole("button", { name: /ICS 原生/ }));
+  await userEvent.setup().click(screen.getByRole("button", { name: /ICS 日历/ }));
   fireEvent.change(screen.getByLabelText("导入日历或协同消息"), { target: { value: text } });
   await userEvent.setup().click(screen.getByRole("button", { name: "解析 ICS 文本" }));
 }
@@ -54,7 +54,7 @@ describe("pasted ICS import", () => {
     fireEvent.change(screen.getByLabelText("导入日历或协同消息"), { target: { value: "明天整理材料" } });
     expect(screen.queryByRole("button", { name: /智能解析/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /配置凭据/ })).toBeNull();
-    expect(screen.getByText(/支持保存为本机草稿或一键转入微任务录入/)).toBeTruthy();
+    expect(screen.getByText(/消息与笔记可保存为草稿/)).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "保存本机草稿" }));
     await user.click(screen.getByRole("button", { name: "手动录入为微任务" }));
     expect(JSON.parse(localStorage.getItem(localWorkspaceKey("user-a"))!).drafts).toMatchObject({ integration: "明天整理材料", microtask: "明天整理材料" });

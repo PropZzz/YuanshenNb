@@ -13,8 +13,46 @@ import kotlinx.coroutines.test.runTest
 import app.shixu.core.network.ApiResult
 import java.lang.reflect.Proxy
 import java.util.UUID
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.Retrofit
+import retrofit2.converter.kotlinx.serialization.asConverterFactory
+import okio.Buffer
 
 class AssistantRepositoryTest {
+    @Test fun `creating a conversation sends an empty JSON object through real Retrofit`() = runTest {
+        val source = FakeAssistantSource()
+        var requestBody: String? = null
+        var requests = 0
+        val client = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val outgoing = chain.request()
+            requests++
+            assertEquals("POST", outgoing.method)
+            assertEquals("/api/v1/assistant/sessions", outgoing.url.encodedPath)
+            requestBody = Buffer().also { requireNotNull(outgoing.body).writeTo(it) }.readUtf8()
+            okhttp3.Response.Builder().request(outgoing).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("OK")
+                .body(ShixuJson.json.encodeToString(source.conversation).toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+        val api = Retrofit.Builder().baseUrl("https://example.test/").client(client)
+            .addConverterFactory(ShixuJson.json.asConverterFactory("application/json".toMediaType()))
+            .build().create(AssistantApi::class.java)
+        val repository = AssistantRepository(api, flowOf(source.accounts.value), { source.capabilities() }) { _, _ -> error("no business write") }
+
+        val omittedBodyFailure = runCatching { api.createAssistantSession() }.exceptionOrNull()
+        assertTrue(omittedBodyFailure is IllegalArgumentException)
+        assertTrue(omittedBodyFailure?.message.orEmpty().contains("Body parameter value must not be null"))
+        assertEquals(0, requests)
+
+        val result = repository.createSession()
+
+        assertTrue("Expected a created conversation, got $result", result is ApiResult.Success)
+        assertEquals(source.conversation, (result as ApiResult.Success).data)
+        assertEquals(1, requests)
+        assertEquals("{}", requestBody)
+    }
+
     @Test fun `preferences and rename use generated Huma routes and requests`() = runTest {
         val source = FakeAssistantSource()
         var saved: AssistantPreferencesRequest? = null

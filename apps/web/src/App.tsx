@@ -28,7 +28,7 @@ const BluetoothPage = lazy(() => import("@/features/legacy/legacy-pages").then(m
 
 function ReferenceHashBridge(){const navigate=useNavigate();useEffect(()=>{function follow(){if(!window.location.hash.startsWith("#/"))return;const [path,query=""]=window.location.hash.slice(1).split("?");navigate(resolveReferenceRoute(path,query)??"/focus",{replace:true});}follow();window.addEventListener("hashchange",follow);return()=>window.removeEventListener("hashchange",follow);},[navigate]);return null;}
 function ReferenceAlias(){const location=useLocation();return <Navigate to={resolveReferenceRoute(location.pathname,location.search)??"/focus"} replace/>;}
-function IntegrationsSurface(){const navigate=useNavigate(),[open,setOpen]=useState(true);return <><CalendarPage/><Drawer open={open} onOpenChange={setOpen} onAfterClose={()=>navigate("/calendar",{replace:true})} title="跨平台接入与文本解析" description="MCP / 外部日历与协同消息"><Suspense fallback={<LoadingState/>}><IntegrationsPage embedded/></Suspense></Drawer></>;}
+function IntegrationsSurface(){const navigate=useNavigate(),[open,setOpen]=useState(true);return <><CalendarPage/><Drawer open={open} onOpenChange={setOpen} onAfterClose={()=>navigate("/calendar",{replace:true})} title="日历与文本导入" description="核对日历内容后导入，也可以把消息整理成微任务。"><Suspense fallback={<LoadingState/>}><IntegrationsPage embedded/></Suspense></Drawer></>;}
 
 function createQueryClient() { return new QueryClient({
   defaultOptions: {

@@ -29,7 +29,7 @@ describe("wearable energy insights", () => {
       if(request.url.includes("/planning/moods")) return json({items:[]});
       return json({items:[]});
     }));
-    mount(); await screen.findByText("今日精力节律曲线");
+    mount(); await screen.findByText("今日精力变化");
     expect(screen.queryByRole("button",{name:"让 AI 帮我减负重排"})).toBeNull();
     overloaded=true;
     await userEvent.click(screen.getByRole("button",{name:"刷新精力数据"}));
@@ -71,16 +71,16 @@ describe("wearable energy insights", () => {
   });
   it("renders only the server score, real UTC chart points and an honest baseline state", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(snapshot))); mount();
-    await screen.findByRole("heading", { name: "今日精力节律曲线" });
+    await screen.findByRole("heading", { name: "今日精力变化" });
     expect(screen.getAllByText("节律基线估算").length).toBeGreaterThan(0);
     expect(screen.getByRole("meter", { name: "个人精力电量" }).getAttribute("aria-valuenow")).toBe("37");
     const chart = screen.getByRole("img", { name: "24 小时精力预测曲线" });
     expect(chart.querySelectorAll("circle[data-hour]").length).toBe(snapshot.hourlyCurve.length);
     expect(chart.querySelector("circle[data-hour]")?.getAttribute("data-hour")).toBe(snapshot.hourlyCurve[0].hourStartAt);
-    expect(screen.getByText("尚未建立个人 HRV 基线")).toBeTruthy();
-    expect(screen.getByText(/由 Android 端采集同步/)).toBeTruthy();
+    expect(screen.getByText("暂无个人 HRV 参考值")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "数据来源" })).toBeTruthy();
     expect(screen.queryByText("穿戴实时同步中")).toBeNull();
-    expect(screen.getByText("暂无深度专注保护窗口")).toBeTruthy();
+    expect(screen.getByText("暂时没有合适的专注时段")).toBeTruthy();
   });
 
   it.each([
@@ -88,7 +88,7 @@ describe("wearable energy insights", () => {
   ] as const)("requires explicit confirmation before seeding the %s replay", async (scenario, label) => {
     const requests: Request[] = [];
     vi.stubGlobal("fetch", vi.fn(async (request: Request) => { requests.push(request); return request.method === "POST" ? json({ day: snapshot.localDay, scenario, seededCount: 12, latestEnergy: { ...snapshot, dataFreshness: "replay_demo" } } satisfies ApiComponents["ReplaySeedResponse"]) : json(snapshot); }));
-    mount(); await screen.findByRole("heading", { name: "今日精力节律曲线" }); const user = userEvent.setup();
+    mount(); await screen.findByRole("heading", { name: "今日精力变化" }); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "测试回放" }));
     const dialog = screen.getByRole("dialog"); await user.click(within(dialog).getByRole("radio", { name: new RegExp(label) }));
     expect(requests.filter(request => request.method === "POST").length).toBe(0);
@@ -176,7 +176,7 @@ describe("wearable energy insights", () => {
     await screen.findByText(/效率 92%/);
     expect(screen.getByText(/多日睡眠债 95 分钟/)).toBeTruthy();
     expect(screen.getByText(/午睡 \+30 分钟/)).toBeTruthy();
-    expect(screen.getByText(/实时心率\/热量压力 −4\.2/)).toBeTruthy();
+    expect(screen.getByText(/近期身体负担 −4.2/)).toBeTruthy();
     expect(screen.getByText(/心境软校准 -3\.5/)).toBeTruthy();
     expect(screen.getByText(/模型置信度/)).toBeTruthy();
     expect(screen.getAllByText(/03:30/).length).toBeGreaterThanOrEqual(2);

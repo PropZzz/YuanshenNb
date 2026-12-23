@@ -78,7 +78,7 @@
   --rc-header-height: 64px;
 
   /* ── 字体栈 ── */
-  --rc-font-headline: "Noto Serif SC", "Noto Serif", "Source Han Serif SC", Georgia, serif;
+  --rc-font-headline: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --rc-font-body: "Inter", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
 }
 

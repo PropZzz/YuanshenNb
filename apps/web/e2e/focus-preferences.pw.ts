@@ -60,10 +60,10 @@ test("cloud focus retries preserve the segment and explicit permission enables c
   await expect(page.getByText("专注偏好已保存", { exact: true })).toBeVisible();
   expect(preferences.defaultFocusMinutes).toBe(15); expect(preferences.quietDuringFocus).toBe(true);
   await page.getByRole("button", { name: "设置浏览器桌面提醒", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "系统偏好与设置", exact: true });
+  const drawer = page.getByRole("dialog", { name: "偏好设置", exact: true });
   await drawer.getByRole("checkbox", { name: "浏览器桌面提醒", exact: true }).check();
   expect((await notificationState()).requests).toBe(1);
-  await drawer.getByRole("button", { name: "保存并应用配置", exact: true }).click();
+  await drawer.getByRole("button", { name: "保存设置", exact: true }).click();
   await expect(drawer).toHaveCount(0); expect(preferences.browserNotificationsEnabled).toBe(true);
   const visit = async (path: string) => { await page.evaluate(path => { history.pushState({}, "", path); dispatchEvent(new PopStateEvent("popstate")); }, path); };
   await visit("/focus");

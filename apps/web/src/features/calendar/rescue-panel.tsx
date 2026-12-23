@@ -1,3 +1,4 @@
+import { RescueFlow } from "./rescue-flow";
 import { Select } from "@/components/ui/select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
@@ -56,6 +57,8 @@ export function RescuePanel({
   initialTrigger = "urgent_task",
   initialUrgentTask,
   showSidebar = true,
+  sidebarHeader,
+  energy,
   onStageChange,
 }: {
   day: string;
@@ -64,6 +67,8 @@ export function RescuePanel({
   initialTrigger?: ApiComponents["RescueTriggerReason"];
   initialUrgentTask?: ApiComponents["UrgentTaskDTO"];
   showSidebar?: boolean;
+  sidebarHeader?: React.ReactNode;
+  energy?: ApiComponents["EnergyTodayResponse"];
   onStageChange?: (plan: ApiComponents["RescueOptionPlan"] | undefined) => void;
 }) {
   const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
@@ -151,7 +156,7 @@ export function RescuePanel({
       toast.push({
         tone: "success",
         title: `已应用「${strategyLabels[result.strategy]}」`,
-        description: `共更新 ${result.appliedItems.length} 项日程，已生成可撤销快照。`,
+        description: `已调整 ${result.appliedItems.length} 项日程。`,
         action: {
           label: "撤销本次调整",
           onClick: async () => {
@@ -297,12 +302,12 @@ export function RescuePanel({
                 pending={apply.isPending}
                 onClick={() => apply.mutate()}
               >
-                <Zap size={14} /> 确认应用当前方案
+                <Zap size={14} /> 确认调整日程
               </Button>
             </div>
           </div>
 
-          <div className="rescue-option-grid" role="radiogroup" aria-label="选择救援策略">
+          <p className="notice">先查看调整内容，确认后才会更新日历。</p><div className="rescue-option-grid" role="radiogroup" aria-label="选择安排方案">
             {options.data.options.map((option, index) => (
               <button
                 key={option.strategy}
@@ -317,24 +322,24 @@ export function RescuePanel({
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="eyebrow">
-                    方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可执行" : "当前无解"}
+                    方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可安排" : "暂不可安排"}
                   </span>
-                  <span className="text-[11px] font-semibold">延后 {option.deferredCount} 项</span>
+                  <span className="text-[11px] font-semibold">改到之后 {option.deferredCount} 项</span>
                 </div>
                 <h3>{strategyLabels[option.strategy]}</h3>
                 <div className="rescue-option-metrics">
                   <span>
-                    <strong>{option.movedCount}</strong>任务位移
+                    <strong>{option.movedCount}</strong>调整时间
                   </span>
                   <span>
                     <strong>
                       {option.recoveryMinutes}
                       <small>m</small>
                     </strong>
-                    恢复缓冲
+                    休息时间
                   </span>
                   <span>
-                    <strong>{option.overdueRiskCount}</strong>逾期风险
+                    <strong>{option.overdueRiskCount}</strong>可能延期
                   </span>
                 </div>
                 <p>{option.summary}</p>
@@ -380,6 +385,7 @@ export function RescuePanel({
             </button>
           </div>
 
+          <div className="rescue-preview-column">{current && <RescueFlow plan={current} timezone={timezone} energy={energy} />}
           {showDiffList && current && (
             <div className="rescue-diff">
               {current.diffItems.length === 0 ? (
@@ -399,12 +405,13 @@ export function RescuePanel({
               )}
             </div>
           )}
+          </div>
         </section>
       )}
 
       {/* Collapsible Context Rail */}
       {showSidebar && (
-        <aside className="rescue-sidebar">
+        <aside className="rescue-sidebar">{sidebarHeader}
           <section className="surface-card rescue-summary">
             <div className="flex items-start gap-2.5">
               <span className="rescue-icon">
@@ -417,8 +424,8 @@ export function RescuePanel({
             </div>
             <div className="rescue-explanation">
               <ShieldCheck size={15} />
-              <strong>所有重排，先比较再确认</strong>
-              <p>固定会议与保护日程不会被静默移动。方案由服务端计算，确认后生成可撤销快照。</p>
+              <strong>先比较，再决定是否调整</strong>
+              <p>固定会议和专注安排会保留。确认后可撤销本次调整。</p>
             </div>
             <div className="rescue-strategies">
               {Object.entries(strategyLabels).map(([key, label], index) => (
@@ -434,9 +441,7 @@ export function RescuePanel({
             <Button variant="secondary" className="w-full" onClick={() => setOpen(true)}>
               <Sparkles size={15} /> 计算并比较救援方案
             </Button>
-            <p className="rescue-footnote">
-              <LockKeyhole size={12} /> 预览不会修改任何日程
-            </p>
+            <p className="rescue-footnote"><LockKeyhole size={12} /> 选择方案后可先查看具体变更</p>
           </section>
 
           <section className="surface-card p-5">
@@ -482,11 +487,11 @@ export function RescuePanel({
         onOpenChange={value => {
           if (!value) closeDrawer();
         }}
-        title="日程救援决策台"
+        title="调整日程安排"
         description={
           options.data
-            ? "可在时间地图顶部横栏切换 A/B/C 三套方案并直接预览幽灵对比。"
-            : "填写紧急任务目标与硬截止，提交后再分析冲突。"
+            ? "选择方案并查看具体变化，确认后才会调整日历。"
+            : "填写紧急任务和最晚完成时间，查看可行安排。"
         }
         width={options.data ? 960 : 480}
         className={`calendar-drawer calendar-rescue-drawer ${options.data ? "has-options" : ""}`}
@@ -642,7 +647,7 @@ export function RescuePanel({
           <section className="calendar-rescue-comparison">
             <header>
               <span className="eyebrow">日程救援</span>
-              <h2>3 种智能救援策略权衡矩阵</h2>
+              <h2>选择一种安排</h2>
               <p>
                 {request?.urgentTask?.title ??
                   (triggerReason === "wearable_fatigue" ? "疲劳恢复与精力保护" : "会议后的负荷调整")}
@@ -662,31 +667,32 @@ export function RescuePanel({
                   }}
                 >
                   <span className="eyebrow">
-                    方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可执行" : "当前无解"}
+                    方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可安排" : "暂不可安排"}
                   </span>
                   <h3>{strategyLabels[option.strategy]}</h3>
                   <div className="rescue-option-metrics">
                     <span>
-                      <strong>{option.movedCount}</strong>任务位移
+                      <strong>{option.movedCount}</strong>调整时间
                     </span>
                     <span>
                       <strong>
                         {option.recoveryMinutes}
                         <small>m</small>
                       </strong>
-                      恢复缓冲
+                      休息时间
                     </span>
                     <span>
-                      <strong>{option.overdueRiskCount}</strong>逾期风险
+                      <strong>{option.overdueRiskCount}</strong>可能延期
                     </span>
                   </div>
                   <p>{option.summary}</p>
                 </button>
               ))}
             </div>
+            {current && <RescueFlow plan={current} timezone={timezone} energy={energy} />}
             {current && (
               <div className="rescue-diff">
-                <h3>执行前后差异 · {strategyLabels[current.strategy]}</h3>
+                <h3>调整前后 · {strategyLabels[current.strategy]}</h3>
                 {current.diffItems.length === 0 ? (
                   <p className="notice">此方案没有需要调整的日程。</p>
                 ) : (
@@ -707,7 +713,7 @@ export function RescuePanel({
             <InlineError error={apply.error} />
             <div className="form-actions">
               <Button variant="outline" onClick={() => setOpen(false)} disabled={apply.isPending}>
-                在时间地图中预览幽灵对比
+                在日历中预览
               </Button>
               <Button
                 variant="secondary"
@@ -715,7 +721,7 @@ export function RescuePanel({
                 pending={apply.isPending}
                 onClick={() => apply.mutate()}
               >
-                确认应用当前方案
+                确认调整日程
               </Button>
             </div>
           </section>
@@ -728,7 +734,7 @@ export function RescuePanel({
           if (!value && !undoById.isPending) setUndoId(undefined);
         }}
         title="撤销这次日程调整？"
-        description="服务端将检查快照后的日程是否被修改。存在后续改动时会阻止撤销，避免覆盖你的安排。"
+        description="如果这些日程之后又被修改，将无法撤销，以免覆盖你新做的安排。"
         className="calendar-drawer"
       >
         <InlineError error={undoById.error} />

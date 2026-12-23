@@ -41,7 +41,7 @@ export function TeamTimeMap({ members, day, timezone, onQuickPlan }: { members: 
   return <div className="team-time-map">
     <div className="team-map-legend" aria-label="共享安排图例">
       <span><i className="busy" />忙碌</span><span><i className="focus_shield" />深度专注保护</span><span><i className="soft_busy" />可协商安排</span>
-      {onQuickPlan && <span className="team-map-legend-hint">点击时间刻度或空白轨道可发起排会</span>}
+      {onQuickPlan && <span className="team-map-legend-hint">点击空白时间可安排会议</span>}
     </div>
     <div ref={scroll} className="team-map-scroll" role="region" tabIndex={0} aria-label="横向滚动查看全天共享安排">
       <table className="team-map-table" aria-label="成员共享日程时间轴" style={{ width: timelineWidth + 136 }}>

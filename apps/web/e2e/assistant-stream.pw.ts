@@ -155,9 +155,9 @@ test("assistant WS refresh preserves drafts, live SSE and provider form edits", 
     finish.resolve();
     await expect(panel.getByText("完整回复已保存", {exact:true})).toBeVisible();
     await panel.getByRole("button", {name:"选择对话",exact:true}).click();
-    await expect(panel.getByRole("menuitemradio", {name:/其他设备的新会话/})).toHaveCount(1);
-    await expect(panel.getByRole("menuitemradio", {name:/流式测试/})).toHaveAttribute("aria-checked", "true");
-    await panel.getByRole("menuitemradio", {name:/流式测试/}).click();
+    await expect(page.getByRole("menuitemradio", {name:/其他设备的新会话/})).toHaveCount(1);
+    await expect(page.getByRole("menuitemradio", {name:/流式测试/})).toHaveAttribute("aria-checked", "true");
+    await page.getByRole("menuitemradio", {name:/流式测试/}).click();
     await input.fill("流完成后的未发送草稿");
     fixture.setRemoteMessages([response.userMessage,response.assistantMessage,message("remote-second","assistant","跨端新增回复")]);
     await fixture.update("messages");
@@ -165,16 +165,16 @@ test("assistant WS refresh preserves drafts, live SSE and provider form edits", 
     await expect(input).toHaveValue("流完成后的未发送草稿");
 
     await panel.getByRole("button",{name:"AI API 设置",exact:true}).click();
-    await panel.getByRole("menuitem", {name:"管理全部 API 与习惯设置…",exact:true}).click();
-    const settings = page.getByRole("dialog", {name:"AI 模型与 API 调配",exact:true});
+    await page.getByRole("menuitem", {name:"管理全部 API 与习惯设置…",exact:true}).click();
+    const settings = page.getByRole("dialog", {name:"AI 助手设置",exact:true});
     await settings.getByLabel("配置名称", {exact:true}).fill("尚未保存的配置字段");
-    await settings.getByLabel("API Key",{exact:true}).fill("fixture-unsaved-secret");
+    await settings.getByLabel("服务密钥（API Key）",{exact:true}).fill("fixture-unsaved-secret");
     const beforeProvider = fixture.reads.providerReads, beforeCapabilities = fixture.reads.capabilityReads;
     await fixture.update("providers");
     await expect.poll(() => fixture.reads.providerReads).toBeGreaterThan(beforeProvider);
     await expect.poll(() => fixture.reads.capabilityReads).toBeGreaterThan(beforeCapabilities);
     await expect(settings.getByLabel("配置名称",{exact:true})).toHaveValue("尚未保存的配置字段");
-    await expect(settings.getByLabel("API Key",{exact:true})).toHaveValue("fixture-unsaved-secret");
+    await expect(settings.getByLabel("服务密钥（API Key）",{exact:true})).toHaveValue("fixture-unsaved-secret");
     await settings.getByRole("button",{name:"关闭",exact:true}).click();
     await expect(input).toHaveValue("流完成后的未发送草稿");
     expect(fixture.streamRequests).toHaveLength(1); expect(fixture.businessWrites).toEqual([]); expect(fixture.errors).toEqual([]);

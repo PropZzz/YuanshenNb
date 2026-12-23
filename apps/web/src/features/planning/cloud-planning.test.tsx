@@ -31,7 +31,7 @@ describe("cloud planning reliability", () => {
     mount(task ? <MicrotasksPage /> : <GoalsPage />, task ? "/microtasks?panel=new" : "/goals?panel=new");
     const user = userEvent.setup(), drawer = screen.getByRole("dialog"), label = task ? "任务标题" : "目标名称";
     await user.type(within(drawer).getByLabelText(label), "响应异常时保留我的输入");
-    await user.click(within(drawer).getByRole("button", { name: task ? "保存到云端" : "保存目标到云端" }));
+    await user.click(within(drawer).getByRole("button", { name: task ? "保存" : "保存目标" }));
     expect(await within(drawer).findByRole("alert")).toHaveTextContent("云端响应无法确认");
     expect(within(drawer).getByLabelText(label)).toHaveValue("响应异常时保留我的输入");
     expect(screen.queryByText(task ? "微任务已保存 · 云端" : "目标已保存 · 云端")).toBeNull();
@@ -42,14 +42,14 @@ describe("cloud planning reliability", () => {
     const records = task ? server.tasks : server.goals; records[0].userId = "foreign-owner";
     mount(task ? <MicrotasksPage /> : <GoalsPage />);
     expect(await screen.findByRole("alert")).toHaveTextContent("云端响应无法确认");
-    expect(screen.queryByText("其他账户的私人记录")).toBeNull(); expect(screen.queryByText(task ? "还没有微任务" : "还没有战略目标")).toBeNull();
+    expect(screen.queryByText("其他账户的私人记录")).toBeNull(); expect(screen.queryByText(task ? "还没有微任务" : "还没有目标")).toBeNull();
     expect(screen.getByRole("button", { name: task ? "重试加载微任务" : "重试加载目标" })).toBeTruthy();
   });
   it("keeps failed create input and never announces success", async () => {
     vi.stubGlobal("fetch", vi.fn(async (request: Request) => request.method === "POST" ? json({ status: 503, detail: "云端暂时无法保存" }, 503) : server.fetch(request)));
     mount(<MicrotasksPage />, "/microtasks?panel=new"); const user = userEvent.setup(), drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("任务标题"), "不可丢失的输入");
-    await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
+    await user.click(within(drawer).getByRole("button", { name: "保存" }));
     expect(await within(drawer).findByRole("alert")).toHaveTextContent("云端暂时无法保存");
     expect(within(drawer).getByLabelText("任务标题")).toHaveValue("不可丢失的输入");
     expect(screen.queryByText("微任务已保存 · 云端")).toBeNull();
@@ -58,7 +58,7 @@ describe("cloud planning reliability", () => {
     mount(<MicrotasksPage />, "/microtasks?panel=new"); const user = userEvent.setup(), drawer = screen.getByRole("dialog");
     await user.type(within(drawer).getByLabelText("任务标题"), "联网后确认");
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
-    await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
+    await user.click(within(drawer).getByRole("button", { name: "保存" }));
     expect(await within(drawer).findByRole("alert")).toHaveTextContent("离线"); expect(server.writes).toHaveLength(0);
     expect(within(drawer).getByLabelText("任务标题")).toHaveValue("联网后确认");
   });
@@ -100,15 +100,15 @@ describe("cloud planning reliability", () => {
   });
   it("creates, clears goal deadline, toggles a milestone, and confirms deletion", async () => {
     mount(<GoalsPage />); const user = userEvent.setup(); await user.click(screen.getByRole("button", { name: "新建目标" })); let drawer = screen.getByRole("dialog");
-    await user.type(within(drawer).getByLabelText("目标名称"), "云目标"); await user.type(within(drawer).getByLabelText("里程碑清单（每行一项）"), "里程碑一"); fireEvent.change(within(drawer).getByLabelText("截止日期"), { target: { value: "2026-12-20" } }); await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); await screen.findByRole("heading", { name: "云目标" }); await user.click(screen.getByRole("checkbox")); await waitFor(() => expect(server.goals[0].steps[0].completed).toBe(true)); await user.click(screen.getByRole("button", { name: "目标详情" })); drawer = screen.getByRole("dialog"); fireEvent.change(within(drawer).getByLabelText("截止日期"), { target: { value: "" } }); await user.click(within(drawer).getByRole("button", { name: "保存目标到云端" })); await waitFor(() => expect(server.goals[0].deadline).toBeNull()); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.type(within(drawer).getByLabelText("目标名称"), "云目标"); await user.type(within(drawer).getByLabelText("执行步骤（每行一项）"), "里程碑一"); fireEvent.change(within(drawer).getByLabelText("截止日期"), { target: { value: "2026-12-20" } }); await user.click(within(drawer).getByRole("button", { name: "保存目标" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull()); await screen.findByRole("heading", { name: "云目标" }); await user.click(screen.getByRole("checkbox")); await waitFor(() => expect(server.goals[0].steps[0].completed).toBe(true)); await user.click(screen.getByRole("button", { name: "目标详情" })); drawer = screen.getByRole("dialog"); fireEvent.change(within(drawer).getByLabelText("截止日期"), { target: { value: "" } }); await user.click(within(drawer).getByRole("button", { name: "保存目标" })); await waitFor(() => expect(server.goals[0].deadline).toBeNull()); await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(screen.getByRole("button", { name: "目标详情" })); drawer = screen.getByRole("dialog"); await user.click(within(drawer).getByRole("button", { name: "删除目标" })); expect(server.goals).toHaveLength(1); await user.click(within(drawer).getByRole("button", { name: "确认删除目标" })); await waitFor(() => expect(server.goals).toHaveLength(0));
-    expect(await screen.findByText("目标已删除 · 云端")).toBeTruthy();
+    expect(await screen.findByText("目标已删除")).toBeTruthy();
   });
   it("edits goal association, restores completion, archives and restores a cloud task", async () => {
     server.goals.push({ id: "cloud-goal", userId: "local-user", title: "关联目标", description: "", deadline: null, priority: "P1", steps: [], createdAt: "2026-12-04T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z" });
     mount(<MicrotasksPage />, "/microtasks?panel=new"); const user = userEvent.setup(); let drawer = screen.getByRole("dialog");
-    await user.type(within(drawer).getByLabelText("任务标题"), "完整生命周期"); await selectOption(user, within(drawer).getByLabelText("关联目标"), "cloud-goal"); await user.click(within(drawer).getByRole("button", { name: "保存到云端" }));
+    await user.type(within(drawer).getByLabelText("任务标题"), "完整生命周期"); await selectOption(user, within(drawer).getByLabelText("关联目标"), "cloud-goal"); await user.click(within(drawer).getByRole("button", { name: "保存" }));
     await user.click(await screen.findByRole("button", { name: "查看微任务：完整生命周期" })); drawer = screen.getByRole("dialog"); await user.click(within(drawer).getByRole("button", { name: "标记完成" })); await user.click(await within(drawer).findByRole("button", { name: "恢复待处理" })); await waitFor(() => expect(server.tasks[0].completed).toBe(false));
     await user.click(within(drawer).getByRole("button", { name: "编辑" })); await selectOption(user, within(drawer).getByLabelText("关联目标"), ""); await user.click(within(drawer).getByRole("button", { name: "保存修改" })); await waitFor(() => expect(server.tasks[0].goalId).toBeNull());
     await user.click(await within(drawer).findByRole("button", { name: "标记完成" })); await waitFor(() => expect(server.tasks[0].completed).toBe(true)); await user.click(within(drawer).getByRole("button", { name: "关闭" })); await user.click(await screen.findByRole("button", { name: "归档" })); await waitFor(() => expect(server.tasks[0].archived).toBe(true));
@@ -116,7 +116,7 @@ describe("cloud planning reliability", () => {
   });
   it("preserves cloud task identity and completion when editing an existing task", async () => {
     await server.fetch(new Request("http://localhost/api/v1/microtasks", { method: "POST", body: JSON.stringify({ title: "编辑已完成任务", completed: true, archived: false, durationMinutes: 5 }) }));
-    mount(<MicrotasksPage />); const user = userEvent.setup(); await user.click(await screen.findByRole("button", { name: "查看微任务：编辑已完成任务" })); const drawer = screen.getByRole("dialog"); await user.click(within(drawer).getByRole("button", { name: "编辑" })); await user.type(within(drawer).getByLabelText("任务描述"), "已完成的真实修改"); await user.click(within(drawer).getByRole("button", { name: "保存修改" }));
+    mount(<MicrotasksPage />); const user = userEvent.setup(); await user.click(await screen.findByRole("button", { name: "查看微任务：编辑已完成任务" })); const drawer = screen.getByRole("dialog"); await user.click(within(drawer).getByRole("button", { name: "编辑" })); await user.type(within(drawer).getByLabelText("备注（选填）"), "已完成的真实修改"); await user.click(within(drawer).getByRole("button", { name: "保存修改" }));
     await waitFor(() => expect(server.tasks[0]).toMatchObject({ completed: true, description: "已完成的真实修改" })); expect(server.tasks).toHaveLength(1);
   });
   it("submits batch completion and preserves calendar?new handoff", async () => {
@@ -200,12 +200,12 @@ describe("cloud planning reliability", () => {
   });
   it("never imports old guest records and blocks guest writes without the network", async () => {
     useAuthStore.getState().enterGuestPreview(); localStorage.setItem(localWorkspaceKey("guest-preview"), JSON.stringify({ version: 1, tasks: [makeLocalTask({ title: "游客旧记录", duration: 5, priority: "P1", load: "low" })], goals: [], drafts: {} }));
-    mount(<MicrotasksPage />, "/microtasks?panel=new"); const user = userEvent.setup(), drawer = screen.getByRole("dialog"); expect(screen.queryByText(/发现.*旧本机/)).toBeNull(); await user.type(within(drawer).getByLabelText("任务标题"), "游客不可写入"); await user.click(within(drawer).getByRole("button", { name: "保存到云端" })); expect(await within(drawer).findByRole("alert")).toHaveTextContent(/游客|只读/); expect(server.writes).toHaveLength(0);
+    mount(<MicrotasksPage />, "/microtasks?panel=new"); const user = userEvent.setup(), drawer = screen.getByRole("dialog"); expect(screen.queryByText(/发现.*旧本机/)).toBeNull(); await user.type(within(drawer).getByLabelText("任务标题"), "游客不可写入"); await user.click(within(drawer).getByRole("button", { name: "保存" })); expect(await within(drawer).findByRole("alert")).toHaveTextContent(/游客|只读/); expect(server.writes).toHaveLength(0);
   });
   it("discards a delayed write response after switching accounts and keeps B cache clean", async () => {
     let finish!: () => void;
     vi.stubGlobal("fetch", vi.fn(async (request: Request) => request.method === "POST" ? new Promise<Response>(resolve => { finish = () => resolve(json({ id: "private-A", title: "账号A的保存结果" }, 201)); }) : server.fetch(request)));
-    const client = mount(<MicrotasksPage />, "/microtasks?panel=new"), user = userEvent.setup(), drawer = screen.getByRole("dialog"); await user.type(within(drawer).getByLabelText("任务标题"), "账号A的保存结果"); await user.click(within(drawer).getByRole("button", { name: "保存到云端" })); await waitFor(() => expect(finish).toBeTypeOf("function"));
+    const client = mount(<MicrotasksPage />, "/microtasks?panel=new"), user = userEvent.setup(), drawer = screen.getByRole("dialog"); await user.type(within(drawer).getByLabelText("任务标题"), "账号A的保存结果"); await user.click(within(drawer).getByRole("button", { name: "保存" })); await waitFor(() => expect(finish).toBeTypeOf("function"));
     act(() => { const state = useAuthStore.getState(); state.setSession("other", { ...state.user!, id: "B" }); }); await act(async () => finish()); expect(screen.queryByText("微任务已保存 · 云端")).toBeNull(); expect(screen.queryByDisplayValue("账号A的保存结果")).toBeNull(); expect(JSON.stringify(client.getQueryCache().findAll({ queryKey: ["microtasks", "B"] }).map(query => query.state.data))).not.toContain("账号A的保存结果");
   });
 });

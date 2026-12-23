@@ -41,6 +41,20 @@ class AssistantViewModelTest {
         assertFalse(vm.state.value.sending)
     }
 
+    @Test fun `session request rejection shows actual error without blaming the configured model`() = runTest(dispatcher) {
+        val source = FakeAssistantSource().apply {
+            createFailure = ApiResult.HttpError(400, null, "请求体必须是 JSON 对象")
+        }
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle(); vm.setText("你好"); vm.send(); advanceUntilIdle()
+        assertTrue(vm.state.value.error.orEmpty().contains("请求体必须是 JSON 对象"))
+        assertTrue(vm.state.value.error.orEmpty().contains("HTTP 400"))
+        assertEquals(AssistantRecovery.RETRY, vm.state.value.recovery)
+        assertEquals("你好", vm.state.value.text)
+        assertEquals(0, source.sendCalls)
+        assertFalse(vm.state.value.sending)
+    }
+
     @Test fun `quick setup tests key before enabling and clears transient secret after save`() = runTest(dispatcher) {
         val source = FakeAssistantSource()
         val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
@@ -557,7 +571,8 @@ internal class FakeAssistantSource : AssistantDataSource {
     }
     override suspend fun sessions() = ApiResult.Success(AssistantSessionListResponse(listOf(conversation)))
     var failCreate = false
-    override suspend fun createSession(): ApiResult<AssistantSessionDTO> = if (failCreate) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(conversation)
+    var createFailure: ApiResult<Nothing>? = null
+    override suspend fun createSession(): ApiResult<AssistantSessionDTO> = createFailure ?: if (failCreate) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(conversation)
     override suspend fun deleteSession(id: UUID) = ApiResult.Success(Unit)
     override suspend fun messages(id: UUID) = ApiResult.Success(AssistantMessageListResponse(listOf(if (oldHistory) history.copy(createdAt = OffsetDateTime.now().minusMinutes(10)) else history)))
     override suspend fun send(id: UUID, request: AssistantSendMessageRequest): ApiResult<AssistantSendMessageResponse> { sendCalls++; sent = request; sendDelay?.let { withContext(NonCancellable) { it.await() } }; return if (failSend) ApiResult.NetworkError(java.io.IOException("offline"), true) else ApiResult.Success(AssistantSendMessageResponse(listOf(proposal), message, emptyList(), message.copy(id = UUID.randomUUID(), role = AssistantMessageDTO.Role.user))) }

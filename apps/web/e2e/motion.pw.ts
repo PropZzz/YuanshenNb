@@ -105,7 +105,7 @@ test('command actions return keyboard focus after animated and reduced-motion di
  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   await page.emulateMedia({ reducedMotion }); await page.goto('/calendar');
   const origin = page.locator('#main-content');
-  for (const [command, title] of [['打开系统偏好', '系统偏好与设置'], ['查看快捷键速查', '快捷键速查'], ['切换账户', '切换账户']]) {
+  for (const [command, title] of [['打开系统偏好', '偏好设置'], ['查看快捷键速查', '快捷键速查'], ['切换账户', '切换账户']]) {
    await origin.focus(); await page.keyboard.press('Control+k');
    const commands = page.getByRole('dialog', { name: '全局命令' });
    await commands.getByLabel('搜索命令').fill(command); await page.keyboard.press('Enter');
@@ -169,7 +169,7 @@ test('mobile drawer follows the pointer, settles, cancels and dismisses from its
  test.skip(info.project.name!=='mobile','Bottom-sheet gesture coverage');
  const {writes,errors}=await prepare(page);await page.goto('/calendar');
  const trigger=page.getByRole('button',{name:'设置',exact:true});await trigger.click();
- const drawer=page.getByRole('dialog',{name:'系统偏好与设置'}),handle=drawer.locator('.drawer-grab-zone');
+ const drawer=page.getByRole('dialog',{name:'偏好设置'}),handle=drawer.locator('.drawer-grab-zone');
  await expect(drawer).toHaveAttribute('data-motion-state','open');
  const top=(await drawer.boundingBox())!.y,box=(await handle.boundingBox())!;
  await page.mouse.move(box.x+box.width/2,box.y+12);await page.mouse.down();
@@ -476,7 +476,7 @@ test('secondary handoffs retain the draft and interrupted drawers settle without
  await expect(page.getByRole('dialog')).toBeAttached();
  await page.keyboard.press('Escape');
  await page.evaluate(()=>(document.querySelector('.topbar-actions button[aria-label="设置"]') as HTMLButtonElement).click());
- await expect(page.getByRole('dialog',{name:'系统偏好与设置'})).toHaveAttribute('data-motion-state','open');
+ await expect(page.getByRole('dialog',{name:'偏好设置'})).toHaveAttribute('data-motion-state','open');
  await page.keyboard.press('Escape');await expect(page.getByRole('dialog')).toHaveCount(0);
  expect(await page.locator('.dialog-overlay').count()).toBe(0);
  expect(await page.locator('body').getAttribute('data-scroll-locked')).toBeNull();
@@ -490,7 +490,7 @@ test('slow-motion frames preserve opaque surfaces and symmetric entry and exit',
   Element.prototype.animate=function(...args:Parameters<typeof animate>){const animation=animate.apply(this,args);animation.updatePlaybackRate(.1);return animation;};
  });
  await page.goto('/calendar');await page.getByRole('button',{name:'设置',exact:true}).click();
- const panel=page.getByRole('dialog',{name:'系统偏好与设置'});
+ const panel=page.getByRole('dialog',{name:'偏好设置'});
  await expect(panel).toHaveAttribute('data-motion-state','opening');
  const output=path.resolve('.impeccable/review/web-motion');await mkdir(output,{recursive:true});
  for(const progress of [.15,.5,.85]){

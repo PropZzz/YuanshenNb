@@ -57,7 +57,7 @@ it("marks a pending health check as reconnecting even while realtime says connec
 it("switches an authenticated connection to offline and back with network events", async () => {
   mount(); await screen.findByText("实时同步已连接");
   act(() => { online = false; window.dispatchEvent(new Event("offline")); });
-  expect(screen.getByText("已离线 · 只读缓存")).toBeTruthy(); expectState("is-offline");
+  expect(screen.getByText("离线")).toBeTruthy(); expectState("is-offline");
   act(() => { online = true; window.dispatchEvent(new Event("online")); });
   await screen.findByText("实时同步已连接"); expectState("is-connected");
 });
@@ -67,7 +67,7 @@ it("marks a failed health check as offline even with an open realtime connection
 });
 it("keeps guest preview neutral with no network calls, including when offline", () => {
   online = false; useAuthStore.getState().enterGuestPreview(); mount();
-  expect(screen.getByText("游客只读预览")).toBeTruthy(); expectState("is-neutral"); expect(fetch).not.toHaveBeenCalled();
+  expect(screen.getByText("游客")).toBeTruthy(); expectState("is-neutral"); expect(fetch).not.toHaveBeenCalled();
 });
 it("keeps the locked authentication backdrop neutral without health requests", () => {
   mount("/login", true); expect(screen.getByText("等待登录验证")).toBeTruthy(); expectState("is-neutral"); expect(fetch).not.toHaveBeenCalled();
@@ -103,7 +103,7 @@ async function command(search: string) {
 it("preserves all fifteen navigation commands and supports keyword searches for actions", async () => {
   mount(); fireEvent.keyDown(document.body, { key: "k", metaKey: true });
   const results = screen.getByRole("listbox", { name: "命令结果" });
-  for (const label of ["专注", "智能日历", "情绪与能量", "微任务", "目标", "团队", "智能复盘", "接入与诊断", "我的", "跨平台接入", "蓝牙设备", "账户设置", "新增日程", "查看日程救援方案", "快速捕获微任务"]) {
+  for (const label of ["专注", "智能日历", "情绪与能量", "微任务", "目标", "团队", "智能复盘", "连接与设备", "我的", "日历与文本导入", "蓝牙设备", "账户设置", "新增日程", "查看日程救援方案", "快速捕获微任务"]) {
     expect(within(results).getByText(label, { exact: true, selector: "span" })).toBeTruthy();
   }
   fireEvent.change(screen.getByRole("textbox", { name: "搜索命令" }), { target: { value: "theme" } });
@@ -111,8 +111,8 @@ it("preserves all fifteen navigation commands and supports keyword searches for 
   expect(within(results).getByRole("option", { name: /切换深色.*浅色外观/ })).toBeTruthy();
 });
 it("executes the preferences action from the command keyboard selection", async () => {
-  mount(); await command("打开系统偏好");
-  expect(await screen.findByRole("dialog", { name: "系统偏好与设置" })).toBeTruthy();
+  mount(); await command("打开偏好设置");
+  expect(await screen.findByRole("dialog", { name: "偏好设置" })).toBeTruthy();
 });
 it("keeps arrow selection and Enter navigation available for route commands", async () => {
   mount(); fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
@@ -199,7 +199,7 @@ it("opens shortcut help from its command action", async () => {
   expect(await screen.findByRole("dialog", { name: "快捷键速查" })).toBeTruthy();
 });
 it.each([
-  ["打开系统偏好", "系统偏好与设置"],
+  ["打开偏好设置", "偏好设置"],
   ["查看快捷键速查", "快捷键速查"],
   ["切换账户", "切换账户"],
 ])("returns keyboard focus to the command trigger after %s closes", async (search, title) => {

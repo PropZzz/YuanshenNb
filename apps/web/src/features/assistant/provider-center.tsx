@@ -21,7 +21,7 @@ export const providerPresets: { label: string; config: ProviderConfig }[] = [
 ];
 
 export function AIProviderDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }} title="AI 模型与 API 调配" description="个人配置优先生效；切回系统默认后使用服务端提供的模型。" className="assistant-provider-dialog" wide>{open && <AIProviderCenter />}</Dialog>;
+  return <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }} title="AI 助手设置" description="可连接自己的 AI 服务，也可以使用系统默认服务。" className="assistant-provider-dialog" wide>{open && <AIProviderCenter />}</Dialog>;
 }
 export function AIProviderCenter() {
   const identity = useAssistantIdentity();
@@ -56,10 +56,10 @@ function ProviderWorkspace() {
   }
   return <div className="assistant-provider-center">
     <AssistantPreferencesCard />
-    <div className="assistant-provider-summary"><div><strong>{providers.isPending ? "正在读取模型配置" : providers.isError ? "模型配置暂不可用" : providers.data?.configSource === "user_profile" ? "正在使用个人配置" : providers.data?.configSource === "system_default" ? "正在使用系统默认" : "尚未配置 AI"}</strong><p>密钥只在本次输入时显示，保存后仅返回掩码。模型只生成建议，执行前由你确认。</p></div><Button variant="outline" disabled={busy || !providers.isSuccess} onClick={() => command.mutate({ kind: "system" })}>切回系统默认</Button></div>
+    <div className="assistant-provider-summary"><div><strong>{providers.isPending ? "正在读取模型配置" : providers.isError ? "模型配置暂不可用" : providers.data?.configSource === "user_profile" ? "正在使用个人配置" : providers.data?.configSource === "system_default" ? "正在使用系统默认" : "尚未配置 AI"}</strong><p>保存后密钥会隐藏。AI 建议需经你确认才会执行。</p></div><Button variant="outline" disabled={busy || !providers.isSuccess} onClick={() => command.mutate({ kind: "system" })}>切回系统默认</Button></div>
     {providers.isPending && <p role="status">正在读取个人配置…</p>}
     {providers.isError && <div><InlineError error={providers.error} /><Button variant="outline" onClick={() => void providers.refetch()}>重新读取配置</Button></div>}
-    {providers.data && !providers.data.systemDefaultAvailable && <p className="assistant-muted">服务端暂未提供默认模型，可添加自己的 API。</p>}
+    {providers.data && !providers.data.systemDefaultAvailable && <p className="assistant-muted">系统默认服务暂不可用，可以连接自己的 AI 服务。</p>}
     <div className="assistant-provider-list-heading"><h3>个人模型配置</h3><Button aria-label="添加模型配置" disabled={busy || !providers.isSuccess} onClick={() => reset()}><Plus size={16} aria-hidden="true" />添加模型配置</Button></div>
     {providers.isSuccess && providers.data.items.length === 0 && <p className="assistant-muted">还没有个人模型配置，点击“添加模型配置”选择模板。</p>}
     <ul className="assistant-provider-list" aria-label="已保存模型配置">{providers.data?.items.map(item => <li key={item.id} data-active={item.isActive}>
@@ -67,7 +67,7 @@ function ProviderWorkspace() {
         {item.supportsVision && <span className="badge badge-info">图文</span>}
         {item.supportsAudio && <span className="badge badge-info">语音</span>}
         {!item.supportsVision && !item.supportsAudio && <span className="badge">纯文本</span>}
-        {item.asrBaseUrl && item.asrModel && item.asrApiKeyMask && <span className="badge badge-info">ASR</span>}
+        {item.asrBaseUrl && item.asrModel && item.asrApiKeyMask && <span className="badge badge-info">语音转文字</span>}
       </div></div>
       <div className="assistant-actions"><Button size="sm" variant="outline" disabled={busy || item.isActive} onClick={() => command.mutate({ kind: "activate", id: item.id })}>启用</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`编辑 ${item.name}`} onClick={() => edit(item)}>编辑</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`测试 ${item.name}`} onClick={() => test.mutate({ providerId: item.id })}>测试</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`删除 ${item.name}`} onClick={() => setDeleting(item.id)}>删除</Button></div>
       {deleting === item.id && <div className="assistant-actions assistant-provider-delete"><span>删除后将回退系统默认，确认删除？</span><Button variant="danger" size="sm" disabled={busy} onClick={() => command.mutate({ kind: "delete", id: item.id }, { onSuccess: () => { setDeleting(undefined); if (editing === item.id) reset(providerPresets[0].config, false); } })}>确认删除配置</Button><Button size="sm" variant="ghost" onClick={() => setDeleting(undefined)}>保留</Button></div>}
@@ -78,20 +78,20 @@ function ProviderWorkspace() {
       <fieldset disabled={busy} className="assistant-form-fields assistant-provider-fields">
         <label className="field">配置名称<input required maxLength={100} value={form.name} onChange={event => patch({ name: event.target.value })} /></label>
         <label className="field">接口协议<Select variant="default" value={form.providerKind} onValueChange={value => patch({ providerKind: value as ProviderConfig["providerKind"] })} options={[{ value: "gemini", label: "Gemini 原生" }, { value: "openai_compat", label: "OpenAI 兼容" }]} /></label>
-        <label className="field assistant-provider-field-wide">Base URL<input required type="url" autoComplete="off" spellCheck={false} value={form.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></label>
-        <label className="field assistant-provider-field-wide">Model / Endpoint ID<input required maxLength={200} value={form.model} onChange={event => patch({ model: event.target.value })} /><small>示例可修改；豆包填写控制台中的模型或接入点 ID。</small></label>
-        <ProviderSecretField label="API Key" value={form.apiKey ?? ""} visible={keyVisible} onToggle={() => setKeyVisible(value => !value)} placeholder={editing ? `${mask} · 留空保留原密钥` : "输入服务商密钥"} onChange={apiKey => patch({ apiKey })} />
+        <label className="field assistant-provider-field-wide">服务地址<input required type="url" autoComplete="off" spellCheck={false} value={form.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></label>
+        <label className="field assistant-provider-field-wide">模型名称或接入点 ID<input required maxLength={200} value={form.model} onChange={event => patch({ model: event.target.value })} /><small>示例可修改；豆包填写控制台中的模型或接入点 ID。</small></label>
+        <ProviderSecretField label="服务密钥（API Key）" value={form.apiKey ?? ""} visible={keyVisible} onToggle={() => setKeyVisible(value => !value)} placeholder={editing ? `${mask} · 留空保留原密钥` : "输入服务商密钥"} onChange={apiKey => patch({ apiKey })} />
         <div className="assistant-actions assistant-provider-field-wide assistant-provider-options"><label><input type="checkbox" checked={!!form.supportsVision} onChange={event => patch({ supportsVision: event.target.checked })} />支持图片</label><label><input type="checkbox" checked={!!form.supportsAudio} onChange={event => patch({ supportsAudio: event.target.checked })} />支持原生音频</label></div>
-        <details className="assistant-provider-field-wide assistant-provider-asr"><summary>独立语音转写 ASR（可选）</summary><div className="assistant-form-fields"><label className="field">ASR Base URL<input type="url" autoComplete="off" value={form.asrBaseUrl ?? ""} onChange={event => patch({ asrBaseUrl: event.target.value })} /></label><label className="field">ASR Model<input value={form.asrModel ?? ""} onChange={event => patch({ asrModel: event.target.value })} /></label><ProviderSecretField label="ASR API Key" value={form.asrApiKey ?? ""} visible={asrKeyVisible} onToggle={() => setASRKeyVisible(value => !value)} placeholder={asrMask ? `${asrMask} · 留空保留` : "输入独立转写密钥"} onChange={asrApiKey => patch({ asrApiKey })} /></div></details>
+        <details className="assistant-provider-field-wide assistant-provider-asr"><summary>语音转文字服务（选填）</summary><div className="assistant-form-fields"><label className="field">语音服务地址<input type="url" autoComplete="off" value={form.asrBaseUrl ?? ""} onChange={event => patch({ asrBaseUrl: event.target.value })} /></label><label className="field">语音模型名称<input value={form.asrModel ?? ""} onChange={event => patch({ asrModel: event.target.value })} /></label><ProviderSecretField label="语音服务密钥" value={form.asrApiKey ?? ""} visible={asrKeyVisible} onToggle={() => setASRKeyVisible(value => !value)} placeholder={asrMask ? `${asrMask} · 留空保留` : "输入独立转写密钥"} onChange={asrApiKey => patch({ asrApiKey })} /></div></details>
         {!editing && <label className="assistant-provider-field-wide assistant-provider-options"><input type="checkbox" checked={!!form.activate} onChange={event => patch({ activate: event.target.checked })} />保存后立即启用</label>}
       </fieldset>
       {validation && <p role="alert" className="assistant-error">{validation}</p>}
-      <div className="assistant-actions"><Button variant="outline" pending={test.isPending} disabled={command.isPending} onClick={() => { if (!form.name || !form.baseUrl || !form.model) { setValidation("请先填写名称、Base URL 和 Model"); return; } test.mutate({ providerId: editing, config: body() }); }}>测试此表单</Button><Button type="submit" variant="secondary" pending={command.isPending} disabled={test.isPending}>保存配置</Button></div>
+      <div className="assistant-actions"><Button variant="outline" pending={test.isPending} disabled={command.isPending} onClick={() => { if (!form.name || !form.baseUrl || !form.model) { setValidation("请先填写名称、服务地址和模型名称"); return; } test.mutate({ providerId: editing, config: body() }); }}>测试连接</Button><Button type="submit" variant="secondary" pending={command.isPending} disabled={test.isPending}>保存配置</Button></div>
     </form>}
     {test.data && <p className={test.data.ok ? "assistant-provider-feedback" : "assistant-error"} role={test.data.ok ? "status" : "alert"}>{test.data.ok ? `连接成功 · ${test.data.latencyMs} ms · ${test.data.resolvedModel}` : `连接失败：${test.data.errorMessage}`}</p>}
     {notice && <p role="status" className="assistant-provider-feedback">{notice}</p>}
     <InlineError error={command.error ?? test.error} />
-    <p className="assistant-muted">连接失败可核对密钥、模型名和服务商地址。开发环境连接本地模型需由服务端开启内网访问。</p>
+    <p className="assistant-muted">连接失败时，请检查密钥、模型名称和服务地址。</p>
   </div>;
 }
 

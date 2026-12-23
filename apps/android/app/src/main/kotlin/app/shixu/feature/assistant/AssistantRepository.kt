@@ -79,7 +79,7 @@ class AssistantRepository internal constructor(
     )
     override suspend fun capabilities() = loadCapabilities()
     override suspend fun sessions() = safeApiCall { api.listAssistantSessions() }
-    override suspend fun createSession() = safeApiCall { api.createAssistantSession() }
+    override suspend fun createSession() = safeApiCall { api.createAssistantSession(AssistantCreateSessionRequest()) }
     override suspend fun deleteSession(id: UUID) = safeUnitApiCall { api.deleteAssistantSession(id.toString()) }
     override suspend fun renameSession(id: UUID, request: AssistantRenameSessionRequest) = safeApiCall { api.renameAssistantSession(id.toString(), request) }
     override suspend fun preferences() = safeApiCall { api.getAssistantPreferences() }

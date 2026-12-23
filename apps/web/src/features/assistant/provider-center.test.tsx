@@ -25,7 +25,7 @@ afterEach(() => { cleanup(); cache?.clear(); useAuthStore.getState().clearSessio
 
 it("shows masked keys and preserves a saved secret when editing with a blank key", async () => {
   mount(); await screen.findByText("我的模型"); await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  expect((screen.getByLabelText("API Key") as HTMLInputElement).value).toBe("");
+  expect((screen.getByLabelText("服务密钥（API Key）") as HTMLInputElement).value).toBe("");
   await userEvent.click(screen.getByRole("button", { name: "保存配置" }));
   await waitFor(() => expect(requests.some(r => r.method === "PATCH")).toBe(true));
   const body = requests.find(r => r.method === "PATCH")!.body;
@@ -35,8 +35,8 @@ it("shows masked keys and preserves a saved secret when editing with a blank key
 it("tests an unsaved configuration without saving or activating it", async () => {
   mount(); await screen.findByText("我的模型");
   await userEvent.click(screen.getByRole("button", { name: "添加模型配置" }));
-  await userEvent.type(screen.getByLabelText("API Key"), "secret-in-memory");
-  await userEvent.click(screen.getByRole("button", { name: "测试此表单" }));
+  await userEvent.type(screen.getByLabelText("服务密钥（API Key）"), "secret-in-memory");
+  await userEvent.click(screen.getByRole("button", { name: "测试连接" }));
   await screen.findByText(/42 ms/);
   expect(requests.filter(r => r.method === "POST").map(r => r.path)).toEqual(["/api/v1/assistant/providers/test"]);
   expect((requests.find(r => r.path.endsWith("test"))?.body.config as Record<string, unknown>).apiKey).toBe("secret-in-memory");
@@ -46,26 +46,26 @@ it("tests an unsaved configuration without saving or activating it", async () =>
 
 it("starts with the saved list and opens the add form only on demand", async () => {
   mount(); await screen.findByText("我的模型");
-  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "添加模型配置" }));
   expect(screen.getByLabelText("配置名称")).toHaveValue("我的 Gemini");
   await userEvent.click(screen.getByRole("button", { name: "取消编辑" }));
-  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
 });
 
 it("opens the add form automatically when no configurations have been saved", async () => {
   savedItems = [];
   mount();
-  expect(await screen.findByLabelText("API Key")).toHaveValue("");
+  expect(await screen.findByLabelText("服务密钥（API Key）")).toHaveValue("");
   expect(screen.getByRole("heading", { name: "添加个人配置" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "取消编辑" }));
-  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
 });
 
 it("does not mistake a failed provider load for an empty saved list", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Response.json({ detail: "配置读取失败" }, { status: 500 })));
   mount(); await screen.findByRole("button", { name: "重新读取配置" });
-  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
 });
 
 it("shows each saved model's vision, audio, ASR and text capabilities", async () => {
@@ -78,7 +78,7 @@ it("shows each saved model's vision, audio, ASR and text capabilities", async ()
   const row = (name: string) => within(screen.getByText(name).closest("li")!);
   expect(row("我的模型").getByText("图文")).toBeInTheDocument();
   expect(row("音频模型").getByText("语音")).toBeInTheDocument();
-  expect(row("转写模型").getByText("ASR")).toBeInTheDocument();
+  expect(row("转写模型").getByText("语音转文字")).toBeInTheDocument();
   expect(row("文本模型").getByText("纯文本")).toBeInTheDocument();
 });
 
@@ -86,27 +86,27 @@ it("reveals only newly typed keys and clears both inputs and visibility when can
   savedItems[0].asrApiKeyMask = "asr-****1234";
   mount(); await screen.findByText("我的模型");
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  const mainKey = screen.getByLabelText("API Key");
+  const mainKey = screen.getByLabelText("服务密钥（API Key）");
   expect(mainKey).toHaveValue("");
   expect(mainKey).toHaveAttribute("type", "password");
-  await userEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
+  await userEvent.click(screen.getByRole("button", { name: "显示 服务密钥（API Key）" }));
   expect(mainKey).toHaveValue("");
   await userEvent.type(mainKey, "new-main-key");
   expect(mainKey).toHaveAttribute("type", "text");
-  await userEvent.click(screen.getByRole("button", { name: "隐藏 API Key" }));
+  await userEvent.click(screen.getByRole("button", { name: "隐藏 服务密钥（API Key）" }));
   expect(mainKey).toHaveAttribute("type", "password");
-  await userEvent.click(screen.getByText("独立语音转写 ASR（可选）"));
-  const asrKey = screen.getByLabelText("ASR API Key");
+  await userEvent.click(screen.getByText("语音转文字服务（选填）"));
+  const asrKey = screen.getByLabelText("语音服务密钥");
   expect(asrKey).toHaveValue("");
   await userEvent.type(asrKey, "new-asr-key");
-  await userEvent.click(screen.getByRole("button", { name: "显示 ASR API Key" }));
+  await userEvent.click(screen.getByRole("button", { name: "显示 语音服务密钥" }));
   expect(asrKey).toHaveAttribute("type", "text");
   await userEvent.click(screen.getByRole("button", { name: "取消编辑" }));
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  expect(screen.getByLabelText("API Key")).toHaveValue("");
-  expect(screen.getByLabelText("API Key")).toHaveAttribute("type", "password");
-  expect(screen.getByLabelText("ASR API Key")).toHaveValue("");
-  expect(screen.getByLabelText("ASR API Key")).toHaveAttribute("type", "password");
+  expect(screen.getByLabelText("服务密钥（API Key）")).toHaveValue("");
+  expect(screen.getByLabelText("服务密钥（API Key）")).toHaveAttribute("type", "password");
+  expect(screen.getByLabelText("语音服务密钥")).toHaveValue("");
+  expect(screen.getByLabelText("语音服务密钥")).toHaveAttribute("type", "password");
   expect(Object.values(localStorage).join(" ")).not.toMatch(/new-main-key|new-asr-key/);
   expect(requests.some(request => request.method !== "GET")).toBe(false);
 });
@@ -114,9 +114,9 @@ it("reveals only newly typed keys and clears both inputs and visibility when can
 it("tests the edited form together with its saved ID and keeps blank keys for retention", async () => {
   mount(); await screen.findByText("我的模型");
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  await userEvent.clear(screen.getByLabelText(/Model \/ Endpoint ID/));
-  await userEvent.type(screen.getByLabelText(/Model \/ Endpoint ID/), "edited-model");
-  await userEvent.click(screen.getByRole("button", { name: "测试此表单" }));
+  await userEvent.clear(screen.getByLabelText(/模型名称或接入点 ID/));
+  await userEvent.type(screen.getByLabelText(/模型名称或接入点 ID/), "edited-model");
+  await userEvent.click(screen.getByRole("button", { name: "测试连接" }));
   await screen.findByText(/42 ms/);
   const request = requests.find(request => request.path.endsWith("test"))!.body;
   expect(request.providerId).toBe(saved.id);
@@ -128,26 +128,26 @@ it("tests the edited form together with its saved ID and keeps blank keys for re
 it("returns to the list after saving and keeps the encrypted-save receipt visible", async () => {
   mount(); await screen.findByText("我的模型");
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  await userEvent.type(screen.getByLabelText("API Key"), "new-secret");
+  await userEvent.type(screen.getByLabelText("服务密钥（API Key）"), "new-secret");
   await userEvent.click(screen.getByRole("button", { name: "保存配置" }));
   expect(await screen.findByText("配置已加密保存")).toBeInTheDocument();
-  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  expect(screen.getByLabelText("API Key")).toHaveValue("");
+  expect(screen.getByLabelText("服务密钥（API Key）")).toHaveValue("");
   expect(JSON.stringify(cache.getMutationCache().getAll().map(mutation => mutation.state.variables))).not.toContain("new-secret");
 });
 
 it("discards the open form and its transient keys when the account changes", async () => {
   mount(); await screen.findByText("我的模型");
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  await userEvent.type(screen.getByLabelText("API Key"), "first-account-key");
-  await userEvent.click(screen.getByRole("button", { name: "显示 API Key" }));
+  await userEvent.type(screen.getByLabelText("服务密钥（API Key）"), "first-account-key");
+  await userEvent.click(screen.getByRole("button", { name: "显示 服务密钥（API Key）" }));
   act(() => useAuthStore.getState().setSession("second-token", { ...user, id: "second-owner" }));
   await screen.findByText("我的模型");
-  expect(screen.queryByLabelText("API Key")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "编辑 我的模型" }));
-  expect(screen.getByLabelText("API Key")).toHaveValue("");
-  expect(screen.getByLabelText("API Key")).toHaveAttribute("type", "password");
+  expect(screen.getByLabelText("服务密钥（API Key）")).toHaveValue("");
+  expect(screen.getByLabelText("服务密钥（API Key）")).toHaveAttribute("type", "password");
 });
 
 it.each([

@@ -163,8 +163,8 @@ describe("focus screen wake lock", () => {
 describe("restored local focus tools", () => {
   it("adds and completes task-isolated local steps without writing schedule changes", async () => {
     mount(); await screen.findByRole("heading", { name: task.title }); const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "添加子步骤" }));
-    await user.type(screen.getByLabelText("子步骤内容"), "整理真实材料"); await user.click(screen.getByRole("button", { name: "保存子步骤" }));
+    await user.click(screen.getByRole("button", { name: "添加子任务" }));
+    await user.type(screen.getByLabelText("子任务内容"), "整理真实材料"); await user.click(within(screen.getByPlaceholderText("写下一个具体的小步骤").closest("form")!).getByRole("button", { name: "保存" }));
     const step = screen.getByRole("checkbox", { name: "整理真实材料" }); await user.click(step);
     expect((step as HTMLInputElement).checked).toBe(true); expect(screen.getByText("1 / 1 已完成")).toBeTruthy();
     const stored = JSON.parse(localStorage.getItem(`shixu:focus-steps:${profile.id}:task-1`) ?? "[]");
@@ -175,7 +175,7 @@ describe("restored local focus tools", () => {
   });
   it("captures fleeting notes on Enter and reloads only the current account's local notes", async () => {
     const first = mount(); await screen.findByRole("heading", { name: task.title });
-    await userEvent.setup().type(screen.getByLabelText("快速记录闪念备忘"), "稍后核对材料{Enter}");
+    await userEvent.setup().type(screen.getByLabelText("随手记"), "稍后核对材料{Enter}");
     expect(screen.getByText("稍后核对材料")).toBeTruthy(); first.unmount();
     mount(); expect(await screen.findByText("稍后核对材料")).toBeTruthy();
     await act(async () => useAuthStore.getState().setSession("next-access", { ...profile, id: "another-account" }));
@@ -197,9 +197,9 @@ describe("restored local focus tools", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("体感暂未保存")); expect(screen.getByLabelText("当前路径").textContent).not.toBe("/energy");
   });  it("offers four honest synthesized soundscapes and reports unsupported audio instead of pretending to play", async () => {
     vi.stubGlobal("AudioContext", undefined); mount(); await screen.findByRole("heading", { name: task.title });
-    const section = screen.getByRole("region", { name: "沉浸白噪音伴侣" });
-    for (const name of ["森林细雨", "咖啡杂音", "深海波动", "布朗噪声"]) expect(within(section).getByRole("button", { name: new RegExp(name) })).toBeTruthy();
-    fireEvent.change(within(section).getByLabelText("白噪音音量"), { target: { value: "35" } });
+    const section = screen.getByRole("region", { name: "背景音" });
+    for (const name of ["森林细雨", "咖啡馆", "海浪", "低沉背景音"]) expect(within(section).getByRole("button", { name: new RegExp(name) })).toBeTruthy();
+    fireEvent.change(within(section).getByLabelText("音量"), { target: { value: "35" } });
     await userEvent.setup().click(within(section).getByRole("button", { name: /森林细雨/ }));
     expect((await within(section).findByRole("alert")).textContent).toContain("声音");
     expect(within(section).queryByText(/播放中/)).toBeNull();
@@ -215,9 +215,9 @@ describe("restored local focus tools", () => {
   });
   it("shows real navigation for microtasks and teams without invented gaps or online peers", async () => {
     mount(); await screen.findByRole("heading", { name: task.title });
-    expect(screen.getByRole("heading", { name: "时间晶体碎片填补" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: /前往微任务/ }).getAttribute("href")).toBe("/microtasks");
-    expect(screen.getByRole("link", { name: /前往团队协作/ }).getAttribute("href")).toBe("/team");
+    expect(screen.getByRole("heading", { name: "可安排的小任务" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: /查看小任务/ }).getAttribute("href")).toBe("/microtasks");
+    expect(screen.getByRole("link", { name: /查看团队/ }).getAttribute("href")).toBe("/team");
     expect(screen.queryByText(/正在静默冲刺|探测到 15m 缝隙/)).toBeNull();
   });
   it("lists cloud short microtasks and does not treat unimported local tasks as cloud records", async () => {

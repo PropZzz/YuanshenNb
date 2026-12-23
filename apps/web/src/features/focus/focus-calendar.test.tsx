@@ -90,7 +90,7 @@ describe("focus follows the live calendar", () => {
     mount(); await screen.findByRole("heading", { name: future.title });
     expect(screen.getByLabelText("日历关联状态").textContent).toContain("下一项");
     expect(screen.getByLabelText("当前事项时间").textContent).toContain("11月26日");
-    expect(screen.getByRole("link", { name: "在智能日历中查看当前事项" }).getAttribute("href")).toContain("day=2026-11-26");
+    expect(screen.getByRole("link", { name: "在日历中查看当前事项" }).getAttribute("href")).toContain("day=2026-11-26");
     expect(scheduleRequests.every(url => Date.parse(url.searchParams.get("to")!) - Date.parse(url.searchParams.get("from")!) <= 62 * 86_400_000)).toBe(true);
   });
 
@@ -148,11 +148,11 @@ describe("focus follows the live calendar", () => {
     mount(); await screen.findByRole("heading", { name: "仍在计时的事项" });
     fireEvent.click(screen.getByRole("button", { name: "开始专注" })); await screen.findByRole("button", { name: "暂停专注" });
     failPreviousDay = true; await moveTo("2026-11-24T16:00:01Z"); await refresh();
-    expect(await screen.findByRole("button", { name: "重新加载" })).toBeTruthy();
+    expect(await screen.findAllByRole("button", { name: "重新加载" }).then(buttons => buttons[0])).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "后续事项" })).toBeNull();
     expect(useFocusSession.getState().itemId).toBe("still-running");
     expect(useFocusSession.getState().startedAt).not.toBeNull();
-    failPreviousDay = false; fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    failPreviousDay = false; fireEvent.click(screen.getAllByRole("button", { name: "重新加载" })[0]);
     expect(await screen.findByRole("heading", { name: "仍在计时的事项" })).toBeTruthy();
     expect(screen.getByRole("timer").textContent).not.toBe("00:00");
   });
