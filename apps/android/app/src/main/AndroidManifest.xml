@@ -138,6 +138,13 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_today" />
         </receiver>
+        <receiver android:name=".widget.SpotlightWidget" android:exported="false"
+            android:label="@string/widget_spotlight_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_spotlight" />
+        </receiver>
         <receiver android:name=".widget.TimelineWidget" android:exported="false"
             android:label="@string/widget_timeline_title">
             <intent-filter>

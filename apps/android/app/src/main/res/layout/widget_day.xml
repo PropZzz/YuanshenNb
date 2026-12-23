@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical" android:id="@+id/widget_cell">
     <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
         <ImageView android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_ring" android:scaleType="fitCenter" android:id="@+id/widget_ring" android:contentDescription="@null" />
-        <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:textSize="12sp" android:maxLines="1" android:id="@+id/widget_number" />
+        <TextView android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center" android:includeFontPadding="false" android:fontFeatureSettings="tnum" android:textSize="12sp" android:maxLines="1" android:id="@+id/widget_number" />
     </FrameLayout>
     <ImageView android:layout_width="4dp" android:layout_height="4dp" android:src="@drawable/widget_dot" android:layout_gravity="center_horizontal" android:id="@+id/widget_mark" android:contentDescription="@null" />
 </LinearLayout>

@@ -16,6 +16,7 @@ import app.shixu.R
 import app.shixu.core.data.*
 import app.shixu.core.database.ShixuDatabase
 import app.shixu.core.network.ApiResult
+import app.shixu.core.network.generated.models.ErrorCode
 import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.generated.models.ScheduleStatus
 import app.shixu.core.network.generated.models.UpdateScheduleItemRequest
@@ -45,6 +46,7 @@ internal fun Context.widgets() = EntryPointAccessors.fromApplication(application
 internal val Kind.provider: Class<out WidgetProvider> get() = when (this) {
     Kind.Overview -> OverviewWidget::class.java
     Kind.Today -> TodayWidget::class.java
+    Kind.Spotlight -> SpotlightWidget::class.java
     Kind.Timeline -> TimelineWidget::class.java
     Kind.Energy -> EnergyWidget::class.java
     Kind.Focus -> FocusWidget::class.java
@@ -160,11 +162,21 @@ class WidgetUpdateManager @Inject constructor(
             timer.tick(now.toEpochMilli())
             scheduleEnd(timer.state.value.deadlineAtEpochMs)
         }
+        var nextTick = now.atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant()
         ids.forEach { (id, kind) ->
             val views = if (owner == null || session == null) WidgetViews.message(context, id, "登录后查看")
             else {
                 val options = prefs.read(id)
                 val data = project(kind, options, owner.id, records, now, zone)
+                if (kind == Kind.Spotlight) data.next?.let { entry ->
+                    if (!entry.overdue) {
+                        val boundary = (if (entry.live) entry.end else entry.start).toInstant()
+                        nextTick = minOf(nextTick, boundary)
+                        if (options.countdown || (entry.live && options.progress)) {
+                            nextTick = minOf(nextTick, now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES).plusSeconds(60))
+                        }
+                    }
+                }
                 WidgetViews(context, id, kind, options, data, session, system.getAppWidgetOptions(id), canConnect)
                     .render(timer.state.value, energy.todayEnergy.value?.takeIf { it.localDay == data.today },
                         energy.isOfflineSnapshot.value || !canConnect)
@@ -178,6 +190,13 @@ class WidgetUpdateManager @Inject constructor(
                     }
                 }
             }
+        }
+        if (ids.containsValue(Kind.Spotlight) && owner != null) {
+            // Non-wakeup alarm, independent of the focus timer.
+            val tick = PendingIntent.getBroadcast(context, 1,
+                Intent(context, WidgetEvents::class.java).setAction("app.shixu.widget.SPOT_TICK"),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            context.getSystemService(AlarmManager::class.java).set(AlarmManager.RTC, nextTick.toEpochMilli(), tick)
         }
     }
 
@@ -307,10 +326,21 @@ class WidgetUpdateManager @Inject constructor(
                 schedules.updateItem(item.id, patch, item.updatedAt, refreshAfterSave = false) is ApiResult.Success -> null
                 else -> "会议未更新，请在日历中核对"
             }
-            else -> when (schedules.updateItemOfflineFirst(item, patch)) {
+            else -> when (val result = schedules.updateItemOfflineFirst(item, patch)) {
                 is ScheduleWriteResult.Synced -> null
                 is ScheduleWriteResult.QueuedOffline -> "已保存到本机，联网后自动同步"
-                is ScheduleWriteResult.HttpFailure -> "更新被拒绝，请在日历中核对"
+                is ScheduleWriteResult.HttpFailure -> {
+                    val error = result.error
+                    if (error.httpCode == 404 || error.httpCode == 409) request(sync = true)
+                    when {
+                        error.problem?.code == ErrorCode.STALE_BASELINE_VERSION -> "日程已变更，刷新后请重新勾选"
+                        error.problem?.code == ErrorCode.CONFLICT_SCHEDULE_OVERLAP -> "时间与固定日程或会议重叠"
+                        error.httpCode == 401 -> "登录已过期，请打开时序重新登录"
+                        error.httpCode == 403 -> "当前账号无权修改这条日程"
+                        error.httpCode == 404 -> "找不到这条日程，正在刷新"
+                        else -> "勾选失败（${error.httpCode} · ${error.problem?.code?.name ?: "请在日历中核对"}）"
+                    }
+                }
                 is ScheduleWriteResult.UnexpectedFailure -> "完成失败，请稍后重试"
             }
         }
@@ -356,6 +386,7 @@ abstract class WidgetProvider : AppWidgetProvider() {
 }
 class OverviewWidget : WidgetProvider()
 class TodayWidget : WidgetProvider()
+class SpotlightWidget : WidgetProvider()
 class TimelineWidget : WidgetProvider()
 class MonthWidget : WidgetProvider()
 class EnergyWidget : WidgetProvider()
@@ -364,7 +395,7 @@ class FocusWidget : WidgetProvider()
 class WidgetEvents : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val manager = context.widgets()
-        if (intent.action !in listOf("app.shixu.widget.SELECT", "app.shixu.widget.CONTROL", "app.shixu.widget.END")) {
+        if (intent.action !in listOf("app.shixu.widget.SELECT", "app.shixu.widget.CONTROL", "app.shixu.widget.SPOT_TICK", "app.shixu.widget.END")) {
             manager.request(true)
             return
         }
@@ -373,7 +404,7 @@ class WidgetEvents : BroadcastReceiver() {
             try {
                 withTimeout(7000) {
                     manager.restore()
-                    if (intent.action == "app.shixu.widget.END") manager.refresh()
+                    if (intent.action == "app.shixu.widget.END" || intent.action == "app.shixu.widget.SPOT_TICK") manager.refresh()
                     else if (intent.action == "app.shixu.widget.CONTROL") manager.control(intent)
                     else manager.select(intent.getIntExtra("id", -1), intent.getStringExtra("owner").orEmpty(),
                         intent.getStringExtra("date"))

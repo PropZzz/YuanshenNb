@@ -26,6 +26,65 @@ class WidgetStateTest {
     private fun state(vararg items: LocalScheduleRecord, options: Options = Options(), kind: Kind = Kind.Today) =
         project(kind, options, user, items.toList(), now, zone)
 
+    @Test fun spotlightKeepsLiveBetweenLastCompletionAndNext() {
+        val done = record(8,9,ScheduleStatus.completed)
+        val main = record(9,11)
+        val future = record(12,13)
+        val slots = state(record(7,8),future,done,main,record(15,16),kind=Kind.Spotlight).spotlight()
+        assertEquals(listOf(done, main, future), listOf(slots.previous,slots.main,slots.following).map { it?.record })
+    }
+
+    @Test fun spotlightHandlesHiddenAndMissingNeighbors() {
+        val done = record(8,9,ScheduleStatus.completed)
+        val next = record(11,12)
+        val slots = state(done,next,options=Options(completed=false),kind=Kind.Spotlight).spotlight()
+        assertNull(slots.previous)
+        assertEquals(next, slots.main?.record)
+        assertNull(slots.following)
+        assertNull(state(done,kind=Kind.Spotlight).spotlight().main)
+        assertEquals(SpotlightSlots(null,null,null), state(kind=Kind.Spotlight).spotlight())
+    }
+
+    @Test fun gapRequiresPreviousAndThirtyMinutes() {
+        val previous = record(8,9,ScheduleStatus.completed)
+        val future = record(11,12)
+        fun gap(seconds: Long) = project(Kind.Spotlight, Options(), user, listOf(previous, future),
+            now.plusSeconds(seconds), zone).spotlight().gapMinutes()
+        assertEquals(30L, gap(1800))
+        assertNull(gap(1801))
+        assertNull(gap(3600))
+        assertNull(state(future, kind = Kind.Spotlight).spotlight().gapMinutes())
+    }
+
+    @Test fun spotlightPreviewUsesFirstEligibleTomorrowOnlyAfterCompletion() {
+        val done = record(8,9,ScheduleStatus.completed)
+        val first = record(33,34)
+        val result = state(done,record(32,33,ScheduleStatus.cancelled),record(29,30,owner=UUID.randomUUID()),
+            record(35,36),first,kind=Kind.Spotlight)
+        assertEquals(first, result.tomorrow?.record)
+        assertEquals(1, result.total)
+        assertNull(state(first,kind=Kind.Spotlight).tomorrow)
+        assertNull(state(record(23,26),first,kind=Kind.Spotlight).tomorrow)
+        assertNull(state(done,record(48,49),kind=Kind.Spotlight).tomorrow)
+    }
+
+    @Test fun spotlightProgressUsesActualDuration() {
+        assertEquals(.5f, state(record(9,11)).next!!.elapsedFraction(), .001f)
+        assertEquals(0f, state(record(8,10)).next!!.elapsedFraction(), .001f)
+    }
+
+    @Test fun liveMarkersKeepTheirCategoryColor() {
+        val urgent = state(record(9, 11, category = ScheduleCategory.urgent)).rows.single()
+        assertTrue(urgent.live)
+        assertEquals(0xFFE11D48.toInt(), urgent.markerColor(true, false, 1, 2))
+        assertEquals(0xFFFB7185.toInt(), urgent.markerColor(true, true, 1, 2))
+        assertEquals(1, urgent.markerColor(false, false, 1, 2))
+        val done = state(record(8, 9, ScheduleStatus.completed, category = ScheduleCategory.urgent)).rows.single()
+        assertEquals(2, done.markerColor(true, false, 1, 2))
+        val meeting = state(record(9, 11, category = ScheduleCategory.meeting)).rows.single()
+        assertEquals(0xFF0284C7.toInt(), meeting.markerColor(true, false, 1, 2))
+    }
+
     @Test fun activeBeforeNextAndCompletedLast() {
         val past = record(8,9,ScheduleStatus.completed)
         val active = record(9,11)
