@@ -37,8 +37,9 @@ for (const theme of ["light", "dark"] as const) for (const tone of ["gray", "jad
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await fixture(page, theme, tone, true); await page.emulateMedia({ colorScheme: theme });
   await page.goto("/calendar?day=2026-12-10&view=week");
-  const rescueAction = page.getByRole("button", { name: "计算并比较救援方案" });
-  if (!(await rescueAction.isVisible())) await page.getByRole("button", { name: "切换摘要与救援快照栏" }).click();
+  const railToggle = page.getByRole("button", { name: "切换摘要与救援快照栏" });
+  await expect(railToggle).toBeVisible();
+  if (await railToggle.getAttribute("aria-pressed") === "false") await railToggle.click();
   await page.getByRole("button", { name: "计算并比较救援方案" }).click();
   const drawer = page.getByRole("dialog", { name: "调整日程安排" });
   await expect(drawer).toHaveAttribute("data-motion-state", "open");
