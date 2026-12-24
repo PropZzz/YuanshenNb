@@ -67,8 +67,9 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         await page.getByRole("button", { name: "登录设备", exact: true }).click();
         const audit = page.getByRole("dialog", { name: "登录设备", exact: true });
         await expect(audit.getByText("独立 App 测试设备", { exact: true })).toBeVisible();
-        await audit.getByRole("button", { name: /^撤销此设备会话/ }).click();
+        await audit.getByRole("button", { name: /^停止此设备续期/ }).click();
         await touchTargets(audit.locator("button"));
+        await expect(audit.getByText(/确认停止自动续期/)).toBeVisible();
         await audit.getByRole("button", { name: "保留登录", exact: true }).click();
         expect(await audit.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
         await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
@@ -81,7 +82,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       }
       if (route === "/integrations") {
         const integration = page.getByRole("dialog", { name: "日历与文本导入" });
-        await integration.getByRole("button", { name: /ICS 原生/ }).click();
+        await integration.getByRole("button", { name: /ICS 日历/ }).click();
         await integration.getByLabel("导入日历或协同消息").fill("BEGIN:VCALENDAR\nVERSION:2.0\nBEGIN:VEVENT\nUID:touch-batch1\nDTSTART:20261205T150000\nDTEND:20261205T153000\nSUMMARY:手机 ICS 预览\nEND:VEVENT\nEND:VCALENDAR");
         await integration.getByRole("button", { name: "解析 ICS 文本", exact: true }).click();
         await expect(integration.getByRole("heading", { name: "已解析 1 条日程", exact: true })).toBeVisible();
@@ -131,10 +132,12 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       await page.screenshot({ path: `.impeccable/review/wp3-${width}-${theme}-${route.slice(1)}.png`, fullPage: true });
     }
     const nav = page.getByRole("navigation", { name: "移动端导航" });
-    await nav.getByRole("link", { name: "精力与心情", exact: true }).click();
+    await nav.getByRole("link", { name: "情绪与能量", exact: true }).click();
     await expect(page).toHaveURL(/\/energy$/);
-    await expect(nav.getByRole("link", { name: "精力与心情", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "情绪与能量", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "精力与心情" })).toBeVisible();
+    // 穿戴同步属于数据来源详情，默认折叠以降低首屏信息密度。
+    await page.getByText("查看数据与计算详情", { exact: true }).click();
     await expect(page.getByRole("heading", { name: "穿戴同步" })).toBeVisible();
     await expect(page.getByText("尚未同步穿戴数据", { exact: true })).toBeVisible();
     await assertVisualRefinement(page, "/energy", theme);

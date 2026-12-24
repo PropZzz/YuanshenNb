@@ -280,9 +280,35 @@ export function ScheduleEditor({
         if (!value) requestClose();
       }}
       title={item ? "编辑日程" : "新增日程"}
+      footer={<div className="calendar-drawer-actions">
+          <Button form={choiceName + "-form"} type="submit" pending={pending}>
+            <CalendarDays size={16} />
+            {item ? "保存修改" : "保存日程"}
+          </Button>
+          <Button variant="ghost" onClick={requestClose} disabled={pending}>
+            取消
+          </Button>
+          {item && (
+            <div className="calendar-editor-secondary">
+              <Button
+                variant={confirmDelete ? "danger" : "ghost"}
+                size="sm"
+                disabled={pending || !!item.meetingProposalId}
+                onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}
+              >
+                <Trash2 size={14} />
+                {confirmDelete ? "确认删除" : "删除"}
+              </Button>
+              <Button variant="ghost" size="sm" disabled={pending} onClick={() => complete.mutate()}>
+                <CheckCheck size={14} />
+                {item.status === "completed" ? "重新打开" : "标记完成"}
+              </Button>
+            </div>
+          )}
+        </div>}
       className="calendar-drawer schedule-editor-drawer"
     >
-      <form onSubmit={submit} className="calendar-drawer-stack schedule-editor-form"
+      <form id={choiceName + "-form"} onSubmit={submit} className="calendar-drawer-stack schedule-editor-form"
         onInvalidCapture={event => { const field = event.target as HTMLInputElement; if (field.name) setInvalid(previous => ({ ...previous, [field.name]: true })); }}
         onChangeCapture={event => { const field = event.target; if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) && field.name) clearInvalid(field.name); }}>
         <fieldset disabled={pending} className="calendar-drawer-stack">
@@ -318,7 +344,7 @@ export function ScheduleEditor({
             </div>
           </section>
 
-          <label className="field">
+          <details className="schedule-note-options" open={Boolean(item?.notes || initialNotes)}><summary>备注（可选）</summary>          <label className="field">
             备注（可选）
             <textarea
               name="notes"
@@ -328,50 +354,7 @@ export function ScheduleEditor({
               onChange={event => setNotes(event.target.value)}
               placeholder="地点、准备事项或其他说明…"
             />
-          </label>
-
-          <section className="calendar-option-section">
-            <h3>
-              <Tag size={15} /> 日程属性标签
-            </h3>
-            <div className="calendar-category-chips calendar-reference-tags" role="group" aria-label="日程属性标签">
-              {scheduleAttributes.map(tag => (
-                <button
-                  type="button"
-                  key={tag.id}
-                  data-attribute={tag.id}
-                  aria-pressed={attribute === tag.id}
-                  onClick={() => {
-                    setAttribute(attribute === tag.id ? "" : tag.id);
-                    setCategory(tag.category);
-                  }}
-                  style={{ "--event-accent": tag.color } as import("react").CSSProperties}
-                >
-                  <i style={{ background: tag.color }} />
-                  {tag.label}
-                </button>
-              ))}
-            </div>
-            <div className="calendar-category-chips calendar-persisted-categories" role="group" aria-label="日程类型">
-              {Object.entries(categoryLabels).map(([value, label]) => (
-                <button
-                  type="button"
-                  key={value}
-                  data-category={value}
-                  aria-pressed={category === value}
-                  onClick={() => {
-                    setCategory(value as Item["category"]);
-                    if (scheduleAttributes.find(tag => tag.id === attribute)?.category !== value) {
-                      setAttribute("");
-                    }
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <input type="hidden" name="category" value={category} />
-          </section>
+          </label></details>
 
           <section className="calendar-field-group calendar-editor-time">
             <h3>
@@ -416,9 +399,52 @@ export function ScheduleEditor({
             <p className="calendar-field-note">{timezone} · 完整起止日期支持跨天</p>
           </section>
 
+          <section className="calendar-option-section">
+            <details className="schedule-scene-options" open={Boolean(attribute)}><summary><Tag size={15} /> 日程场景（可选）</summary>
+            <div className="calendar-category-chips calendar-reference-tags" role="group" aria-label="日程场景（可选）">
+              {scheduleAttributes.map(tag => (
+                <button
+                  type="button"
+                  key={tag.id}
+                  data-attribute={tag.id}
+                  aria-pressed={attribute === tag.id}
+                  onClick={() => {
+                    setAttribute(attribute === tag.id ? "" : tag.id);
+                    setCategory(tag.category);
+                  }}
+                  style={{ "--event-accent": tag.color } as import("react").CSSProperties}
+                >
+                  <i style={{ background: tag.color }} />
+                  {tag.label}
+                </button>
+              ))}
+            </div>
+            </details><h3>任务类型（单选）</h3>
+            <div className="calendar-category-chips calendar-persisted-categories" role="group" aria-label="日程类型">
+              {Object.entries(categoryLabels).map(([value, label]) => (
+                <button
+                  type="button"
+                  key={value}
+                  data-category={value}
+                  aria-pressed={category === value}
+                  onClick={() => {
+                    setCategory(value as Item["category"]);
+                    if (scheduleAttributes.find(tag => tag.id === attribute)?.category !== value) {
+                      setAttribute("");
+                    }
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <input type="hidden" name="category" value={category} />
+          </section>
+
+          <details className="schedule-advanced-options" open={Boolean(item) || Boolean(validation) || save.isError || Boolean(invalid.deadlineAt)}><summary>更多安排选项<span>{loadLabels[load]} · {reminder ? `提前 ${reminder} 分钟提醒` : "不提醒"}{deadline ? " · 有截止时间" : ""}</span></summary>
           <section className="calendar-field-group calendar-load-assessment">
             <div className="calendar-load-heading">
-              <h3>认知负荷评估</h3>
+              <h3>用脑强度</h3>
               <strong>
                 {load === "high" ? "高负荷 (5/5)" : load === "medium" ? "中等 (3/5)" : "低负荷 (1/5)"}
               </strong>
@@ -484,8 +510,8 @@ export function ScheduleEditor({
             </legend>
             {(
               [
-                { value: "flexible", label: "排期灵活性微调", note: "允许在你确认的救援方案中调整时间" },
-                { value: "hard_locked", label: "硬约束防挤压锁定", note: "保持原定时段，重排时锁定不移动" },
+                { value: "flexible", label: "允许调整时间", note: "允许在你确认的救援方案中调整时间" },
+                { value: "hard_locked", label: "时间固定", note: "保持原定时段，重排时锁定不移动" },
                 { value: "focus_shield", label: "深度专注保护", note: "标记为专注保护时段，团队排会尽量避开" },
               ] as const
             ).map(mode => (
@@ -551,37 +577,12 @@ export function ScheduleEditor({
             />
             我确认允许与已有日程重叠
           </label>
+          </details>
         </fieldset>
 
         <InlineError error={validation ?? save.error ?? remove.error ?? complete.error} />
         {confirmDelete && <Notice>删除后，此日程会从你的时间地图中移除。团队会议请在团队页取消或拒绝。</Notice>}
 
-        <div className="calendar-drawer-actions">
-          <Button type="submit" pending={pending}>
-            <CalendarDays size={16} />
-            {item ? "保存修改" : "保存日程"}
-          </Button>
-          <Button variant="ghost" onClick={requestClose} disabled={pending}>
-            取消
-          </Button>
-          {item && (
-            <div className="calendar-editor-secondary">
-              <Button
-                variant={confirmDelete ? "danger" : "ghost"}
-                size="sm"
-                disabled={pending || !!item.meetingProposalId}
-                onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}
-              >
-                <Trash2 size={14} />
-                {confirmDelete ? "确认删除" : "删除"}
-              </Button>
-              <Button variant="ghost" size="sm" disabled={pending} onClick={() => complete.mutate()}>
-                <CheckCheck size={14} />
-                {item.status === "completed" ? "重新打开" : "标记完成"}
-              </Button>
-            </div>
-          )}
-        </div>
       </form>
     </Drawer><Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard} title="放弃未保存的修改？" description="关闭后，本次修改将不会保存。你也可以返回继续编辑。"><div className="form-actions"><Button variant="outline" onClick={() => setConfirmDiscard(false)}>继续编辑</Button><Button variant="danger" onClick={() => { setConfirmDiscard(false); onClose(); }}>放弃修改</Button></div></Dialog></>
   );

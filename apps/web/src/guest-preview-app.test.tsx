@@ -40,7 +40,7 @@ it("exports local profile samples and audits the guest session without fetch or 
   await user.click(screen.getByRole("button", { name: "登录设备" }));
   const dialog = await screen.findByRole("dialog", { name: "登录设备" });
   expect((await within(dialog).findAllByText("当前演示会话")).length).toBeGreaterThan(0);
-  expect(within(dialog).queryByRole("button", { name: /^撤销此设备会话/ })).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: /^停止此设备续期/ })).toBeNull();
   expect(fetcher).not.toHaveBeenCalled(); expect(connect).not.toHaveBeenCalled();
 });
 

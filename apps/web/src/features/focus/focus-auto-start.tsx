@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
@@ -71,15 +72,21 @@ export async function beginScheduledFocus(item: Item, cache: QueryClient, option
 export function useScheduledFocusStarting() { return useOccurrences(state => Object.values(state.records).some(record => record.status === "starting")); }
 
 const Hosted = createContext(false);
+const NoticeOutlet = createContext<((node: HTMLDivElement | null) => void) | null>(null);
+export function FocusAutoStartOutlet() {
+ const bind = useContext(NoticeOutlet);
+ return <div ref={bind} className="focus-notice-outlet" />;
+}
 export function FocusAutoStartHost({children, enabled = true}: {children: ReactNode; enabled?: boolean}) {
  const hosted = useContext(Hosted);
+ const [outlet, setOutlet] = useState<HTMLDivElement | null>(null);
  const ownerId = useAuthStore(state => state.user?.id), epoch = useAuthStore(state => state.sessionEpoch);
  if (hosted || !ownerId) return <>{children}</>;
  if (!enabled) return <Hosted.Provider value>{children}</Hosted.Provider>;
- return <Hosted.Provider value><AutoStartCoordinator key={ownerId + ":" + epoch} />{children}</Hosted.Provider>;
+ return <Hosted.Provider value><NoticeOutlet.Provider value={setOutlet}><AutoStartCoordinator key={ownerId + ":" + epoch} outlet={outlet} />{children}</NoticeOutlet.Provider></Hosted.Provider>;
 }
 
-function AutoStartCoordinator() {
+function AutoStartCoordinator({ outlet }: { outlet: HTMLElement | null }) {
  const {ownerId, sessionEpoch, preferences, isLoading, isError} = useUserPreferences();
  const timezone = useAuthStore(state => state.user?.timezone ?? "Asia/Shanghai");
  const location = useLocation();
@@ -147,13 +154,15 @@ function AutoStartCoordinator() {
  const conflict = busy || state.blocked, late = now - Date.parse(prompt.startAt) > 60000;
  function skip() { put(key, {status: "skipped"}); }
  async function start() { if (await beginScheduledFocus(prompt!, cache, {switchCurrent: conflict})) navigate("/focus"); }
- return <section role="dialog" aria-modal="false" aria-label="日程专注开始提示" className="surface-card focus-auto-start-prompt" data-demo={guestPreview || undefined}>
+ const content = <section role="dialog" aria-modal="false" aria-label="日程专注开始提示" className="surface-card focus-auto-start-prompt" data-demo={guestPreview || undefined} data-compact={location.pathname !== "/focus"}>
   {guestPreview && <small className="focus-demo-label">游客模拟提醒 · 仅本机计时</small>}
-  <h2>{state.status === "failed" ? "自动开始失败，请手动重试" : "即将专注 · " + prompt.title}</h2>
-  <p>{prompt.title} · {localTime(prompt.startAt, timezone)} — {localTime(prompt.endAt, timezone)}</p>
-  <p><span className="badge">{categoryLabels[prompt.category]}</span> <span className="badge badge-info">{loadLabels[prompt.cognitiveLoad]}</span></p>
-  {conflict ? <p>当前正在{session.rest ? "休息倒计时" : "进行《" + (session.run?.title ?? "此前的专注") + "》"}。确认切换前保持当前计时。</p> : late ? <p>《{prompt.title}》已开始 {Math.floor((now - Date.parse(prompt.startAt)) / 60000)} 分钟，是否立即开始计时？</p> : <p className="focus-auto-start-countdown">{seconds > 0 ? "将在 " + countdown + (preferences.autoStartScheduledFocus ? " 后准时自动开始专注" : " 后开始（自动计时已关闭）") : "已到计划开始时间，等待你确认开始"}</p>}
+  <h2>{state.status === "failed" ? "自动开始失败，请手动重试" : (late ? "日程已开始 · " : "即将专注 · ") + prompt.title}</h2>
+  <p>{localTime(prompt.startAt, timezone)} — {localTime(prompt.endAt, timezone)}</p>
+
+  {conflict ? <p>当前正在{session.rest ? "休息倒计时" : "进行《" + (session.run?.title ?? "此前的专注") + "》"}。确认切换前保持当前计时。</p> : late ? <p>已开始 {Math.floor((now - Date.parse(prompt.startAt)) / 60000)} 分钟，是否开始计时？</p> : <p className="focus-auto-start-countdown">{seconds > 0 ? "将在 " + countdown + (preferences.autoStartScheduledFocus ? " 后准时自动开始专注" : " 后开始（自动计时已关闭）") : "已到计划开始时间，等待你确认开始"}</p>}
   <InlineError error={state.error}/>
+  <details className="focus-notice-meta"><summary>日程属性</summary><p><span className="badge">{categoryLabels[prompt.category]}</span> <span className="badge badge-info">{loadLabels[prompt.cognitiveLoad]}</span></p></details>
   <div className="focus-auto-start-actions"><Button onClick={() => void start()}>{conflict ? "结束当前并切换开始新日程" : state.status === "failed" ? "手动重试开始" : "立即开始"}</Button><Button variant="outline" onClick={skip}>{conflict ? "继续当前（跳过本次自动开始）" : late ? "暂不开始" : "跳过本次自动开始"}</Button>{location.pathname !== "/focus" && <Link to="/focus">前往专注页</Link>}</div>
  </section>;
+ return outlet ? createPortal(content, outlet) : content;
 }

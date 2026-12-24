@@ -93,7 +93,7 @@ html.dark .mood-option.selected { background: #194b46; color: #edfaf6; }
 html.dark .mood-option.selected :is(strong,small) { color: #d8f2eb; }
 html.dark .energy-replay-option.selected { color: #edfaf6; background: #194b46; }
 html.dark .energy-replay-option.selected :is(strong,small) { color: #d8f2eb; }
-.focus-auto-start-prompt { z-index: 45; }
+
 .focus-auto-start-prompt[data-demo] { width: min(360px,calc(100vw - 32px)); padding: 12px 14px; }
 .focus-auto-start-prompt[data-demo] h2 { font-size: 14px; line-height: 1.4; margin: 4px 0; }
 .focus-auto-start-prompt[data-demo] p { font-size: 12px; margin: 5px 0; }

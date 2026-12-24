@@ -10,7 +10,7 @@ import { EnergyPage } from "./energy-page";
 
 const snapshot: ApiComponents["EnergyTodayResponse"] = {
   localDay: "2026-11-19", timezone: "Asia/Shanghai", computedAt: "2026-11-19T06:00:00Z", score: 37, tier: "strained", dataFreshness: "baseline_only",
-  drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 7, cognitiveLoadDrainScore: 0, recoveryBufferBonusScore: 0, summary: "节律基线估算" },
+  drivers: { sleepRecoveryScore: 30, autonomicDeltaScore: 0, circadianScore: 7, cognitiveLoadDrainScore: 0, recoveryBufferBonusScore: 0, summary: "根据作息估算" },
   diagnostics: { baselineReadyDays: 0 }, focusShields: [], hourlyCurve: [],
 };
 const profile = (id: string) => ({ id, displayName: id, email: `${id}@example.com`, timezone: "Asia/Shanghai", themeMode: "light" as const, createdAt: "2026-11-01T00:00:00Z", updatedAt: "2026-11-01T00:00:00Z" });
@@ -282,7 +282,7 @@ describe("private cloud mood journal", () => {
     const requests = mockApi(request => request.method === "POST" ? fail ? failure("呼吸记录保存失败") : json({ ...entry(), kind: "breathing" }, 201) : json({ items: [] }));
     mount(); await screen.findByRole("meter");
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    await user.click(screen.getByRole("button", { name: "启动 5m 极简呼吸" }));
+    await user.click(screen.getByRole("button", { name: "开始 5 分钟呼吸练习" }));
     await user.click(screen.getByRole("button", { name: "开始 5 分钟练习" }));
     await act(async () => { vi.advanceTimersByTime(300000); });
     expect(requests.filter(request => request.method === "POST")).toHaveLength(0);

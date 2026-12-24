@@ -53,9 +53,10 @@ it("starts with the saved list and opens the add form only on demand", async () 
   expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
 });
 
-it("opens the add form automatically when no configurations have been saved", async () => {
+it("opens the empty configuration form after an explicit add action", async () => {
   savedItems = [];
   mount();
+  await userEvent.click(await screen.findByRole("button", { name: /^添加模型配置$/ }));
   expect(await screen.findByLabelText("服务密钥（API Key）")).toHaveValue("");
   expect(screen.getByRole("heading", { name: "添加个人配置" })).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "取消编辑" }));

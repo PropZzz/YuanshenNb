@@ -26,6 +26,9 @@
 .profile-page .profile-tone-picker button { min-height: 40px; }
 .profile-page .profile-data-sovereignty { align-items: flex-start; }
 .profile-page .profile-donut-stack { align-content: start; grid-template-rows: auto auto; }
+.profile-page .profile-summary-stack { display: grid; align-self: stretch; grid-template-rows: repeat(2,minmax(0,1fr)); padding: 6px 22px; }
+.profile-page .profile-summary-stack > :is(.profile-completion,.profile-structure) { min-height: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 20px 0; }
+.profile-page .profile-summary-stack > .profile-structure { border-top: 1px solid var(--rc-line); align-content: center; }
 .profile-page .profile-completion { min-height: 150px; }
 .profile-page .profile-structure { min-height: 180px; }
 .profile-page .profile-preference-grid { align-items: start; }
@@ -36,17 +39,79 @@
 .profile-page .profile-module:nth-child(4) { grid-column: 2; grid-row: 3; }
 .team-page .team-availability .text-xs { font-size: 12px; }
 .legacy-diagnostics .legacy-system-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.legacy-page .legacy-micro-grid { align-items: stretch; grid-template-columns: minmax(0,1.9fr) minmax(260px,1fr); }
+.legacy-page .legacy-micro-grid > .legacy-stack { display: grid; align-content: stretch; grid-template-rows: minmax(0,1.15fr) minmax(0,.85fr); }
+.legacy-page .legacy-micro-grid > .legacy-stack > .legacy-card { min-height: 0; }
+.team-page .team-member-grid { grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
+.team-page .team-member-card { height: 100%; }
+.settings-page .settings-detail-grid { align-items: stretch; }
+.settings-page .settings-workspaces-card { align-content: space-between; }
 .assistant-provider-dialog :is(.assistant-muted,.assistant-provider-feedback,.field small) { font-size: 12px; line-height: 1.65; }
 .profile-data-sovereignty .copy-details { margin-top: 6px; }
 .team-workspace-header .team-header-copy h1 { margin-top: 0; }
 .legacy-integrations .legacy-source-options button strong { font-size: 14px; }
 @media(max-width:780px) {
   .profile-page .profile-module:nth-child(n) { grid-column: auto; grid-row: auto; }
+  .profile-page .profile-summary-stack { grid-template-rows: auto auto; padding: 12px 18px; }
+  .profile-page .profile-summary-stack > .profile-completion { min-height: 150px; }
+  .profile-page .profile-summary-stack > .profile-structure { min-height: 180px; }
   .legacy-diagnostics .legacy-system-cards { grid-template-columns: minmax(0,1fr); }
+  .legacy-page .legacy-micro-grid { grid-template-columns: minmax(0,1fr); }
+  .legacy-page .legacy-micro-grid > .legacy-stack { grid-template-rows: auto auto; }
+  .team-page .team-member-grid { grid-template-columns: minmax(0,1fr); }
   .profile-page .profile-card-heading h2 { font-size: 17px; }
   .profile-page .profile-identity-actions .button { min-height: 44px; }
   .legacy-page :is(.legacy-filter-pills,.legacy-actions) { flex-wrap: wrap; }
   .legacy-page .legacy-filter-pills { display: flex; }
   .legacy-page .legacy-filter-pills button { white-space: normal; }
   .legacy-page :is(.legacy-task-complete,.legacy-segmented > button,.legacy-filter-pills > button) { min-height: 44px; }
+}
+
+/* Keep the assistant in the toolbar so it never covers calendar or form actions. */
+.topbar-actions .capture-fab {
+  position: static;
+  flex: none;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: var(--rc-secondary-container);
+  color: var(--rc-on-secondary-container);
+  box-shadow: none;
+  font-size: 14px;
+}
+@media (max-width: 1199px) {
+  .topbar-actions .capture-fab { width: 44px; height: 44px; justify-content: center; padding: 0; }
+  .topbar-actions .capture-fab > :first-child, .topbar-actions .capture-fab span span { display: none; }
+}
+.energy-hero .energy-hero-capsules strong svg { color: currentColor; }
+.drawer-content :is(.calendar-field-note, .field small, .calendar-import-status, .calendar-option-section label, .rescue-request-grid small) {
+  font-size: 13px;
+  line-height: 1.5;
+}
+.drawer-content .legacy-form :is(input:not([type=checkbox]), textarea) {
+  background: var(--rc-surface-container-lowest);
+  border: 1px solid var(--rc-outline-variant);
+}
+@media (min-width: 1024px) {
+  .energy-page .energy-console-grid, .focus-page .focus-columns { align-items: stretch; }
+  .energy-source-extra > .energy-diagnostics { min-height: 100%; }
+  .energy-console-grid .energy-checkin-column { grid-template-rows: 1fr auto; }
+  .focus-page .focus-side-column > .focus-task-list { flex: 1 0 auto; }
+  .focus-side-column > .focus-task-list .focus-task-row { min-height: 78px; }
+  .team-page .team-member-grid { grid-template-columns: repeat(auto-fit,minmax(min(100%, max(260px, 30%)),1fr)); }
+  .legacy-page .legacy-bluetooth-grid { grid-template-columns: 1fr; gap: 14px; }
+  .legacy-bluetooth-grid > .legacy-stack { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: stretch; gap: 14px; }
+  .legacy-bluetooth-grid > .legacy-stack > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .calendar-workspace .rescue-sidebar { gap: 14px; }
+  .calendar-workspace .rescue-summary, .rescue-sidebar .calendar-rhythm { padding: 16px; gap: 10px; }
+  .calendar-workspace .rescue-sidebar .calendar-rhythm > span { gap: 3px 6px; }
+  .calendar-workspace .rescue-sidebar > :last-child { flex: 1 0 auto; }
+}
+@media (min-width: 1024px) {
+  .calendar-workspace[data-rail-open=true] > .calendar-map-column { align-self: stretch; }
+  .calendar-map-column > .calendar-map-transition-surface { min-height: 100%; display: flex; flex-direction: column; }
+  .calendar-map-transition-surface > .time-map { flex: 1 0 auto; }
+  .calendar-map-transition-surface > .time-map:has(.time-map-viewport) { display: grid; grid-template-rows: minmax(700px,1fr) auto; }
+  .calendar-map-transition-surface .time-map-viewport > .time-map-scroll { position: absolute; inset: 0; max-height: none; }
 }

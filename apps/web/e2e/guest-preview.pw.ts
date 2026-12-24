@@ -181,7 +181,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.getByRole("button", { name: "登录设备", exact: true }).click();
         const audit = page.getByRole("dialog", { name: "登录设备", exact: true });
         await expect(audit.getByText("当前演示会话", { exact: true }).first()).toBeVisible();
-        await expect(audit.getByRole("button", { name: /^撤销此设备会话/ })).toHaveCount(0);
+        await expect(audit.getByRole("button", { name: /^停止此设备续期/ })).toHaveCount(0);
         await fits(page); await page.keyboard.press("Escape"); await expect(audit).toHaveCount(0);
       }
       if (route === "/integrations") {
