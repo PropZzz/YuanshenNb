@@ -1,7 +1,10 @@
 /* V3.2 desktop console. Feature behavior and API ownership remain in their original modules. */
 :root {
   --rc-background: #eef2f3;
-  --rc-console-canvas: linear-gradient(180deg,#eef2f3,#e6ecee);
+  --rc-console-canvas:
+    radial-gradient(ellipse 65% 75% at 96% 0%, #b9e6df99, transparent 85%),
+    radial-gradient(ellipse 60% 70% at 0% 100%, #c3d7e599, transparent 90%),
+    linear-gradient(155deg, #eef2f3, #e6ecee);
   --rc-console-hero: linear-gradient(130deg,#195a56,#124449);
   --rc-console-gap: 14px;
   --rc-console-edge: 16px;
@@ -14,7 +17,10 @@
 }
 html.dark {
   --rc-background:#0a1216;
-  --rc-console-canvas:linear-gradient(#0a1216,#0e191d);
+  --rc-console-canvas:
+    radial-gradient(ellipse 65% 75% at 96% 0%, #11484180, transparent 85%),
+    radial-gradient(ellipse 60% 70% at 0% 100%, #20385066, transparent 90%),
+    linear-gradient(155deg, #0a1216, #0e191d);
   --rc-console-hero:linear-gradient(130deg,#123d3b,#0a2829);
   --rc-energy-peak:#44d7aa;--rc-energy-steady:#54c4ff;
   --rc-energy-strained:#ffc261;--rc-energy-depleted:#ff8496;
@@ -271,3 +277,39 @@ body,.workbench-shell{background:var(--rc-console-canvas);background-attachment:
 .energy-review-link{width:100%}
 @media(max-width:1023px){.energy-checkin-column{width:100%}}
 .calendar-map-column{overflow-x:clip}
+
+
+/* Keep the floating surfaces inside the same frame as the workbench. */
+:root {
+  --panel-gap: var(--rc-console-edge);
+  --panel-right: max(var(--panel-gap), env(safe-area-inset-right));
+  --panel-left: max(var(--panel-gap), env(safe-area-inset-left));
+  --panel-top: max(var(--panel-gap), env(safe-area-inset-top));
+  --panel-bottom: max(var(--panel-gap), env(safe-area-inset-bottom));
+  --panel-height: calc(100dvh - var(--panel-top) - var(--panel-bottom));
+  --panel-width: calc(100% - var(--panel-left) - var(--panel-right));
+}
+@media (max-width: 899px) { :root { --panel-gap: 8px } }
+.drawer-content[data-surface="drawer"], .assistant-modal.assistant-side-dock[data-layout] {
+  inset: var(--panel-top) var(--panel-right) auto auto;
+  height: var(--panel-height);
+  max-width: var(--panel-width);
+  border: 1px solid var(--rc-outline-variant);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 12px 36px #031b2326, 0 2px 6px #031b2312;
+}
+.drawer-content[data-surface="drawer"] { width: min(var(--drawer-width), var(--panel-width)); }
+.assistant-modal.assistant-side-dock[data-layout="bottom"] {
+  inset: auto var(--panel-right) var(--panel-bottom) var(--panel-left);
+  height: min(92dvh, 960px, var(--panel-height));
+}
+@media (max-width: 780px) {
+  .drawer-content[data-drawer-edge="responsive"] {
+    inset: auto var(--panel-right) var(--panel-bottom) var(--panel-left);
+    width: min(520px, var(--panel-width));
+    height: auto;
+    max-height: min(92dvh, var(--panel-height));
+    padding-bottom: 0;
+  }
+}

@@ -183,10 +183,10 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
 
   const title = reset ? "重置密码" : !blocking ? guest ? "登录正式账号" : "切换账户" : register ? "创建账户通行证" : "账户通行证";
   const subtitle = reset ? "输入注册邮箱，使用邮件中的六位验证码设置新密码。" : !blocking
-    ? guest ? "登录或注册后可保存更改并跨设备同步；按 Esc 或点击外部可返回游客预览。" : "当前工作台上下文已保留；按 Esc 或点击外部可随时返回原会话。"
+    ? guest ? "登录或注册后可保存更改并跨设备同步；按 Esc 或点击外部可返回游客预览。" : "按 Esc 或点击外部可返回当前账号。"
     : register
-      ? "创建账号后立即同步你的日程节律、深度专注保护与团队隐私偏好。"
-      : "登录后解锁你的个人时间地图、穿戴精力曲线与隐私边界内的团队排会。";
+      ? "注册后可在手机和电脑间同步日程。"
+      : "登录后查看日程、精力变化和团队会议。";
 
   return (
     <DialogPrimitive.Root
@@ -424,7 +424,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 }}
               >
                 <Compass size={18} aria-hidden="true" />
-                <span><strong>以游客身份预览</strong><small>无需注册，使用演示样本只读浏览全部视图</small></span>
+                <span><strong>以游客身份预览</strong><small>浏览示例数据，更改不会保存</small></span>
               </Button>
             </div>
           )}

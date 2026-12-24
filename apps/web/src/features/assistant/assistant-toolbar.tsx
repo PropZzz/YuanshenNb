@@ -19,7 +19,7 @@ export function AssistantToolbar({ id, sessions, capabilities, timezone, busy, o
     sessionButtons.current.get(renameFocus.current)?.focus(); renameFocus.current = undefined;
   }, [editing]);
   const selected = sessions.find(session => session.id === id);
-  const modelName = capabilities?.configSource === "user_profile" ? capabilities.activeProfileName : capabilities?.configSource === "system_default" ? "系统默认" : "未配置 API";
+  const modelName = capabilities?.configSource === "user_profile" ? capabilities.activeProfileName : capabilities?.configSource === "system_default" ? "系统默认" : "未连接 AI";
   return <>
     <div className="assistant-toolbar">
       <div className="assistant-session-controls">

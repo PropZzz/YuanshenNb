@@ -105,7 +105,7 @@ test('command actions return keyboard focus after animated and reduced-motion di
  for (const reducedMotion of ['no-preference', 'reduce'] as const) {
   await page.emulateMedia({ reducedMotion }); await page.goto('/calendar');
   const origin = page.locator('#main-content');
-  for (const [command, title] of [['打开系统偏好', '偏好设置'], ['查看快捷键速查', '快捷键速查'], ['切换账户', '切换账户']]) {
+ for (const [command, title] of [['打开偏好设置', '偏好设置'], ['查看快捷键速查', '快捷键速查'], ['切换账户', '切换账户']]) {
    await origin.focus(); await page.keyboard.press('Control+k');
    const commands = page.getByRole('dialog', { name: '全局命令' });
    await commands.getByLabel('搜索命令').fill(command); await page.keyboard.press('Enter');
@@ -191,7 +191,7 @@ test('mobile drawer follows the pointer, settles, cancels and dismisses from its
  await page.setViewportSize({width:900,height:844});
  await expect(drawer).toHaveAttribute('data-motion-state','open');
  const desktopBounds=(await drawer.boundingBox())!;
- expect(desktopBounds.y).toBe(0);expect(desktopBounds.x+desktopBounds.width).toBe(900);
+ expect(desktopBounds.y).toBe(16);expect(desktopBounds.x+desktopBounds.width).toBe(884);
  await page.mouse.up();await page.setViewportSize({width:390,height:844});
  await expect(drawer).toHaveAttribute('data-motion-state','open');
  const finalBox=(await handle.boundingBox())!;

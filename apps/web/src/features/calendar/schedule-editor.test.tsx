@@ -46,7 +46,7 @@ it("marks the invalid field for native required and custom time-range validation
   await user.type(screen.getByLabelText("日程标题"), "有效标题");
   expect(screen.getByLabelText("日程标题").getAttribute("aria-invalid")).not.toBe("true");
   fireEvent.change(screen.getByLabelText("结束时间", { exact: true }), { target: { value: "2026-11-20T08:00" } });
-  fireEvent.submit(screen.getByRole("button", { name: "保存日程" }).closest("form")!);
+  fireEvent.submit((screen.getByRole("button", { name: "保存日程" }) as HTMLButtonElement).form!);
   expect(screen.getByLabelText("结束时间", { exact: true }).getAttribute("aria-invalid")).toBe("true");
   expect(screen.getByLabelText("开始时间", { exact: true }).getAttribute("aria-invalid")).not.toBe("true");
   expect(document.querySelector("label label")).toBeNull();
@@ -139,10 +139,10 @@ it("saves a selected attribute and one mutually exclusive scheduling constraint"
   const user = userEvent.setup();
   await user.type(screen.getByLabelText("日程标题"), "复习课程");
   await user.click(screen.getByRole("button", { name: "考试复习" }));
-  await user.click(screen.getByRole("radio", { name: /硬约束防挤压锁定/ }));
-  expect((screen.getByRole("radio", { name: /排期灵活性微调/ }) as HTMLInputElement).checked).toBe(false);
+  await user.click(screen.getByRole("radio", { name: /时间固定/ }));
+  expect((screen.getByRole("radio", { name: /允许调整时间/ }) as HTMLInputElement).checked).toBe(false);
   await user.click(screen.getByRole("radio", { name: /深度专注保护/ }));
-  expect((screen.getByRole("radio", { name: /硬约束防挤压锁定/ }) as HTMLInputElement).checked).toBe(false);
+  expect((screen.getByRole("radio", { name: /时间固定/ }) as HTMLInputElement).checked).toBe(false);
   await user.click(screen.getByRole("button", { name: "保存日程" }));
   await waitFor(() =>
     expect(bodies[0]).toMatchObject({

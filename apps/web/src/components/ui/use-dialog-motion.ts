@@ -46,7 +46,7 @@ export function useDialogMotion({ open, drawer, edge, onOpenChange, onAfterClose
     if (!present || !panel || !scrim) return;
     freeze(); gesture.current = null;
     const turn = generation.current, vertical = mobile() && edge !== 'right';
-    const closed = vertical ? 'translate3d(0,100%,0)' : 'translate3d(100%,0,0)';
+    const closed = vertical ? 'translate3d(0,calc(100% + var(--panel-bottom, 0px)),0)' : 'translate3d(calc(100% + var(--panel-right, 0px)),0,0)';
     if (!drawer) {
       const live = getComputedStyle(panel).transform;
       panel.style.removeProperty('transform');

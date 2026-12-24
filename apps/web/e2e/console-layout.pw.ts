@@ -29,6 +29,14 @@ test("phone focus exposes its primary action above bottom navigation", async ({ 
   await preview(page, "/focus");
   const action = page.locator(".focus-timer-actions .button").first();
   await expect(action).toBeVisible();
+  const reminder = page.locator(".focus-auto-start-prompt");
+  if (await reminder.isVisible()) {
+    const startReminder = reminder.getByRole("button", { name: "立即开始", exact: true });
+    const reminderBox = (await startReminder.boundingBox())!;
+    const navBox = (await page.getByRole("navigation", { name: "移动端导航" }).boundingBox())!;
+    expect(reminderBox.y + reminderBox.height).toBeLessThanOrEqual(navBox.y);
+    await reminder.getByRole("button", { name: /暂不开始|跳过本次自动开始/ }).click();
+  }
   const box = (await action.boundingBox())!;
   const nav = (await page.getByRole("navigation", { name: "移动端导航" }).boundingBox())!;
   expect(box.y).toBeGreaterThan(0);
@@ -48,8 +56,12 @@ test("focus keeps the schedule ledger ahead of support details and groups deskto
     await expect(tools).toBeVisible();
     const steps = (await tools.locator(".focus-local-steps").boundingBox())!;
     const energy = (await tools.locator(".focus-energy").boundingBox())!;
-    expect(energy.x).toBeGreaterThan(steps.x + steps.width * 0.9);
-    expect(Math.abs(energy.y - steps.y)).toBeLessThan(4);
+    if (await tools.locator(".focus-local-steps").getAttribute("data-compact") === "true") {
+      expect(energy.y).toBeGreaterThanOrEqual(steps.y + steps.height);
+    } else {
+      expect(energy.x).toBeGreaterThan(steps.x + steps.width * 0.9);
+      expect(Math.abs(energy.y - steps.y)).toBeLessThan(4);
+    }
   }
 });
 
@@ -70,7 +82,7 @@ test("dark selected energy source and mood labels remain readable", async ({ pag
     document.documentElement.classList.add("dark");
     document.querySelectorAll<HTMLDetailsElement>(".console-source-details,.console-source-providers").forEach(el => { el.open = true; });
   });
-  for (const selector of [".energy-source-options .active small", ".mood-option.selected small"]) {
+  for (const selector of [".energy-source-options .active small", ".mood-option.selected strong"]) {
     const contrast = await page.locator(selector).evaluate(el => {
       const context = document.createElement("canvas").getContext("2d")!;
       function luminance(color: string) {
@@ -109,4 +121,69 @@ test("rescue comparison preserves preview-only behavior and readable layout", as
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(writes).toEqual([]);
+});
+
+test("dashboard cards align into complete desktop rows", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop");
+  await page.setViewportSize({ width: 1440, height: 1000 });
+
+  await preview(page, "/profile");
+  const analytics = (await page.locator(".profile-analytics").boundingBox())!;
+  const summary = (await page.locator(".profile-summary-stack").boundingBox())!;
+  expect(Math.abs(analytics.y - summary.y)).toBeLessThan(2);
+  expect(summary.height).toBeLessThan(analytics.height);
+
+  await preview(page, "/microtasks");
+  const tasks = (await page.locator(".legacy-micro-grid").boundingBox())!;
+  const tools = (await page.locator(".legacy-micro-grid > .legacy-stack").boundingBox())!;
+  expect(Math.abs(tasks.y - tools.y)).toBeLessThan(2);
+  expect(Math.abs(tasks.height - tools.height)).toBeLessThan(2);
+
+  await preview(page, "/team");
+  const members = await page.locator(".team-member-card").all();
+  expect(members).toHaveLength(3);
+  const memberBoxes = await Promise.all(members.map(member => member.boundingBox()));
+  expect(Math.abs(memberBoxes[0]!.width - memberBoxes[1]!.width)).toBeLessThan(2);
+  expect(Math.abs(memberBoxes[1]!.width - memberBoxes[2]!.width)).toBeLessThan(2);
+  expect(memberBoxes[0]!.y).toBe(memberBoxes[1]!.y);
+  expect(memberBoxes[1]!.y).toBe(memberBoxes[2]!.y);
+
+  await preview(page, "/review");
+  const charts = await page.locator(".legacy-review-charts > .legacy-card").all();
+  expect(charts).toHaveLength(2);
+  const chartBoxes = await Promise.all(charts.map(chart => chart.boundingBox()));
+  expect(Math.abs(chartBoxes[0]!.height - chartBoxes[1]!.height)).toBeLessThan(2);
+});
+
+test("secondary panels keep four rounded corners clear of the viewport", async ({ page }) => {
+  for (const route of ["/focus?preferences=1", "/calendar?new=1", "/calendar?import=1", "/calendar?rescue=1"]) {
+    await preview(page, route);
+    const panel = page.locator(".drawer-content");
+    await expect(panel).toHaveAttribute("data-motion-state", "open");
+    const geometry = await panel.evaluate(node => {
+      const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
+      return {
+        gap: Math.min(rect.left, rect.top, innerWidth - rect.right, innerHeight - rect.bottom),
+        radii: [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomLeftRadius, style.borderBottomRightRadius],
+        overflow: node.scrollWidth - node.clientWidth,
+      };
+    });
+    await page.screenshot({ path: "../../.appdata/qa/float-final/" + page.viewportSize()!.width + "-" + route.split("?")[1] + ".png" });
+    expect(geometry.gap, route).toBeGreaterThanOrEqual(7.5);
+    expect(geometry.radii, route).toEqual(Array(4).fill("16px"));
+    expect(geometry.overflow, route).toBeLessThanOrEqual(1);
+  }
+});
+
+test("phone week view reveals the selected date inside its scroll container", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const day of ["2026-12-24", "2026-12-21", "2026-12-27"]) {
+    await preview(page, "/calendar?view=week&day=" + day);
+    const selected = page.locator(".time-map-scroll .map-date.selected");
+    await expect(selected).toBeVisible();
+    await expect.poll(() => selected.evaluate(node => {
+      const a = node.getBoundingClientRect(), b = node.closest(".time-map-scroll")!.getBoundingClientRect();
+      return a.left >= b.left && a.right <= b.right + 1;
+    })).toBe(true);
+  }
 });

@@ -1,0 +1,47 @@
+.schedule-scene-options summary,.assistant-preferences-details summary { cursor:pointer; font-size:14px; font-weight:600; padding:8px 0; }
+.schedule-scene-options summary svg { display:inline; }
+.schedule-scene-options[open] summary,.assistant-preferences-details[open] summary { margin-bottom:8px; }
+.settings-page > .surface-card { padding:20px; }
+.workbench-content :is(.page-intro,.legacy-page-header,.legacy-header,.energy-title-line) h1 { font-size:24px; line-height:1.35; }
+.workbench-content :is(.energy-source-brief,.energy-source-foot,.energy-curve-note,.focus-local-scope) { font-size:13px; }
+.profile-page .profile-analytics { align-items:start; }
+.profile-page .profile-summary-stack { align-self:start; grid-template-rows:auto auto; }
+.profile-page .profile-summary-stack > .profile-completion { min-height:0; padding:20px 0; }
+.profile-page .profile-summary-stack > .profile-structure { min-height:0; padding:20px 0; }
+.energy-page .energy-console-grid .energy-hero { min-height:250px; }
+.energy-page .energy-console-grid .energy-source-extra .energy-diagnostics { min-height:250px; }
+.energy-page .energy-source-extra .energy-source-details-button { position:static; margin:8px 16px; }
+.energy-page .energy-console-grid .energy-source-extra { align-self:start; }
+html .workbench-content .focus-auto-start-prompt[data-compact=true] { padding:10px 14px; gap:2px 16px; }
+html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-notice-meta { grid-column:1; }
+@media(max-width:1023px) {
+ .focus-control .focus-calendar-association a,.focus-task-list .card-header a,.focus-mobile-summary a { min-height:44px; display:inline-flex; align-items:center; }
+ .workbench-content :is(.page-intro,.legacy-page-header,.legacy-header,.energy-title-line) h1 { font-size:22px; }
+ html .workbench-content .focus-auto-start-prompt[data-compact=true] { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+ html .workbench-content .focus-auto-start-prompt[data-compact=true] .focus-auto-start-actions { grid-column:1/-1; grid-row:auto; }
+ html .workbench-content .focus-auto-start-prompt[data-compact=true] h2 { font-size:14px; }
+ html .workbench-content .focus-auto-start-prompt[data-compact=true] > p { font-size:12px; }
+}
+@media(max-width:480px) { .calendar-editor-end-duration { grid-template-columns:minmax(0,1fr); } .calendar-editor-end-duration > .field { width:100%; } }
+.workbench-content .legacy-page h1 { font-size:24px; line-height:1.35; }
+@media(max-width:1023px) { .workbench-content .legacy-page h1 { font-size:22px; } }
+@media(max-width:480px) {
+ .dialog-content .calendar-editor-end-duration { grid-template-columns:minmax(0,1fr); align-items:start; }
+ .dialog-content .calendar-editor-end-duration .reference-time-field input { font-size:16px; }
+}
+.legacy-page .goal-without-steps { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 16px; padding:16px 20px; }
+.goal-without-steps > .legacy-goal-topline,.goal-without-steps > .legacy-goal-title,.goal-without-steps > p { grid-column:1/-1; margin:0; }
+.legacy-page .goal-without-steps .legacy-goal-title { margin:0; }
+.goal-without-steps > small { align-self:center; font-size:13px; color:var(--rc-on-surface-variant); }
+.goal-without-steps > .button { justify-self:end; }
+.schedule-advanced-options { border:1px solid var(--rc-outline-variant); border-radius:12px; padding:12px 16px; }
+.schedule-advanced-options > summary { cursor:pointer; font-size:14px; font-weight:600; }
+.schedule-advanced-options > summary > span { display:block; font-size:13px; font-weight:400; color:var(--rc-on-surface-variant); margin-top:4px; }
+.schedule-advanced-options[open] { display:block; }
+.schedule-advanced-options[open] > :not(summary) { margin-top:16px; }
+.energy-source-extra .energy-diagnostics > .button { justify-self:start; min-height:44px; margin-top:8px; }
+@media(max-width:480px) { .legacy-page .goal-without-steps { padding:16px; } .goal-without-steps .legacy-goal-title { flex-wrap:wrap; } .goal-without-steps .button { min-height:44px; } }
+.schedule-note-options > summary { font-size:14px; font-weight:500; padding:8px 0; cursor:pointer; }
+.schedule-note-options[open] > label { margin-top:8px; }
+.schedule-editor-drawer > .dialog-footer { flex:none; background:var(--rc-surface-container-lowest); padding:12px 16px; border-top:1px solid var(--rc-line); }
+.schedule-editor-drawer > .dialog-footer .calendar-drawer-actions { position:static; margin:0; padding:0; border:0; background:transparent; }

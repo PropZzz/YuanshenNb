@@ -6,7 +6,7 @@ import {
   ArrowRight,
   ChevronDown,
   History,
-  LockKeyhole,
+
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -334,7 +334,7 @@ export function RescuePanel({
                   <span>
                     <strong>
                       {option.recoveryMinutes}
-                      <small>m</small>
+                      <small>分钟</small>
                     </strong>
                     休息时间
                   </span>
@@ -418,16 +418,14 @@ export function RescuePanel({
                 <ShieldCheck size={20} />
               </span>
               <div>
-                <h2>日程健康与救援摘要</h2>
-                <p>守住截止期，也守住你的恢复时间</p>
+                <h2>日程救援</h2>
               </div>
             </div>
             <div className="rescue-explanation">
               <ShieldCheck size={15} />
-              <strong>先比较，再决定是否调整</strong>
               <p>固定会议和专注安排会保留。确认后可撤销本次调整。</p>
             </div>
-            <div className="rescue-strategies">
+            <details className="copy-details"><summary>查看三种调整方式</summary><div className="rescue-strategies">
               {Object.entries(strategyLabels).map(([key, label], index) => (
                 <div key={key} className={index === 0 ? "strategy-preview featured" : "strategy-preview"}>
                   <strong>
@@ -437,11 +435,11 @@ export function RescuePanel({
                   <p>{descriptions[key as ApiComponents["RescueStrategy"]]}</p>
                 </div>
               ))}
-            </div>
+            </div></details>
             <Button variant="secondary" className="w-full" onClick={() => setOpen(true)}>
               <Sparkles size={15} /> 计算并比较救援方案
             </Button>
-            <p className="rescue-footnote"><LockKeyhole size={12} /> 选择方案后可先查看具体变更</p>
+
           </section>
 
           <section className="surface-card p-5">
@@ -510,11 +508,11 @@ export function RescuePanel({
               <>
                 <span className="calendar-urgent-badge">
                   <i />
-                  P0 / P1 紧急插入
+                  插入紧急任务
                 </span>
                 <div className="rescue-request-grid">
                   <section className="calendar-field-group">
-                    <h3>任务目标与上下文</h3>
+                    <h3>任务信息</h3>
                     <label className="field">
                       紧急任务
                       <textarea
@@ -546,7 +544,7 @@ export function RescuePanel({
                   </section>
 
                   <section className="calendar-field-group">
-                    <h3>预计执行耗时</h3>
+                    <h3>预计用时</h3>
                     <label className="field">
                       需要时长
                       <Select variant="soft" name="duration" value={String(duration)} onValueChange={value => {
@@ -567,14 +565,14 @@ export function RescuePanel({
                             resetPreview();
                           }}
                         >
-                          {minutes}m
+                          {minutes} 分钟
                         </button>
                       ))}
                     </div>
                   </section>
 
                   <section className="calendar-field-group">
-                    <h3>认知负荷等级</h3>
+                    <h3>费脑程度</h3>
                     <div className="calendar-pills" role="group" aria-label="紧急任务认知负荷">
                       {(
                         [
@@ -601,13 +599,13 @@ export function RescuePanel({
 
                   <section className="calendar-field-group">
                     <h3>
-                      绝对硬截止时间{" "}
+                      截止时间{" "}
                       <span className="calendar-urgent-countdown">
                         {remaining === undefined
                           ? "待选择"
                           : remaining <= 0
                             ? "时间已过"
-                            : `仅剩 ${Math.floor(remaining / 60)}h ${remaining % 60}m`}
+                            : `仅剩 ${Math.floor(remaining / 60)} 小时 ${remaining % 60} 分钟`}
                       </span>
                     </h3>
                     <DateTimeField
@@ -638,7 +636,7 @@ export function RescuePanel({
           <InlineError error={validation ?? options.error} />
           <div className="calendar-drawer-actions">
             <Button type="submit" aria-label="生成三套方案" pending={options.isPending} disabled={apply.isPending}>
-              <Zap size={15} /> 立即生成三方案救援对比
+              <Zap size={15} /> 查看调整方案
             </Button>
           </div>
         </form>
@@ -677,7 +675,7 @@ export function RescuePanel({
                     <span>
                       <strong>
                         {option.recoveryMinutes}
-                        <small>m</small>
+                        <small>分钟</small>
                       </strong>
                       休息时间
                     </span>

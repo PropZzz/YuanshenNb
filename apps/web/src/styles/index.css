@@ -16,6 +16,8 @@
 @import "./console.css";
 @import "./console-review.css";
 @import "./plain-language.css";
+@import "./readable-console.css";
+@import "./console-refinement.css";
 @import "../components/ui/floating-menu.css";
 
 @theme inline {

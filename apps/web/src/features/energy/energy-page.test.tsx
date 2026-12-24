@@ -63,7 +63,7 @@ describe("wearable energy insights", () => {
   });
   it("does not claim a five-minute breathing exercise is complete before its timer finishes", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(snapshot))); mount(); await screen.findByRole("meter"); const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "启动 5m 极简呼吸" }));
+    await user.click(screen.getByRole("button", { name: "开始 5 分钟呼吸练习" }));
     const dialog = screen.getByRole("dialog", { name: "5分钟极简节律重置" });
     expect((within(dialog).getByRole("button", { name: "完成呼吸并记入恢复" }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(dialog).getByRole("button", { name: "开始 5 分钟练习" })).toBeTruthy();
@@ -72,7 +72,7 @@ describe("wearable energy insights", () => {
   it("renders only the server score, real UTC chart points and an honest baseline state", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(snapshot))); mount();
     await screen.findByRole("heading", { name: "今日精力变化" });
-    expect(screen.getAllByText("节律基线估算").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("根据作息估算").length).toBeGreaterThan(0);
     expect(screen.getByRole("meter", { name: "个人精力电量" }).getAttribute("aria-valuenow")).toBe("37");
     const chart = screen.getByRole("img", { name: "24 小时精力预测曲线" });
     expect(chart.querySelectorAll("circle[data-hour]").length).toBe(snapshot.hourlyCurve.length);

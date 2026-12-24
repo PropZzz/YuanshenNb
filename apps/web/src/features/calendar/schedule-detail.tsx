@@ -65,7 +65,7 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
   const missedDeadline = !!item?.deadlineAt && Date.parse(item.endAt) > Date.parse(item.deadlineAt);
   const {location,notes}=readScheduleNotes(item?.notes??'');
 
-  return <Drawer open={open} onOpenChange={nextOpen => { if (!nextOpen && !pending) onClose(); }} title="日程详情" description="查看已保存的时间安排、执行信息与排期保护" className="calendar-drawer schedule-detail-drawer" footer={item && <div className="schedule-detail-actions" aria-busy={pending}>
+  return <Drawer open={open} onOpenChange={nextOpen => { if (!nextOpen && !pending) onClose(); }} title="日程详情" description="查看时间、提醒和调整规则" className="calendar-drawer schedule-detail-drawer" footer={item && <div className="schedule-detail-actions" aria-busy={pending}>
     <InlineError error={remove.error ?? complete.error}/>
     {confirmDelete ? <>
       <p className="schedule-delete-question" role="alert">确定删除「{item.title}」？删除后将从日历移除，无法直接撤销。</p>
@@ -107,9 +107,9 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
           <span className="schedule-detail-duration">{item.durationMinutes}<small>分钟</small></span>
         </div>
         <div className="schedule-detail-endpoints">
-          <div><span>开始时间</span><time dateTime={item.startAt}>{localTime(item.startAt, timezone)}</time><small>{displayDay(startDay!, { month: 'long', day: 'numeric', weekday: 'long' })}</small></div>
+          <div><span>开始时间</span><time dateTime={item.startAt}>{localTime(item.startAt, timezone)}</time>{endDay !== startDay && <small>{displayDay(startDay!, { month: 'long', day: 'numeric', weekday: 'long' })}</small>}</div>
           <ArrowRight size={21}/>
-          <div><span>结束时间{endDay !== startDay && <b>跨日</b>}</span><time dateTime={item.endAt}>{localTime(item.endAt, timezone)}</time><small>{displayDay(endDay!, { month: 'long', day: 'numeric', weekday: 'long' })}</small></div>
+          <div><span>结束时间{endDay !== startDay && <b>跨日</b>}</span><time dateTime={item.endAt}>{localTime(item.endAt, timezone)}</time>{endDay !== startDay && <small>{displayDay(endDay!, { month: 'long', day: 'numeric', weekday: 'long' })}</small>}</div>
         </div>
       </section>
 
@@ -119,7 +119,7 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
           {location&&<div className="schedule-detail-fact"><dt><MapPin size={17}/>{attribute?.id==='study'?'上课地点':'地点'}</dt><dd><strong className="schedule-detail-location">{location}</strong></dd></div>}
           <div className="schedule-detail-fact"><dt><AlarmClock size={17}/>提醒设置</dt><dd><strong>{reminderAt ? '提前 ' + item.reminderMinutes + ' 分钟' : '未设置提醒'}</strong>{reminderAt && <><time dateTime={reminderAt}>{stamp(reminderAt)}</time><small>仅保存提醒设置，当前未接入系统通知。</small></>}</dd></div>
           <div className="schedule-detail-fact" data-warning={missedDeadline || undefined}><dt><Flag size={17}/>截止时间</dt><dd>{item.deadlineAt ? <><time dateTime={item.deadlineAt} className="schedule-detail-fact-value">{stamp(item.deadlineAt)}</time>{missedDeadline && <small>安排结束晚于截止时间</small>}</> : <strong className="schedule-detail-empty">未设置截止时间</strong>}</dd></div>
-          <div className="schedule-detail-fact"><dt><Brain size={17}/>认知负荷</dt><dd><div className="schedule-detail-load"><strong>{loadLabels[item.cognitiveLoad]}</strong><span aria-hidden="true">{[1, 2, 3].map(level => <i key={level} data-filled={level <= ({ low: 1, medium: 2, high: 3 }[item.cognitiveLoad])}/>)}</span></div><small>创建或编辑日程时设定的任务负荷</small></dd></div>
+          <div className="schedule-detail-fact"><dt><Brain size={17}/>费脑程度</dt><dd><div className="schedule-detail-load"><strong>{loadLabels[item.cognitiveLoad]}</strong><span aria-hidden="true">{[1, 2, 3].map(level => <i key={level} data-filled={level <= ({ low: 1, medium: 2, high: 3 }[item.cognitiveLoad])}/>)}</span></div></dd></div>
         </dl>
       </section>
 

@@ -1,4 +1,4 @@
-import { FocusAutoStartHost } from "@/features/focus/focus-auto-start";
+import { FocusAutoStartHost, FocusAutoStartOutlet } from "@/features/focus/focus-auto-start";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { LayoutGroup, useReducedMotion } from "motion/react";
@@ -193,13 +193,13 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     if (previousPath.current === location.pathname) return;
     previousPath.current = location.pathname;
     window.scrollTo(0, 0);
-    if (!document.querySelector('[role="dialog"]')) main.current?.focus({ preventScroll: true });
+    if (!document.querySelector('[role="dialog"]:not([aria-modal="false"])')) main.current?.focus({ preventScroll: true });
   }, [location.pathname, previewLocked]);
 
   useEffect(() => {
     if (previewLocked) return;
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"]')) return;
+      if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"]:not([aria-modal="false"])')) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input,textarea,select,[contenteditable="true"],[role="combobox"],[data-floating-menu="true"]')) return;
       const key = event.key.toLowerCase();
@@ -416,6 +416,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               </span>
             </div>
             <div className="topbar-actions">
+              {authenticated && <AICaptureFab onClick={openCapture} />}
               <Link
                 className="energy-pill"
                 to="/energy"
@@ -460,6 +461,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             </div>
           )}
           <main ref={main} id="main-content" tabIndex={-1} className="workbench-content">
+            <FocusAutoStartOutlet />
             {!previewLocked && guest && (
               <div className="guest-preview-banner" role="status">
                 <div><strong>演示模式</strong><p>显示示例日程和精力数据，更改不会保存。</p></div>
@@ -559,7 +561,6 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               </div>
             </Dialog>
             <PreferencesDrawer open={params.get("preferences") === "1"} onClose={() => preferences(false)} />
-            {authenticated && <AICaptureFab onClick={openCapture} />}
             {captureOpen && authenticated && <Suspense fallback={<span className="sr-only" role="status">正在打开调度助手…</span>}><AssistantModal open onOpenChange={setCaptureOpen} returnFocusTo={assistantOrigin.current} /></Suspense>}
           </>
         )}

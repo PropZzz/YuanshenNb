@@ -154,10 +154,10 @@
 .assistant-strategies details { font-size: 12px; margin-block: 6px; }
 .assistant-workspace-name { color: var(--rc-on-surface-variant); font-size: 12px; margin-top: 4px; }
 @keyframes assistant-pulse { 0%, 100% { opacity: .5; } 50% { opacity: 1; } }
-@keyframes assistant-dock-enter { from { transform: translateX(100%); opacity: .6; } to { transform: translateX(0); opacity: 1; } }
+@keyframes assistant-dock-enter { from { transform: translateX(calc(100% + var(--panel-right))); opacity: .6; } to { transform: translateX(0); opacity: 1; } }
 @keyframes assistant-sheet-enter { from { transform: translateY(24px); opacity: .6; } to { transform: translateY(0); opacity: 1; } }
 @container assistant (max-width: 500px) { .assistant-toolbar { display: flex; flex-wrap: nowrap; gap: 4px; } .assistant-model-pill { max-width: 110px; } .capture-field-pair, .capture-field-trio { grid-template-columns: minmax(0,1fr); } .assistant-proposal { padding: 12px; } }
-@media (min-width: 1280px) { body:has(.assistant-side-dock[data-layout="side"][data-mode="sidebar"]) .workbench-main { margin-right: 430px; } }
+@media (min-width: 1280px) { body:has(.assistant-side-dock[data-layout="side"][data-mode="sidebar"]) .workbench-main { margin-right: calc(430px + var(--panel-right) + var(--rc-console-gap)); } }
 @media (max-width: 899px) { .assistant-panel-heading { padding: 12px 16px; } .assistant-side-dock .dialog-body { padding-inline: 14px; } }
 @media (prefers-reduced-motion: reduce) { .assistant-side-dock, .assistant-side-dock *, .assistant-thinking-dots i, .assistant-recording i { animation: none; transition: none; scroll-behavior: auto; } }
 

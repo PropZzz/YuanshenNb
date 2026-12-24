@@ -30,7 +30,7 @@ export function AIProviderCenter() {
 function ProviderWorkspace() {
   const providers = useAIProviders(), command = useProviderCommand(), test = useTestProvider();
   const [form, setForm] = useState<ProviderConfig>({ ...providerPresets[0].config }), [editing, setEditing] = useState<string>();
-  const [editorOpen, setEditorOpen] = useState<boolean>();
+  const [editorOpen, setEditorOpen] = useState<boolean>(false);
   const [keyVisible, setKeyVisible] = useState(false), [asrKeyVisible, setASRKeyVisible] = useState(false);
   const [mask, setMask] = useState(""), [asrMask, setASRMask] = useState(""), [notice, setNotice] = useState(""), [validation, setValidation] = useState("");
   const [deleting, setDeleting] = useState<string>();
@@ -55,8 +55,9 @@ function ProviderWorkspace() {
     command.mutate({ kind: "save", id: editing, body: body() }, { onSuccess: () => { reset(providerPresets[0].config, false); setNotice("配置已加密保存"); } });
   }
   return <div className="assistant-provider-center">
-    <AssistantPreferencesCard />
-    <div className="assistant-provider-summary"><div><strong>{providers.isPending ? "正在读取模型配置" : providers.isError ? "模型配置暂不可用" : providers.data?.configSource === "user_profile" ? "正在使用个人配置" : providers.data?.configSource === "system_default" ? "正在使用系统默认" : "尚未配置 AI"}</strong><p>保存后密钥会隐藏。AI 建议需经你确认才会执行。</p></div><Button variant="outline" disabled={busy || !providers.isSuccess} onClick={() => command.mutate({ kind: "system" })}>切回系统默认</Button></div>
+    <details className="assistant-preferences-details"><summary>排程偏好</summary><AssistantPreferencesCard /></details>
+    <h2>模型与语音</h2>
+    <div className="assistant-provider-summary"><div><strong>{providers.isPending ? "正在读取模型配置" : providers.isError ? "模型配置暂不可用" : providers.data?.configSource === "user_profile" ? "正在使用个人配置" : providers.data?.configSource === "system_default" ? "正在使用系统默认" : "尚未配置 AI"}</strong><p>保存后密钥会隐藏。AI 建议需经你确认才会执行。</p></div><Button variant="outline" disabled={busy || !providers.isSuccess || !providers.data.systemDefaultAvailable} onClick={() => command.mutate({ kind: "system" })}>切回系统默认</Button></div>
     {providers.isPending && <p role="status">正在读取个人配置…</p>}
     {providers.isError && <div><InlineError error={providers.error} /><Button variant="outline" onClick={() => void providers.refetch()}>重新读取配置</Button></div>}
     {providers.data && !providers.data.systemDefaultAvailable && <p className="assistant-muted">系统默认服务暂不可用，可以连接自己的 AI 服务。</p>}

@@ -216,6 +216,22 @@ export function TimeMap({
     updateOffscreen();
   }, [days.join(","), options.autoScroll, hourHeight, startHour]);
 
+  useEffect(() => {
+    const node = scroll.current;
+    if (!node || !selectedDay || days.length < 2) return;
+    const reveal = () => {
+      const target = Array.from(node.querySelectorAll<HTMLButtonElement>('.map-date')).find(button => button.getAttribute('aria-label') === '选择 ' + selectedDay);
+      if (!target || node.scrollWidth <= node.clientWidth) return;
+      const a = target.getBoundingClientRect(), b = node.getBoundingClientRect();
+      if (a.left < b.left + 48) node.scrollLeft += a.left - b.left - 48;
+      else if (a.right > b.right) node.scrollLeft += a.right - b.right + 8;
+    };
+    const frame = requestAnimationFrame(reveal);
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal);
+    observer?.observe(node);
+    return () => { cancelAnimationFrame(frame); observer?.disconnect(); };
+  }, [selectedDay, days.join(',')]);
+
   const focusItem = items.find(item => item.id === highlightItemId);
   const focusDay = focusItem && days.find(day => projectDayInterval(focusItem, day, timezone));
   useEffect(() => {
