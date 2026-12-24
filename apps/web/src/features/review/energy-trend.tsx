@@ -22,7 +22,7 @@ export function ReviewEnergyTrend({ summary, title = "周期精力走势", embed
     else segments.push([point]);
   }
   const ticks = [...new Set([0, Math.round(span / 2), span])].map(offset => shiftDay(summary.from, offset));
-  return <section className={`${embedded ? "" : "legacy-card "}review-energy-trend`} aria-labelledby={headingId}>
+  return <section className={`${embedded ? "" : "legacy-card "}review-energy-trend`} data-samples={recordedDays <= 3 ? "few" : recordedDays <= 7 ? "week" : "month"} aria-labelledby={headingId}>
     <div className="review-trend-heading"><Heading id={headingId}>{title}</Heading><span>已记录 {recordedDays} 天 · {summary.timezone}</span></div>
     <p className="review-trend-note">含作息估算，来源见每日详情，未记录的日期留空。</p>
     {points.length ? <>

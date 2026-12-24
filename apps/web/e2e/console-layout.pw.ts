@@ -131,7 +131,9 @@ test("dashboard cards align into complete desktop rows", async ({ page }, info) 
   const analytics = (await page.locator(".profile-analytics").boundingBox())!;
   const summary = (await page.locator(".profile-summary-stack").boundingBox())!;
   expect(Math.abs(analytics.y - summary.y)).toBeLessThan(2);
-  expect(summary.height).toBeLessThan(analytics.height);
+  expect(Math.abs(summary.height - analytics.height)).toBeLessThan(2);
+  const trends = (await page.locator('.profile-trends').boundingBox())!;
+  expect(Math.abs(trends.y + trends.height - summary.y - summary.height)).toBeLessThan(2);
 
   await preview(page, "/microtasks");
   const tasks = (await page.locator(".legacy-micro-grid").boundingBox())!;
@@ -152,7 +154,13 @@ test("dashboard cards align into complete desktop rows", async ({ page }, info) 
   const charts = await page.locator(".legacy-review-charts > .legacy-card").all();
   expect(charts).toHaveLength(2);
   const chartBoxes = await Promise.all(charts.map(chart => chart.boundingBox()));
-  expect(Math.abs(chartBoxes[0]!.height - chartBoxes[1]!.height)).toBeLessThan(2);
+  if (await page.locator(".legacy-review-charts").getAttribute("data-adjusted") === "false") {
+    expect(chartBoxes[1]!.y).toBeGreaterThan(chartBoxes[0]!.y);
+    expect(Math.abs(chartBoxes[0]!.width - chartBoxes[1]!.width)).toBeLessThan(2);
+    await expect(page.getByText("本周期没有调整日程。")).toBeVisible();
+  } else {
+    expect(Math.abs(chartBoxes[0]!.height - chartBoxes[1]!.height)).toBeLessThan(2);
+  }
 });
 
 test("secondary panels keep four rounded corners clear of the viewport", async ({ page }) => {
@@ -186,4 +194,19 @@ test("phone week view reveals the selected date inside its scroll container", as
       return a.left >= b.left && a.right <= b.right + 1;
     })).toBe(true);
   }
+});
+
+test("today rows contain wrapped titles and duration labels", async ({page}) => {
+  await preview(page, "/focus");
+  const row = page.locator(".focus-task-row").first();
+  await expect(row).toBeVisible();
+  await row.locator("strong").evaluate(el => { el.textContent = "评审确认：导入验证" + "890691".repeat(6); });
+  const fits = await row.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    return [...el.querySelectorAll(".focus-row-title strong, .focus-row-title small")].every(child => {
+      const rect = child.getBoundingClientRect();
+      return rect.top >= box.top && rect.bottom <= box.bottom && child.scrollWidth <= child.clientWidth + 1;
+    });
+  });
+  expect(fits).toBe(true);
 });

@@ -24,6 +24,11 @@ function PlannedDays({ summary, items }: { summary: ApiComponents["ReviewSummary
   </div>;
 }
 
+export function ProfileWeekPlan({ summary }: { summary?: ApiComponents["ReviewSummaryResponse"] }) {
+  if (!summary || !(summary.focus.sessionCount || summary.energy.recordedDays || summary.schedule.totalItems || summary.schedule.cancelledItems)) return null;
+  return <div className="profile-week-plan" role="group" aria-label="近 7 天计划统计"><h3>7 天计划 {summary.schedule.totalPlannedMinutes} 分钟</h3><p>{summary.schedule.totalItems} 项有效安排 · 已完成 {summary.schedule.completedItems} 项 · {summary.schedule.completionRate === null ? "暂无日程" : `完成率 ${Math.round(summary.schedule.completionRate * 100)}%`}</p><dl>{summary.schedule.byCategory.map(category => <div key={category.category}><dt>{categoryLabels[category.category]}</dt><dd>{category.plannedMinutes} 分钟 · {category.itemCount} 项</dd></div>)}</dl><details className="copy-details"><summary>统计说明</summary><p>包含与本周相交日程的完整计划时长，跨周日程也计入。每日计划与实际专注分别统计。</p></details></div>;
+}
+
 export function ProfileWeek({ summary, pending, error, retry, plannedItems, plansPending, plansError }: { summary?: ApiComponents["ReviewSummaryResponse"]; pending: boolean; error: unknown; retry: () => void; plannedItems: Schedule[]; plansPending: boolean; plansError: unknown }) {
   const hasData = Boolean(summary && (summary.focus.sessionCount || summary.energy.recordedDays || summary.schedule.totalItems || summary.schedule.cancelledItems));
   return <section className="surface-card profile-trends">
@@ -34,7 +39,7 @@ export function ProfileWeek({ summary, pending, error, retry, plannedItems, plan
         <FocusTrend summary={summary} />
         {summary.energy.recordedDays ? <ReviewEnergyTrend summary={summary} title="近 7 天精力" embedded /> : <p className="profile-unavailable">近 7 天还没有精力记录。</p>}
         <details className="review-trend-values"><summary>查看每日计划时长</summary>{plansPending ? <LoadingState label="正在读取每日计划" /> : plansError ? <InlineError error={plansError} /> : <PlannedDays summary={summary} items={plannedItems} />}</details>
-        <div className="profile-week-plan" role="group" aria-label="近 7 天计划统计"><h3>7 天计划 {summary.schedule.totalPlannedMinutes} 分钟</h3><p>{summary.schedule.totalItems} 项有效安排 · 已完成 {summary.schedule.completedItems} 项 · {summary.schedule.completionRate === null ? "暂无日程" : `完成率 ${Math.round(summary.schedule.completionRate * 100)}%`}</p><dl>{summary.schedule.byCategory.map(category => <div key={category.category}><dt>{categoryLabels[category.category]}</dt><dd>{category.plannedMinutes} 分钟 · {category.itemCount} 项</dd></div>)}</dl><details className="copy-details"><summary>统计说明</summary><p>包含与本周相交日程的完整计划时长，跨周日程也计入。每日计划与实际专注分别统计。</p></details></div>
+
       </div> : <EmptyState title="近 7 天还没有记录" description="添加日程或在 App 同步穿戴数据后，即可查看趋势。" action="查看日历" to="/calendar" />}
     </>}
   </section>;

@@ -344,7 +344,7 @@ export function ScheduleEditor({
             </div>
           </section>
 
-          <details className="schedule-note-options" open={Boolean(item?.notes || initialNotes)}><summary>备注（可选）</summary>          <label className="field">
+          <details className="schedule-note-options" open={Boolean(!item && initialNotes)}><summary>备注（可选）{notes && <span className="schedule-saved-summary">{notes.length > 28 ? notes.slice(0,28) + "…" : notes}</span>}</summary>          <label className="field">
             备注（可选）
             <textarea
               name="notes"
@@ -441,7 +441,7 @@ export function ScheduleEditor({
             <input type="hidden" name="category" value={category} />
           </section>
 
-          <details className="schedule-advanced-options" open={Boolean(item) || Boolean(validation) || save.isError || Boolean(invalid.deadlineAt)}><summary>更多安排选项<span>{loadLabels[load]} · {reminder ? `提前 ${reminder} 分钟提醒` : "不提醒"}{deadline ? " · 有截止时间" : ""}</span></summary>
+          <details className="schedule-advanced-options" open={Boolean(validation) || save.isError || Boolean(invalid.deadlineAt)}><summary>更多安排选项<span>{loadLabels[load]} · {protection === "hard_locked" ? "时间固定" : protection === "focus_shield" ? "专注保护" : "允许调整时间"} · {reminder ? `提前 ${reminder} 分钟提醒` : "不提醒"}{deadline ? " · 有截止时间" : ""}</span></summary>
           <section className="calendar-field-group calendar-load-assessment">
             <div className="calendar-load-heading">
               <h3>用脑强度</h3>

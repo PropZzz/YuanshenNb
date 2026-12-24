@@ -30,7 +30,7 @@ const AssistantModal = lazy(() => import("@/features/assistant/assistant-modal")
 const navItems = [
   { to: "/focus", label: "专注", icon: "timer", group: "今天" },
   { to: "/calendar", label: "智能日历", icon: "calendar_today", group: "" },
-  { to: "/energy", label: "情绪与能量", icon: "zap", group: "" },
+  { to: "/energy", label: "精力与心情", icon: "zap", group: "" },
   { to: "/microtasks", label: "微任务", icon: "checklist", group: "规划" },
   { to: "/goals", label: "目标", icon: "flag", group: "" },
   { to: "/team", label: "团队", icon: "group", group: "协作" },
@@ -50,7 +50,7 @@ type WorkbenchCommand = { label: string; group: string; icon: string; keywords?:
 const routeCommands: WorkbenchCommand[] = [
   { path: "/focus", label: "专注", group: "今天", icon: "timer" },
   { path: "/calendar", label: "智能日历", group: "今天", icon: "calendar_today" },
-  { path: "/energy", label: "情绪与能量", group: "今天", icon: "zap" },
+  { path: "/energy", label: "精力与心情", group: "今天", icon: "zap" },
   { path: "/microtasks", label: "微任务", group: "规划", icon: "checklist" },
   { path: "/goals", label: "目标", group: "规划", icon: "flag" },
   { path: "/team", label: "团队", group: "协作", icon: "group" },
@@ -246,7 +246,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
       : health.isPending || realtime.state !== "connected"
         ? "is-reconnecting"
         : "is-connected";
-  const extraLabels: Record<string, string> = { "/energy": "情绪与能量", "/bluetooth": "蓝牙设备", "/settings": "账户设置", "/integrations": "日历与文本导入" };
+  const extraLabels: Record<string, string> = { "/energy": "精力与心情", "/bluetooth": "蓝牙设备", "/settings": "账户设置", "/integrations": "日历与文本导入" };
   const label = previewLocked ? "账户通行证" : active?.label ?? extraLabels[location.pathname] ?? "时间工作台";
   function preferences(open: boolean) {
     const next = new URLSearchParams(params);
