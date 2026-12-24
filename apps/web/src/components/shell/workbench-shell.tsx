@@ -193,13 +193,13 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
     if (previousPath.current === location.pathname) return;
     previousPath.current = location.pathname;
     window.scrollTo(0, 0);
-    if (!document.querySelector('[role="dialog"]')) main.current?.focus({ preventScroll: true });
+    if (!document.querySelector('[role="dialog"]:not([aria-modal="false"])')) main.current?.focus({ preventScroll: true });
   }, [location.pathname, previewLocked]);
 
   useEffect(() => {
     if (previewLocked) return;
     function shortcut(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"]')) return;
+      if (event.defaultPrevented || event.isComposing || event.repeat || document.querySelector('[role="dialog"]:not([aria-modal="false"])')) return;
       const target = event.target instanceof Element ? event.target : null;
       if (target?.closest('input,textarea,select,[contenteditable="true"],[role="combobox"],[data-floating-menu="true"]')) return;
       const key = event.key.toLowerCase();

@@ -219,3 +219,17 @@ it("does not open help while typing, in a dialog, or in the locked shell", async
   view.unmount(); mount("/login", true); fireEvent.keyDown(document.body, { key: "?" });
   expect(screen.queryByRole("dialog", { name: "快捷键速查" })).toBeNull();
 });
+
+it("keeps command shortcuts available beside a nonmodal scheduled focus notice", async () => {
+  mount();
+  const notice = document.createElement("section");
+  notice.setAttribute("role", "dialog");
+  notice.setAttribute("aria-modal", "false");
+  document.body.append(notice);
+  try {
+    fireEvent.keyDown(document.body, { key: "k", ctrlKey: true });
+    expect(await screen.findByRole("textbox", { name: "搜索命令" })).toBeTruthy();
+  } finally {
+    notice.remove();
+  }
+});

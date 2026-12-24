@@ -158,7 +158,7 @@ for (const theme of ["light", "dark"] as const) {
     await planner.getByRole("button", { name: "预览并确认" }).first().click();
     const confirmation = page.getByRole("dialog", { name: "确认这个会议窗口？" });
     await confirmation.getByRole("button", { name: "确认创建会议" }).click(); await expect(confirmation.getByText(readonly)).toBeVisible();
-    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.keyboard.press("Escape"); await page.keyboard.press("Escape"); await expect(page.locator('[role="dialog"]:not([aria-modal="false"])')).toHaveCount(0);
 
     for (const [label, route] of [["微任务", "/microtasks"], ["目标", "/goals"], ["智能复盘", "/review"], ["连接与设备", "/diagnostics"], ["我的", "/profile"], ["账户设置", "/settings"], ["蓝牙设备", "/bluetooth"], ["日历与文本导入", "/integrations"]]) {
       await visit(page, label); await expect(page).toHaveURL(new RegExp(`${route}$`)); await fits(page);
@@ -193,7 +193,7 @@ for (const theme of ["light", "dark"] as const) {
         await expect(integration.getByRole("heading", { name: "已解析 1 条日程", exact: true })).toBeVisible();
         await integration.getByRole("button", { name: "确认导入选中日程（1 条）", exact: true }).click();
         await expect(integration.getByText(readonly).first()).toBeVisible(); await fits(page);
-        await page.keyboard.press("Escape"); await expect(page.getByRole("dialog")).toHaveCount(0);
+        await page.keyboard.press("Escape"); await expect(page.locator('[role="dialog"]:not([aria-modal="false"])')).toHaveCount(0);
       }
       await expect(page.getByRole("main").getByRole("heading").first()).toBeVisible();
     }
