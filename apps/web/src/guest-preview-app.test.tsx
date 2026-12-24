@@ -65,7 +65,7 @@ it("can enter and browse local samples when the browser is offline", async () =>
 
 it("renders energy, calendar and all three team privacy projections through the same local boundary", async () => {
   const user = await enter(); const nav = screen.getByRole("navigation", { name: "主导航" });
-  await user.click(within(nav).getByRole("link", { name: "情绪与能量" }));
+  await user.click(within(nav).getByRole("link", { name: "精力与心情" }));
   expect(await screen.findByRole("heading", { name: "精力与心情" }, { timeout: 5_000 })).toBeTruthy(); expect(await screen.findByText(/游客预览演示样本，登录后/)).toBeTruthy();
   await user.click(within(nav).getByRole("link", { name: "智能日历" })); expect(await screen.findByRole("button", { name: "日视图" })).toBeTruthy();
   expect(await screen.findAllByText("演示 · 深度专注")).not.toHaveLength(0);

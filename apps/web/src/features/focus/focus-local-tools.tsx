@@ -84,7 +84,7 @@ export function FocusSoundscape({ ownerId }: { ownerId: string }) {
 const feelings = [{ label: "🔥 极佳", value: "Focused" }, { label: "✨ 平静", value: "Serene" }, { label: "☕ 疲惫", value: "Fatigued" }, { label: "⚡ 过载", value: "Exhausted" }] as const;
 export function QuickFeelingFeedback({ ownerId }: { ownerId: string }) {
   const journal = useCloudMoodJournal(), navigate = useNavigate(), guest = useAuthStore(state => state.status === "guest");
-  return <div className="focus-quick-feelings"><p>记录当前感受 <span>{guest ? "示例 · 只读" : "仅自己可见"}</span></p><div>{feelings.map(feeling => <button type="button" key={feeling.value} disabled={!ownerId || journal.isSaving} onClick={async () => { if (await journal.record(feeling.value, `专注页快速反馈：${feeling.label.split(" ").slice(1).join(" ")}`)) navigate("/energy"); }}>{feeling.label}</button>)}</div><small>记录的是主观感受，不会改变精力分数。</small><InlineError error={journal.createError} /></div>;
+  return <div className="focus-quick-feelings"><p>记录当前感受 <span>{guest ? "示例 · 只读" : "仅自己可见"}</span></p><div>{feelings.map(feeling => <button type="button" key={feeling.value} disabled={!ownerId || journal.isSaving} onClick={async () => { if (await journal.record(feeling.value, `专注页快速反馈：${feeling.label.split(" ").slice(1).join(" ")}`)) navigate("/energy"); }}>{feeling.label}</button>)}</div><small>{guest ? "登录后可记录感受。" : "心情记录会帮助估算今天的精力。"}</small><InlineError error={journal.createError} /></div>;
 }
 export function FocusMicrotaskCard() {
   const query = useMicrotasks(), guest = useAuthStore(state => state.status === "guest");

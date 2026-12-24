@@ -132,9 +132,9 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
       await page.screenshot({ path: `.impeccable/review/wp3-${width}-${theme}-${route.slice(1)}.png`, fullPage: true });
     }
     const nav = page.getByRole("navigation", { name: "移动端导航" });
-    await nav.getByRole("link", { name: "情绪与能量", exact: true }).click();
+    await nav.getByRole("link", { name: "精力与心情", exact: true }).click();
     await expect(page).toHaveURL(/\/energy$/);
-    await expect(nav.getByRole("link", { name: "情绪与能量", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "精力与心情", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "精力与心情" })).toBeVisible();
     // 穿戴同步属于数据来源详情，默认折叠以降低首屏信息密度。
     await page.getByText("查看数据与计算详情", { exact: true }).click();

@@ -21,14 +21,16 @@ export function ReviewSummary({ summary }: { summary: ApiComponents["ReviewSumma
     </div>
     <CompletionScale completed={schedule.completedItems} total={schedule.totalItems} label="本周期完成"/>
     <ReviewEnergyTrend summary={summary} />
-    <div className="legacy-review-charts">
+    <div className="legacy-review-charts" data-adjusted={rescue.totalCount > 0}>
       <section className="legacy-card legacy-workload"><SectionHeading icon={PieChart} title="计划时间分配" detail={`本周期计划 ${(plannedMinutes / 60).toFixed(1)}h`} /><details className="copy-details"><summary>统计说明</summary><p>按本周期日程的完整计划时长统计，跨周期日程也计入，实际专注单独统计。</p></details>
         {schedule.totalItems ? <><div className="legacy-workload-composition" role="img" aria-label="本周期日程分类计划时长"><div>{categories.filter(category => category.plannedMinutes > 0).map(category => <i key={category.category} className={`category-${category.category}`} style={{ width: `${plannedMinutes ? category.plannedMinutes / plannedMinutes * 100 : 0}%` }} title={`${categoryLabels[category.category]} ${(category.plannedMinutes / 60).toFixed(1)}h`} />)}</div><p>{["0%", "25%", "50%", "75%", "100%"].map(label => <span key={label}>{label}</span>)}</p></div>
           <div className="legacy-workload-breakdown">{categories.map(category => <div key={category.category}><span><i className={`category-${category.category}`} />{categoryLabels[category.category]}</span><strong>{(category.plannedMinutes / 60).toFixed(1)}h</strong><small>{category.itemCount} 项 · 完成 {category.completedCount} 项</small></div>)}</div><div className="legacy-duration-summary"><ShieldCheck size={16} />已安排休息 {categories.find(category => category.category === "recovery")?.plannedMinutes ?? 0} 分钟</div></> : <EmptyBlock title="当前周期没有日程" description="添加日程后，即可查看时间分配。" />}
       </section>
       <section className="legacy-card legacy-attribution"><SectionHeading icon={History} title="调整原因与方案" /><p className="legacy-muted">待执行 {schedule.pendingItems} 项 · 已取消 {schedule.cancelledItems} 项。原因统计包含已撤销的调整。</p>
+        {rescue.totalCount === 0 ? <p>本周期没有调整日程。</p> : <>
         <div className="review-rescue-distribution" role="group" aria-label="周期救援触发原因"><h3>触发原因</h3><dl>{(Object.keys(rescueReasonLabels) as Array<keyof typeof rescueReasonLabels>).map(reason => <div key={reason}><dt>{rescueReasonLabels[reason]}</dt><dd>{rescue.byReason[reason]} 次</dd></div>)}</dl></div>
         <div className="review-rescue-distribution" role="group" aria-label="周期救援采纳策略"><h3>采纳策略</h3><dl>{(Object.keys(strategyLabels) as Array<keyof typeof strategyLabels>).map(strategy => <div key={strategy}><dt>{strategyLabels[strategy]}</dt><dd>{rescue.byStrategy[strategy]} 次</dd></div>)}</dl></div>
+        </>}
       </section>
     </div>
   </>;

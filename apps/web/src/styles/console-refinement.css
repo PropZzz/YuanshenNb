@@ -4,8 +4,10 @@
 .settings-page > .surface-card { padding:20px; }
 .workbench-content :is(.page-intro,.legacy-page-header,.legacy-header,.energy-title-line) h1 { font-size:24px; line-height:1.35; }
 .workbench-content :is(.energy-source-brief,.energy-source-foot,.energy-curve-note,.focus-local-scope) { font-size:13px; }
-.profile-page .profile-analytics { align-items:start; }
-.profile-page .profile-summary-stack { align-self:start; grid-template-rows:auto auto; }
+.profile-page .profile-analytics { align-items:stretch; }
+.profile-page .profile-summary-stack { align-self:stretch; grid-template-rows:none; grid-auto-rows:auto; }
+.profile-page .profile-summary-stack > .profile-week-plan { padding-block:18px; align-self:stretch; }
+.profile-page .profile-summary-stack .profile-week-plan dl > div { flex-wrap:wrap; }
 .profile-page .profile-summary-stack > .profile-completion { min-height:0; padding:20px 0; }
 .profile-page .profile-summary-stack > .profile-structure { min-height:0; padding:20px 0; }
 .energy-page .energy-console-grid .energy-hero { min-height:250px; }
@@ -45,3 +47,176 @@ html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-not
 .schedule-note-options[open] > label { margin-top:8px; }
 .schedule-editor-drawer > .dialog-footer { flex:none; background:var(--rc-surface-container-lowest); padding:12px 16px; border-top:1px solid var(--rc-line); }
 .schedule-editor-drawer > .dialog-footer .calendar-drawer-actions { position:static; margin:0; padding:0; border:0; background:transparent; }
+.goals-statistics-details { display:none; }
+.schedule-saved-summary { display:block; margin-top:4px; font-size:13px; font-weight:400; color:var(--rc-on-surface-variant); overflow-wrap:anywhere; }
+@media(max-width:1023px) {
+ .legacy-goals > .legacy-metrics-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+ .legacy-goals > .legacy-metrics-grid > .legacy-metric { padding:12px; min-height:0; border-radius:12px; }
+ .legacy-goals .legacy-metric > p { font-size:13px; line-height:1.4; margin:0 0 4px; }
+ .legacy-goals .legacy-metric > p svg { display:none; }
+ .legacy-goals .legacy-metric > div { margin:0; min-height:0; gap:5px; }
+ .legacy-goals .legacy-metric > div > strong { font-size:22px; line-height:1.2; }
+ .legacy-goals .legacy-metric > div > span { font-size:12px; }
+ .legacy-goals > .legacy-metrics-grid .legacy-metric > small { display:none; }
+ .goals-statistics-details { display:block; margin:8px 0 12px; color:var(--rc-on-surface-variant); font-size:13px; }
+ .goals-statistics-details > summary { cursor:pointer; padding:6px 0; }
+ .goals-statistics-details > p { margin:8px 0; line-height:1.6; }
+ .legacy-goals .legacy-goal-recommendation { padding:10px 12px; gap:8px; margin:12px 0; min-height:0; flex-direction:row; align-items:center; }
+ .legacy-goals .legacy-goal-recommendation .legacy-round-icon,.legacy-goals .legacy-goal-recommendation p { display:none; }
+ .legacy-goals .legacy-goal-recommendation h2 { font-size:14px; margin:0; }
+ .legacy-goals .legacy-goal-recommendation > .button { width:auto; flex:none; min-height:44px; padding:8px 10px; font-size:13px; }
+ .schedule-editor-drawer .calendar-drawer-stack { gap:12px; }
+ .schedule-editor-drawer .calendar-field-group { padding:12px; }
+ .schedule-editor-drawer .schedule-title-field textarea { min-height:54px; }
+ .schedule-editor-drawer .schedule-note-options > summary,.schedule-editor-drawer .schedule-advanced-options > summary { min-height:44px; }
+ .schedule-editor-drawer .calendar-category-chips { gap:6px; }
+}
+@media(max-width:1023px) {
+ .workbench-content .legacy-goals { gap:12px; }
+ .workbench-content .legacy-goals > .legacy-page-heading { flex-direction:row; align-items:center; gap:12px; }
+ .workbench-content .legacy-goals > .legacy-page-heading h1 { margin:0 0 4px; }
+ .workbench-content .legacy-goals > .legacy-page-heading > .legacy-actions { width:auto; flex:none; }
+ .workbench-content .legacy-goals > .legacy-page-heading .button { min-height:44px; }
+ .workbench-content .legacy-goals > .goals-statistics-details { margin:0; }
+ .workbench-content .legacy-goals > .legacy-goal-recommendation { margin:0; padding:8px 12px; border-radius:12px; }
+}
+
+/* V3.3 — use one surface per list and a consistent time scale. */
+.workbench-content :is(.legacy-goals,.legacy-microtasks,.legacy-review) { gap:14px; }
+.workbench-content :is(.legacy-goals,.legacy-review) .legacy-metrics-grid {
+  background:var(--rc-surface); border-radius:16px; gap:0; padding:10px 0;
+}
+.workbench-content :is(.legacy-goals,.legacy-review) .legacy-metrics-grid .legacy-metric {
+  background:none; min-height:0; border:0; border-inline-start:1px solid var(--rc-line);
+  box-shadow:none; border-radius:0; padding:6px 18px;
+}
+.workbench-content :is(.legacy-goals,.legacy-review) .legacy-metric:first-child { border:none; }
+.workbench-content :is(.legacy-goals,.legacy-review) .legacy-metric > div { margin:0; min-height:0; }
+.workbench-content :is(.legacy-goals,.legacy-review) .legacy-metric > div > strong { font-size:22px; }
+.workbench-content .legacy-goals .legacy-metrics-grid .legacy-metric > small { display:none; }
+.legacy-goals .goal-tools { display:flex; justify-content:space-between; gap:12px; align-items:baseline; font-size:14px; }
+.legacy-goals .goal-tools details { display:block; cursor:pointer; margin:0; }
+.goal-tools a { display:inline-flex; align-items:center; gap:6px; flex:none; color:var(--rc-secondary); }
+.legacy-page.legacy-goals .legacy-goal-pool {
+  grid-template-columns:minmax(0,1fr); background:var(--rc-surface); border-radius:16px; gap:0;
+}
+.legacy-goals .legacy-goal-pool .legacy-goal-card {
+  padding:14px 20px; margin:0; background:none; border:none; border-radius:0;
+  box-shadow:none; min-height:0; transform:none; display:grid; gap:4px 18px;
+  grid-template-columns:minmax(0,1fr) minmax(220px,32%); align-items:center;
+}
+.legacy-goals .legacy-goal-pool .legacy-goal-card + .legacy-goal-card { border-top:1px solid var(--rc-line); }
+.legacy-goals .legacy-goal-card .legacy-goal-topline { grid-column:1; grid-row:1; flex-wrap:wrap; margin:0; }
+.legacy-goals .legacy-goal-card .legacy-goal-title { grid-column:1; grid-row:2; align-items:center; margin:0; }
+.legacy-goals .legacy-goal-pool .legacy-goal-title h3 { font-size:16px; font-weight:600; letter-spacing:0; }
+.legacy-goals .legacy-goal-card > :is(p.legacy-muted,small) { grid-column:2; grid-row:1; margin:0; font-size:13px; }
+.legacy-goals .legacy-goal-card > p:not(.legacy-muted),.goal-steps { grid-column:1/-1; overflow-wrap:anywhere; }
+.legacy-goals .legacy-goal-card .legacy-goal-progress {
+  grid-column:2; grid-row:2; display:flex; gap:10px; align-items:center; margin:0;
+}
+.legacy-goals .legacy-goal-card .legacy-goal-progress progress { flex:1; min-width:0; height:5px; }
+.legacy-goals .legacy-goal-progress small { white-space:nowrap; }
+.goal-steps summary { cursor:pointer; font-size:14px; padding:6px 0; color:var(--rc-secondary); }
+.legacy-goals .legacy-goal-pool .goal-steps .legacy-goal-chain { grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:6px; }
+.legacy-goals .goal-steps .legacy-goal-chain label { padding:10px; align-items:center; }
+.legacy-goals .goal-steps .legacy-goal-footer { margin:4px 0 0; padding:0; }
+.legacy-microtasks .legacy-micro-hero { padding:16px; }
+.legacy-microtasks .legacy-micro-intro { padding:0; margin:0; border:none; gap:10px; }
+.legacy-microtasks .legacy-micro-intro h1 { font-size:24px; margin:0; }
+.legacy-microtasks .legacy-eyebrow:empty { display:none; }
+.legacy-microtasks .legacy-micro-metrics { min-width:0; display:flex; gap:12px; flex-wrap:wrap; }
+.legacy-microtasks .legacy-micro-metrics > div { background:none; padding:0; display:flex; gap:6px; align-items:baseline; }
+.legacy-page.legacy-microtasks .legacy-micro-metrics > div > strong { font-size:16px; margin:0; }
+.legacy-microtasks .legacy-capture { margin:0; padding:12px 0 0; border:none; }
+.legacy-microtasks .legacy-capture input { font-size:16px; }
+.legacy-microtasks .legacy-capture > div > span:focus-within { outline:2px solid var(--rc-secondary); }
+.legacy-microtasks .legacy-micro-grid > .legacy-stack { grid-template-rows:auto auto; gap:12px; align-content:start; }
+.legacy-microtasks .legacy-stack .legacy-card { padding:18px; }
+.legacy-microtasks .legacy-sprint .legacy-sprint-clock {
+  display:block; background:none; border:none; width:100%; height:auto; margin:12px 0;
+  text-align:left; font-size:32px; line-height:1.2; font-weight:500; border-radius:0;
+}
+.legacy-microtasks .legacy-sprint-clock span { display:inline; margin-left:10px; letter-spacing:0; font-size:13px; }
+.sprint-scale { display:flex; justify-content:space-between; margin-top:10px; padding-top:14px;
+  background:linear-gradient(currentColor,currentColor) right top/1px 12px no-repeat,
+    linear-gradient(to right,currentColor 1px,transparent 1px) 0 0/33.33333% 12px repeat-x,
+    linear-gradient(to right,var(--rc-outline) 1px,transparent 1px) 0 0/6.66667% 6px repeat-x; }
+.sprint-scale b { font:500 12px var(--rc-font-body); letter-spacing:0; }
+.legacy-microtasks .legacy-stack .legacy-two-stat { margin:8px 0; }
+.legacy-microtasks .legacy-stack .legacy-two-stat > div { display:flex; align-items:baseline; gap:8px; padding:6px; }
+.legacy-microtasks .legacy-stack .legacy-two-stat strong { font-size:18px; margin:0; }
+.team-page .team-workspace-header { padding:16px; gap:12px; }
+.team-page .team-workspace-content { gap:16px; margin-top:16px; }
+.team-page .team-privacy-card { background:var(--rc-surface); color:var(--rc-on-surface); gap:10px; padding:18px; }
+.team-page .team-privacy-card.surface-card h2 { color:var(--rc-on-surface); }
+.team-page .team-privacy-card p { color:var(--rc-on-surface-variant); font-size:14px; }
+.team-page .team-privacy-card .button { color:var(--rc-secondary); border-color:var(--rc-line); background:none; font-size:14px; }
+.team-page .team-metrics { background:var(--rc-surface); border-radius:16px; gap:0; }
+.team-page .team-metrics .metric-card { background:none; box-shadow:none; border:none; min-height:0; padding:12px; }
+.team-page .team-metrics .metric-value { margin:6px 0; font-size:20px; }
+.team-page .team-golden-card { gap:12px; padding:18px; }
+.team-page .team-availability .card-header { flex-wrap:wrap; gap:10px; }
+.legacy-review .review-energy-trend > svg { max-height:285px; }
+.legacy-review .review-energy-trend[data-samples="few"] > svg { max-height:190px; }
+.legacy-review .legacy-review-charts[data-adjusted="false"] { grid-template-columns:minmax(0,1fr); gap:12px; }
+.legacy-review .legacy-review-charts[data-adjusted="false"] .legacy-attribution { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:16px; min-height:0; }
+.legacy-review .legacy-review-charts[data-adjusted="false"] .legacy-attribution > * { margin:0; }
+@media(max-width:780px) {
+  .workbench-content .legacy-goals .legacy-metrics-grid .legacy-metric { display:flex; flex-direction:row; align-items:baseline; justify-content:flex-start; flex-wrap:wrap; gap:4px; padding:4px 10px; }
+  .workbench-content .legacy-goals .legacy-metric > div > span { display:none; }
+  .workbench-content .legacy-goals .legacy-metric:last-child > div > span { display:inline; }
+  .workbench-content .legacy-goals .legacy-metric > div > strong { font-size:18px; }
+  .legacy-goals .legacy-goal-pool .legacy-goal-card { grid-template-columns:minmax(0,1fr); padding:12px 14px; gap:4px; }
+  .legacy-goals .legacy-goal-pool .legacy-goal-card > :is(div,p.legacy-muted,small,details,.button) { grid-column:1; grid-row:auto; }
+  .legacy-goals .legacy-goal-title { flex-wrap:nowrap; }
+  .legacy-goals .legacy-goal-title h3 { min-width:0; }
+  .legacy-goals .goal-steps summary,.legacy-goals .legacy-goal-card .button { min-height:44px; padding-block:10px; }
+  .legacy-microtasks .legacy-micro-toolbar { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); padding:10px; gap:6px; }
+  .legacy-page.legacy-microtasks .legacy-micro-toolbar > :is(.ui-select-trigger,.legacy-search) { grid-column:auto; width:100%; min-width:0; margin:0; }
+  .legacy-page.legacy-microtasks .legacy-micro-toolbar > :is(.legacy-segmented,.legacy-filter-pills) { grid-column:1/-1; }
+  .legacy-microtasks .legacy-micro-toolbar .legacy-search input { min-width:0; width:100%; }
+  .legacy-microtasks .legacy-micro-metrics { gap:6px 12px; }
+  .legacy-microtasks .legacy-micro-hero { padding:12px; }
+  .schedule-editor-drawer > .dialog-footer:has(.calendar-drawer-actions) { display:block; padding:8px 12px max(8px,env(safe-area-inset-bottom)); }
+  .schedule-editor-drawer > .dialog-footer .calendar-drawer-actions { width:100%; display:grid; grid-template-columns:2fr 3fr; gap:6px; }
+  .schedule-editor-drawer .calendar-drawer-actions > .button[type=submit] { grid-row:1; grid-column:2; }
+  .schedule-editor-drawer .calendar-drawer-actions .button { min-height:44px; font-size:14px; }
+  .schedule-editor-drawer .calendar-editor-secondary { grid-column:1/-1; padding:0; gap:4px; }
+  .schedule-editor-drawer .calendar-editor-secondary .button { flex:1; }
+}
+.team-time-links { display:flex; align-items:center; gap:14px; }
+.team-page .team-time-links a { font-size:14px; color:var(--rc-secondary); display:inline-flex; align-items:center; min-height:44px; }
+.team-page #team-members { scroll-margin-block-start:90px; }
+@media(max-width:1023px) {
+  .focus-page .focus-task-list .focus-task-rows { max-height:min(48dvh,410px); overflow-y:auto; }
+}
+
+/* 日程行按标题和时长的实际高度排版，表头与列表预留相同的滚动条宽度。 */
+.focus-page .focus-task-list .focus-task-rows {
+  grid-template-columns:minmax(0,1fr);
+  grid-auto-rows:max-content;
+  align-content:start;
+  gap:0;
+  padding:0;
+  scrollbar-gutter:stable;
+}
+.focus-page .focus-task-list .focus-ledger-heading {
+  overflow:hidden;
+  scrollbar-gutter:stable;
+}
+.focus-page .focus-task-list :is(.focus-ledger-heading,.focus-task-row) {
+  display:grid;
+  grid-template-columns:44px 48px minmax(0,1fr) 54px;
+  gap:6px;
+  padding-inline:12px;
+}
+.focus-page .focus-task-list .focus-task-row {
+  height:auto;
+  max-height:none;
+  white-space:normal;
+  padding-block:10px;
+}
+.focus-page .focus-task-list .focus-row-title { display:grid; gap:3px; overflow-wrap:anywhere; }
+.focus-page .focus-task-list .focus-row-title small { margin:0; white-space:normal; }
+.focus-page .focus-task-list .focus-task-row .badge { display:inline-flex; padding:0; white-space:normal; }
+.focus-page .focus-task-list .focus-ledger-heading > :last-child { text-align:right; }

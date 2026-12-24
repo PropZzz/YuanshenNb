@@ -75,7 +75,7 @@ it("keeps the locked authentication backdrop neutral without health requests", (
 it("retains nine desktop entries and makes energy the third of five mobile destinations", () => {
   mount("/energy"); const nav = screen.getByRole("navigation", { name: "移动端导航" });
   expect([...nav.querySelectorAll("a")].map(link => link.getAttribute("href"))).toEqual(["/focus", "/calendar", "/energy", "/team", "/profile"]);
-  const energy = within(nav).getByRole("link", { name: "情绪与能量" });
+  const energy = within(nav).getByRole("link", { name: "精力与心情" });
   expect(energy.getAttribute("aria-current")).toBe("page"); expect(energy.querySelector("small")?.textContent).toBe("精力");
   expect(screen.getByRole("navigation", { name: "主导航" }).querySelectorAll("a")).toHaveLength(9);
 });
@@ -84,8 +84,8 @@ it("keeps microtasks reachable under the profile mobile destination", async () =
   expect(within(nav).getByRole("link", { name: "我的" }).getAttribute("aria-current")).toBe("page");
   const desktop = screen.getByRole("navigation", { name: "主导航" });
   expect(within(desktop).getByRole("link", { name: "微任务" }).getAttribute("aria-current")).toBe("page");
-  await userEvent.setup().click(within(nav).getByRole("link", { name: "情绪与能量" }));
-  await waitFor(() => expect(within(nav).getByRole("link", { name: "情绪与能量" }).getAttribute("aria-current")).toBe("page"));
+  await userEvent.setup().click(within(nav).getByRole("link", { name: "精力与心情" }));
+  await waitFor(() => expect(within(nav).getByRole("link", { name: "精力与心情" }).getAttribute("aria-current")).toBe("page"));
 });
 it("removes both header add shortcuts on calendar and restores them on focus", async () => {
   mount("/calendar"); expect(document.querySelector(".mobile-quick-add")).toBeNull(); expect(document.querySelector(".topbar-add")).toBeNull();
@@ -103,7 +103,7 @@ async function command(search: string) {
 it("preserves all fifteen navigation commands and supports keyword searches for actions", async () => {
   mount(); fireEvent.keyDown(document.body, { key: "k", metaKey: true });
   const results = screen.getByRole("listbox", { name: "命令结果" });
-  for (const label of ["专注", "智能日历", "情绪与能量", "微任务", "目标", "团队", "智能复盘", "连接与设备", "我的", "日历与文本导入", "蓝牙设备", "账户设置", "新增日程", "查看日程救援方案", "快速捕获微任务"]) {
+  for (const label of ["专注", "智能日历", "精力与心情", "微任务", "目标", "团队", "智能复盘", "连接与设备", "我的", "日历与文本导入", "蓝牙设备", "账户设置", "新增日程", "查看日程救援方案", "快速捕获微任务"]) {
     expect(within(results).getByText(label, { exact: true, selector: "span" })).toBeTruthy();
   }
   fireEvent.change(screen.getByRole("textbox", { name: "搜索命令" }), { target: { value: "theme" } });
