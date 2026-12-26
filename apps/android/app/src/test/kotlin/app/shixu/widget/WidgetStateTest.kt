@@ -45,6 +45,24 @@ class WidgetStateTest {
         assertEquals(SpotlightSlots(null,null,null), state(kind=Kind.Spotlight).spotlight())
     }
 
+    @Test fun spotlightPinsFirstVisibleTaskAndKeepsFollowing() {
+        val first = record(9, 11)
+        val later = record(12, 13)
+        val done = record(8, 9, ScheduleStatus.completed)
+        for (slots in listOf(
+            state(first, later, kind = Kind.Spotlight).spotlight(),
+            state(done, first, later, options = Options(completed = false), kind = Kind.Spotlight).spotlight()
+        )) {
+            assertTrue(slots.pinMainToTop)
+            assertEquals(first, slots.main?.record)
+            assertEquals(later, slots.following?.record)
+        }
+        assertTrue(state(later, kind = Kind.Spotlight).spotlight().pinMainToTop)
+        assertFalse(state(done, first, options = Options(completed = true), kind = Kind.Spotlight).spotlight().pinMainToTop)
+        assertFalse(state(done, kind = Kind.Spotlight).spotlight().pinMainToTop)
+        assertFalse(state(kind = Kind.Spotlight).spotlight().pinMainToTop)
+    }
+
     @Test fun gapRequiresPreviousAndThirtyMinutes() {
         val previous = record(8,9,ScheduleStatus.completed)
         val future = record(11,12)

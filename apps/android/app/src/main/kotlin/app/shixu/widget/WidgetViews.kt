@@ -337,9 +337,9 @@ internal class WidgetViews(
         val tomorrow = data.tomorrow
         strongText(R.id.widget_date, date.label().replace("  星期", " 周"), accent)
         val small = options.compact || height < 135 * scale
-        show(R.id.spot_previous, !done)
+        show(R.id.spot_previous, !done && !slots.pinMainToTop)
         show(R.id.spot_active, !done)
-        show(R.id.spot_following, !done)
+        show(R.id.spot_following, !done && (!slots.pinMainToTop || following != null))
         show(R.id.spot_finished, done)
         show(R.id.spot_tomorrow, done)
         if (gap != null || done) {

@@ -147,7 +147,9 @@ internal fun SpotlightSlots.gapMinutes(): Long? {
     return Duration.between(event.now, event.start.toInstant()).toMinutes().takeIf { it >= 30 }
 }
 
-internal data class SpotlightSlots(val previous: Entry?, val main: Entry?, val following: Entry?)
+internal data class SpotlightSlots(val previous: Entry?, val main: Entry?, val following: Entry?) {
+    val pinMainToTop get() = main != null && previous == null
+}
 
 internal fun DayState.spotlight(): SpotlightSlots {
     val previous = rows.filter { it.done }.maxByOrNull { it.item.updatedAt.toInstant() }
