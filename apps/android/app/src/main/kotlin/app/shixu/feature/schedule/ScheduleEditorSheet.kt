@@ -533,7 +533,7 @@ fun ScheduleEditorSheet(
         GlacierAlertDialog(
             onDismissRequest = { confirmingCancellation = false },
             title = { Text("删除这项日程？") },
-            text = { Text("「${state.title}」将从日程中移除，提前提醒也会取消。") },
+            text = { Text("「${state.title}」及提醒将被移除。在线删除成功后可在日历顶部撤销。离线或未同步的日程可能无法恢复。") },
             confirmButton = {
                 TextButton(
                     onClick = {

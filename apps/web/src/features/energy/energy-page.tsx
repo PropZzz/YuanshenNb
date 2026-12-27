@@ -2,7 +2,7 @@ import { EnergyRuler } from "@/components/ui/energy-ruler";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, BatteryCharging, Bluetooth, Brain, CalendarPlus, Check, CircleHelp, Clock3, FlaskConical, HeartPulse, Leaf, Moon, Radio, RefreshCw, ShieldCheck, Smartphone, Sparkles, Waves, Zap } from "@/components/ui/reference-icons";
+import { Activity, ArrowRight, BatteryCharging, Bluetooth, Brain, CalendarPlus, Check, CircleHelp, Clock3, FlaskConical, HeartPulse, Leaf, Moon, Radio, RefreshCw, ShieldCheck, Smartphone, Sunrise, Waves } from "@/components/ui/reference-icons";
 import { Link } from "react-router-dom";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { queryKeys } from "@/api/query-keys";
@@ -26,7 +26,7 @@ const scenarios: { value: Scenario; label: string; description: string }[] = [
   { value: "high_stress", label: "连续高压", description: "高压力与认知负荷的测试场景" },
 ];
 const number = (value: number) => new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 1 }).format(value);
-const signed = (value: number) => `${value > 0 ? "+" : ""}${number(value)}`;
+const signed = (value: number) => (value === 0 ? "0" : `${value > 0 ? "+" : ""}${number(value)}`);
 function formattedInstant(value: string | undefined, timezone: string) { return value ? new Intl.DateTimeFormat("zh-CN", { timeZone: timezone, month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(value)) : "尚未同步"; }
 function sleepDuration(minutes: number | undefined) { return minutes === undefined ? "暂无记录" : `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分钟`; }
 
@@ -41,6 +41,7 @@ function EnergyPageContent() {
   const day = localDate(new Date(), timezone), energy = useEnergy(day), cache = useQueryClient();
   useEffect(() => { useAssistantBridgeStore.getState().syncContext({ activeRoute: "/energy", focusedDay: day }); }, [day]);
   const [replayOpen, setReplayOpen] = useState(false), [scenario, setScenario] = useState<Scenario>("well_rested"), [confirmed, setConfirmed] = useState(false);
+  const [explain, setExplain] = useState(false);
   const [careOpen, setCareOpen] = useState(false), [sourceOpen, setSourceOpen] = useState(false), journal = useCloudMoodJournal();
   const replay = useMutation({
     mutationFn: async () => unwrap(await apiClient.POST("/api/v1/biometrics/replay-seed", { body: { day: energy.data?.localDay ?? day, scenario } satisfies ApiComponents["ReplaySeedRequest"] })),
@@ -48,18 +49,53 @@ function EnergyPageContent() {
   });
   function openReplay() { replay.reset(); setConfirmed(false); setReplayOpen(true); }
   const data = energy.data;
+  const now = Date.now();
+  const nextWindow = data?.focusShields.filter(window => Date.parse(window.endAt) > now)
+    .sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))[0];
   const authenticated = useAuthStore(state => state.status === "authenticated");
   return <div className="energy-page">
-    <header className="page-intro energy-intro"><div><p className="energy-breadcrumb">个人状态 <span>/</span> 精力与心情</p><div className="energy-title-line"><h1>精力与心情</h1></div></div><div className="energy-header-actions">{data && <span className={`energy-source-pill source-${data.dataFreshness}`}><span />{freshnessLabels[data.dataFreshness]}</span>}<Button variant="ghost" size="icon" aria-label="刷新精力数据" pending={energy.isFetching && !energy.isPending} onClick={() => { void energy.refetch(); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); }}><RefreshCw size={17} /></Button><Button disabled={!data} onClick={() => setCareOpen(true)}><Leaf size={15} />关怀建议</Button>{!data && <Button variant="ghost" onClick={openReplay}><FlaskConical size={15} />测试回放</Button>}</div></header>
+    <header className="page-intro energy-intro"><div><div className="energy-title-line"><h1>精力与心情</h1></div></div><div className="energy-header-actions">{data && <span className={`energy-source-pill source-${data.dataFreshness}`}><span />{freshnessLabels[data.dataFreshness]}</span>}<Button variant="ghost" size="icon" aria-label="刷新精力数据" pending={energy.isFetching && !energy.isPending} onClick={() => { void energy.refetch(); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); }}><RefreshCw size={17} /></Button><Button disabled={!data} onClick={() => setCareOpen(true)}><Leaf size={15} />关怀建议</Button>{!data && <Button variant="ghost" onClick={openReplay}><FlaskConical size={15} />测试回放</Button>}</div></header>
     <LegacyMoodImport journal={journal} />
     {authenticated && data?.overloadAlert && <Button variant="outline" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对当天精力过载和真实日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: data.localDay }, { activeRoute: "/energy", focusedDay: data.localDay })}>让 AI 帮我减负重排</Button>}
     {replay.isSuccess && <p role="status" className="energy-replay-result"><Check size={15} /><strong>回放测试源</strong>已载入“{scenarios.find(item => item.value === replay.data.scenario)?.label}”场景，共 {replay.data.seededCount} 条测试样本。</p>}
     {energy.isPending ? <section className="surface-card"><LoadingState label="正在读取穿戴精力与预测曲线" /></section> : !data ? <section className="surface-card"><ErrorState error={energy.error} retry={() => void energy.refetch()} /></section> : <>
       {energy.isError && <InlineError error={energy.error} />}
       <div className="energy-console-grid"><section className="energy-top-grid">
-        <article className="energy-hero surface-card"><div className="energy-hero-head"><div><p className="eyebrow">当前精力</p><div className="energy-score"><strong>{data.score}</strong><span>/ 100 分</span><em className={`energy-tier tier-${data.tier}`}>{tierLabels[data.tier]}</em></div></div><span className="energy-icon-tile"><Zap size={24} /></span></div>
+        <article className="energy-hero surface-card"><div className="energy-hero-head"><div><h2 className="energy-hero-label">今日精力</h2>
+          {data.diagnostics?.modelConfidence !== undefined && <span className="energy-estimate-note">{freshnessLabels[data.dataFreshness]} · 参考度 {Math.round(data.diagnostics.modelConfidence * 100)}%</span>}<div className="energy-score"><strong>{data.score}</strong><span>/ 100 分</span><em className={`energy-tier tier-${data.tier}`}>{tierLabels[data.tier]}</em></div></div><button type="button" className="score-help" aria-haspopup="dialog" onClick={() => setExplain(true)}><CircleHelp size={17}/>评分依据</button></div>
+          <Dialog open={explain} onOpenChange={setExplain} title="今天的精力分数怎么算？" description={freshnessLabels[data.dataFreshness] + " · " + formattedInstant(data.computedAt, data.timezone)}>
+            <div className="score-explanation">
+              <div className="score-context"><strong>{data.score} 分</strong><span>{tierLabels[data.tier]}</span></div>
+              <p>今日分数概括整体状态，曲线显示各小时的预测。安排具体任务时，请看对应时间的曲线。</p>
+              <dl>{[["0–34", "优先恢复"], ["35–54", "安排轻量任务"], ["55–79", "按计划推进"], ["80–100", "安排深入思考"]].map(([range, text]) =>
+                <div key={range}><dt>{range}</dt><dd>{text}</dd></div>)}</dl>
+              <h3>身体恢复 {signed(data.drivers.autonomicDeltaScore)} 分</h3>
+              <p>{data.diagnostics.baselineReadyDays > 0 ? `已有 ${data.diagnostics.baselineReadyDays} 天基线数据。模型参考静息心率、心率变异性与个人基线的差异。` : "个人基线仍在积累，目前采用估算值。"}正值表示对本次评分有加成，负值表示扣减，与昨天的分差无关。</p>
+              <h3>为什么推荐这些时段？</h3>
+              <p>结合工作时间和分时预测寻找连续时段。按开始时间排列，分数为各时段平均预测值。加入日历前请核对已有安排。</p>
+              {data.focusShields.length ? <ul className="score-windows">
+                {[...data.focusShields].sort((a,b) => Date.parse(a.startAt)-Date.parse(b.startAt)).map(window =>
+                  <li key={window.startAt}>
+                    <div><strong>{localTime(window.startAt, data.timezone)}–{localTime(window.endAt, data.timezone)}</strong>
+                      <p>{window.source === "preferred_window" ? "符合首选时间" : "连续高精力预测"} · {Math.round((Date.parse(window.endAt)-Date.parse(window.startAt))/60000)} 分钟</p>
+                    </div>
+                    <b>{number(window.avgScore)} 分</b>
+                  </li>)}
+              </ul> : <p>今天没有推荐时段，可以按小时查看精力曲线。</p>}
+              <Button onClick={() => setExplain(false)}>返回精力页</Button>
+            </div>
+          </Dialog>
           <div className="energy-gauge"><div className="energy-gauge-label"><span>当前状态</span><strong>{freshnessLabels[data.dataFreshness]}</strong></div><EnergyRuler score={data.score} label="个人精力电量" /><div className="energy-meter-scale"><span>耗竭 0–34</span><span>偏低 35–54</span><span>平稳 55–79</span><span>高峰 80–100</span></div></div>
-          <div className="energy-hero-capsules"><div><span>专注建议时段</span><strong><ShieldCheck size={15} />{data.focusShields.length} 段推荐</strong></div><div><span>更新时间{data.dataFreshness === "replay_demo" ? " · 测试数据" : ""}</span><strong><Clock3 size={15} /><time dateTime={data.computedAt}>{localTime(data.computedAt, data.timezone)}</time></strong></div></div>
+          <div className="energy-hero-capsules"><div><span>专注建议时段</span><strong><ShieldCheck size={15} />{data.focusShields.length ? data.focusShields.length + " 段推荐" : "暂无推荐"}</strong></div><div><span>更新时间{data.dataFreshness === "replay_demo" ? " · 测试数据" : ""}</span><strong><Clock3 size={15} /><time dateTime={data.computedAt}>{localTime(data.computedAt, data.timezone)}</time></strong></div></div>
+          {data.focusShields.length > 0 && <a className="energy-window-link" href="#recommended-windows">
+            <span>{nextWindow
+              ? (Date.parse(nextWindow.startAt) > now ? "下一段 " : "当前时段 ") + localTime(nextWindow.startAt, data.timezone) + "–" + localTime(nextWindow.endAt, data.timezone)
+              : "今日推荐时段已结束"} · 查看全部时段</span><ArrowRight size={16}/>
+          </a>}
+          {!data.focusShields.length && <div className="energy-no-window">
+            <p>分数反映当前精力，今天还没有推荐的连续专注时段。</p>
+            <Link to="/microtasks">先做微任务 <ArrowRight size={15} aria-hidden="true" /></Link>
+          </div>}
         </article>
         <section className="energy-source-extra"><SourceDiagnostics onReplay={openReplay} energy={data} onDetails={() => setSourceOpen(true)} /></section>
       </section>
@@ -69,13 +105,13 @@ function EnergyPageContent() {
         <div className="energy-checkin-column"><MoodCheckIn journal={journal} timezone={timezone} day={day} /><Link to="/review" className="button button-outline energy-review-link">查看周期复盘与完成刻度 <ArrowRight size={14}/></Link></div></section></div><DriverPanel energy={data} />
       <MoodTimeline journal={journal} timezone={timezone} day={day} onAdd={() => { document.getElementById("mood-note-input")?.focus(); document.getElementById("mood-note-input")?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }} />
 
-      <section className="energy-shields surface-card"><div className="energy-card-title"><div><h2><ShieldCheck size={18} />专注建议时段</h2><p>这些时段适合安排专注。添加到日历前会由你确认。</p></div><Link to="/calendar" className="energy-text-link">打开日历<ArrowRight size={14} /></Link></div>{data.focusShields.length ? <div className="energy-shield-list">{data.focusShields.map((shield, index) => {
+      <section id="recommended-windows" tabIndex={-1} className="energy-shields surface-card"><div className="energy-card-title"><div><h2><ShieldCheck size={18} />专注建议时段</h2><p>结合分时精力预测与工作时间推荐。确认后才会添加到日历。</p></div><Link to="/calendar" className="energy-text-link">打开日历<ArrowRight size={14} /></Link></div>{data.focusShields.length ? <div className="energy-shield-list">{data.focusShields.map((shield, index) => {
         const shieldDay = localDate(shield.startAt, data.timezone);
         const startLabel = localTime(shield.startAt, data.timezone);
         const endLabel = localTime(shield.endAt, data.timezone);
         const scheduleUrl = `/calendar?new=1&day=${encodeURIComponent(shieldDay)}&time=${encodeURIComponent(startLabel)}&endTime=${encodeURIComponent(endLabel)}&category=deep_work&title=${encodeURIComponent("深度专注保护")}`;
-        return <div className="energy-shield" key={`${shield.startAt}-${index}`}><span className="energy-shield-icon"><ShieldCheck size={19} /></span><div><strong>{startLabel} — {endLabel}</strong><small>{shield.source === "preferred_window" ? "个人首选专注窗口" : "连续高峰推荐"}</small></div><div className="energy-shield-right"><span>平均精力 <b>{shield.avgScore}</b></span><Link to={scheduleUrl} className="button button-outline button-sm energy-shield-cta" aria-label={`在 ${startLabel} 到 ${endLabel} 安排深度专注`}><CalendarPlus size={13} />安排专注</Link></div></div>;
-      })}</div> : <div className="energy-shield-empty"><CircleHelp size={17} /><div><strong>暂时没有合适的专注时段</strong><p>同步穿戴数据或调整工作节律后，会重新推荐。</p></div></div>}</section>
+        return <div className="energy-shield" key={`${shield.startAt}-${index}`}><span className="energy-shield-icon"><ShieldCheck size={19} /></span><div><strong>{startLabel} — {endLabel}</strong><small>{Date.parse(shield.endAt) <= now && "已结束 · "}{shield.source === "preferred_window" ? "个人首选专注窗口" : "连续高峰推荐"}</small></div><div className="energy-shield-right"><span>平均精力 <b>{shield.avgScore}</b></span><Link to={scheduleUrl} className="button button-outline button-sm energy-shield-cta" aria-label={`在 ${startLabel} 到 ${endLabel} 安排深度专注`}><CalendarPlus size={13} />安排专注</Link></div></div>;
+      })}</div> : <div className="energy-shield-empty"><CircleHelp size={17} /><div><strong>暂时没有合适的专注时段</strong><p>同步穿戴数据或调整作息后，可再查看推荐。</p></div></div>}</section>
     </>}
     {data && <SourceDetails energy={data} open={sourceOpen} onOpenChange={setSourceOpen} />}
     <Dialog open={replayOpen} onOpenChange={open => { if (!replay.isPending) setReplayOpen(open); }} title="载入回放测试数据" description="这是显式测试操作。回放会写入当前账号，并始终标记为“回放测试源”，不会冒充真实穿戴数据。">
@@ -94,7 +130,7 @@ function formatMidpointHour(hour: number | undefined) {
 function SourceDiagnostics({ energy, onDetails, onReplay }: { onReplay: () => void; energy: Energy; onDetails: () => void }) {
   const diagnostic = energy.diagnostics;
   const intro = energy.dataFreshness === "replay_demo" ? "当前显示已载入的测试数据。" : energy.dataFreshness === "baseline_only" ? "根据个人作息与日程估算，不代表实时身体测量。" : "显示已同步的穿戴与睡眠记录，精力也会参考你的日程。";
-  return <article className="energy-diagnostics surface-card"><div className="energy-card-title"><div><h2>数据来源</h2><p>{intro}</p></div><span className="energy-diagnostic-symbol"><Radio size={20} /></span></div><div className="energy-source-brief"><span>最近同步</span><strong>{formattedInstant(diagnostic.lastSyncedAt, energy.timezone)}</strong><span>睡眠记录</span><strong>{sleepDuration(energy.drivers.sleepDurationMinutes)}</strong>{diagnostic.modelConfidence !== undefined && <><span>评估参考度</span><strong>{Math.round(diagnostic.modelConfidence * 100)}%</strong></>}</div>{diagnostic.primarySource && <p className="energy-source-foot">设备来源：{sources[diagnostic.primarySource]}</p>}<details className="console-source-details"><summary>查看数据与计算详情</summary><details className="console-source-providers"><summary>数据来自哪里</summary><div className="energy-source-options">{([{ value: "health_connect", label: "Health Connect", icon: Smartphone }, { value: "ble_gatt", label: "蓝牙心率设备", icon: Bluetooth }, { value: "replay_demo", label: "测试回放数据", icon: FlaskConical }] as const).map(({ value, label, icon: Icon }) => <div key={value} className={diagnostic.primarySource === value ? "active" : ""}><Icon size={18} /><strong>{label}</strong><small>{diagnostic.primarySource === value ? "当前使用" : value === "replay_demo" ? "需主动确认" : "由 Android 同步"}</small></div>)}</div></details><details className="console-source-diagnostics"><summary>个人参考与计算详情</summary><dl className="energy-diagnostic-grid"><div><dt>最近使用的样本</dt><dd>{formattedInstant(diagnostic.lastSyncedAt, energy.timezone)}</dd></div><div><dt>个人作息记录</dt><dd>{diagnostic.baselineReadyDays} 天<span> / 最近 14 天</span></dd></div><div><dt>HRV 参考值</dt><dd>{diagnostic.hrvBaselineMs === undefined ? <small>暂无个人 HRV 参考值</small> : <>{number(diagnostic.hrvBaselineMs)} <span>ms</span></>}</dd></div><div><dt>静息心率参考值</dt><dd>{diagnostic.rhrBaselineBpm === undefined ? <small>暂无个人静息心率参考值</small> : <>{number(diagnostic.rhrBaselineBpm)} <span>bpm</span></>}</dd></div>{diagnostic.modelConfidence !== undefined && <div><dt>模型置信度</dt><dd>{Math.round(diagnostic.modelConfidence * 100)} <span>%{diagnostic.circadianRegularityScore !== undefined ? ` · 作息规律度 ${Math.round(diagnostic.circadianRegularityScore)}` : ""}</span></dd></div>}{diagnostic.estimatedSleepMidpointHour !== undefined && <div><dt>推测的睡眠中点</dt><dd>{formatMidpointHour(diagnostic.estimatedSleepMidpointHour)} <span>睡眠节律参考</span></dd></div>}</dl></details><IndependentAppSync embedded /></details><Button variant="outline" onClick={onDetails}><Radio size={15}/>查看来源详情</Button><Button variant="ghost" onClick={onReplay}><FlaskConical size={15} />测试回放</Button></article>;
+  return <article className="energy-diagnostics surface-card"><div className="energy-card-title"><div><h2>数据来源</h2><p>{intro}</p></div><span className="energy-diagnostic-symbol"><Radio size={20} /></span></div><div className="energy-source-brief"><span>最近同步</span><strong>{formattedInstant(diagnostic.lastSyncedAt, energy.timezone)}</strong><span>睡眠记录</span><strong>{sleepDuration(energy.drivers.sleepDurationMinutes)}</strong></div>{diagnostic.primarySource && <p className="energy-source-foot">设备来源：{sources[diagnostic.primarySource]}</p>}<details className="console-source-details"><summary>查看数据与计算详情</summary><div className="console-source-section console-source-providers"><h3>数据接入方式</h3><div className="energy-source-options">{([{ value: "health_connect", label: "Health Connect", icon: Smartphone }, { value: "ble_gatt", label: "蓝牙心率设备", icon: Bluetooth }, { value: "replay_demo", label: "测试回放数据", icon: FlaskConical }] as const).map(({ value, label, icon: Icon }) => <div key={value} className={diagnostic.primarySource === value ? "active" : ""}><Icon size={18} /><strong>{label}</strong><small>{diagnostic.primarySource === value ? "当前使用" : value === "replay_demo" ? "需主动确认" : "由 Android 同步"}</small></div>)}</div></div><div className="console-source-section"><h3>个人参考与计算详情</h3><dl className="energy-diagnostic-grid"><div><dt>最近使用的样本</dt><dd>{formattedInstant(diagnostic.lastSyncedAt, energy.timezone)}</dd></div><div><dt>个人作息记录</dt><dd>{diagnostic.baselineReadyDays} 天<span> / 最近 14 天</span></dd></div><div><dt>HRV 参考值</dt><dd>{diagnostic.hrvBaselineMs === undefined ? <small>暂无个人 HRV 参考值</small> : <>{number(diagnostic.hrvBaselineMs)} <span>ms</span></>}</dd></div><div><dt>静息心率参考值</dt><dd>{diagnostic.rhrBaselineBpm === undefined ? <small>暂无个人静息心率参考值</small> : <>{number(diagnostic.rhrBaselineBpm)} <span>bpm</span></>}</dd></div>{diagnostic.modelConfidence !== undefined && <div><dt>模型置信度</dt><dd>{Math.round(diagnostic.modelConfidence * 100)} <span>%{diagnostic.circadianRegularityScore !== undefined ? ` · 作息规律度 ${Math.round(diagnostic.circadianRegularityScore)}` : ""}</span></dd></div>}{diagnostic.estimatedSleepMidpointHour !== undefined && <div><dt>推测的睡眠中点</dt><dd>{formatMidpointHour(diagnostic.estimatedSleepMidpointHour)} <span>睡眠节律参考</span></dd></div>}</dl></div><IndependentAppSync embedded /></details><div className="energy-source-actions"><Button variant="outline" onClick={onDetails}><Radio size={15}/>来源详情</Button><Button variant="outline" onClick={onReplay}><FlaskConical size={15} />测试回放</Button></div></article>;
 }
 
 export function EnergyCurve({ energy }: { energy: Energy }) {
@@ -195,7 +231,7 @@ export function EnergyCurve({ energy }: { energy: Energy }) {
           </>
         ) : (
           <span className="energy-readout-hint">
-            滑动图表或按 ← / → 键查看整点预测 · 今日峰值 <strong className="tabular-nums">{localTime(peakPoint.hourStartAt, energy.timezone)}</strong>（<strong className="tabular-nums">{peakPoint.score} 分</strong>）
+            滑动图表<span className="energy-kb-hint">或按 ← / → 键</span>查看整点预测 · 今日峰值 <strong className="tabular-nums">{localTime(peakPoint.hourStartAt, energy.timezone)}</strong>（<strong className="tabular-nums">{peakPoint.score} 分</strong>）
           </span>
         )}
       </div>
@@ -306,7 +342,7 @@ export function EnergyCurve({ energy }: { energy: Energy }) {
 function DriverPanel({ energy }: { energy: Energy }) {
   const guest = useAuthStore(state => state.status === "guest");
   const d = energy.drivers;
-  const sleepDetails = [sleepDuration(d.sleepDurationMinutes)];
+  const sleepDetails = [d.sleepDurationMinutes === undefined && d.sleepRecoveryScore !== undefined ? "没有睡眠记录，恢复分为估算值" : sleepDuration(d.sleepDurationMinutes)];
   if (d.sleepEfficiency !== undefined) sleepDetails.push(`效率 ${Math.round(d.sleepEfficiency * 100)}%`);
   if (d.sleepDebtMinutes !== undefined && d.sleepDebtMinutes > 0) sleepDetails.push(`多日睡眠债 ${d.sleepDebtMinutes} 分钟`);
   if (d.napDurationMinutes !== undefined && d.napDurationMinutes > 0) sleepDetails.push(`午睡 +${d.napDurationMinutes} 分钟`);
@@ -330,9 +366,9 @@ function DriverPanel({ energy }: { energy: Energy }) {
   const drivers = [
     { icon: Moon, label: "睡眠恢复", value: number(d.sleepRecoveryScore), detail: sleepDetails.join(" · "), tone: "sleep" },
     { icon: HeartPulse, label: "身体恢复", value: signed(d.autonomicDeltaScore), detail: d.recentHrvRmssdMs === undefined ? "暂无近期穿戴记录" : `近期穿戴记录${d.recentRestingHrBpm === undefined ? "已更新" : ` · 静息心率 ${number(d.recentRestingHrBpm)} 次/分`}`, tone: "autonomic" },
-    { icon: Sparkles, label: "作息规律", value: signed(d.circadianScore), detail: circadianDetails.join(" · "), tone: "circadian" },
-    { icon: Brain, label: "工作负担", value: `−${number(d.cognitiveLoadDrainScore)}`, detail: loadDetail, tone: "load" },
-    { icon: BatteryCharging, label: "休息补充", value: `+${number(d.recoveryBufferBonusScore)}`, detail: recoveryDetails.join(" · "), tone: "recovery" },
+    { icon: Sunrise, label: "作息规律", value: signed(d.circadianScore), detail: circadianDetails.join(" · "), tone: "circadian" },
+    { icon: Brain, label: "工作负担", value: d.cognitiveLoadDrainScore === 0 ? "0" : `−${number(Math.abs(d.cognitiveLoadDrainScore))}`, detail: loadDetail, tone: "load" },
+    { icon: BatteryCharging, label: "休息补充", value: d.recoveryBufferBonusScore === 0 ? "0" : `+${number(Math.abs(d.recoveryBufferBonusScore))}`, detail: recoveryDetails.join(" · "), tone: "recovery" },
   ];
   return <article className="energy-drivers surface-card"><div className="energy-card-title"><div><h2>影响精力的因素</h2></div><span className="energy-diagnostic-symbol"><Activity size={19} /></span></div><div className="energy-driver-list">{drivers.map(({ icon: Icon, label, value, detail, tone }) => <div className={`energy-driver driver-${tone}`} key={label}><span className="energy-driver-icon"><Icon size={17} /></span><div><strong>{label}</strong><small>{detail}</small></div><b>{value}<small> 分</small></b></div>)}</div>{guest && <p className="energy-driver-summary">{d.summary}</p>}</article>;
 }

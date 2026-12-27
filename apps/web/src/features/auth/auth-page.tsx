@@ -25,9 +25,10 @@ export interface AuthModalProps {
   onClose?: () => void;
   onModeChange?: (mode: "login" | "register") => void;
   returnFocusTo?: HTMLElement | null;
+  beforeSessionChange?: (userId: string) => void;
 }
 
-export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnFocusTo }: AuthModalProps) {
+export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnFocusTo, beforeSessionChange }: AuthModalProps) {
   const register = mode === "register";
   const [reset, setReset] = useState(false);
   const [done, setDone] = useState(false);
@@ -167,6 +168,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
           )
         : unwrap(await apiClient.POST("/api/v1/auth/login", { body: credentials, signal: controller.signal }));
       if (!isCurrent()) return;
+      beforeSessionChange?.(tokens.user.id);
       useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
       if (!blocking && onClose) {
         onClose();
@@ -181,7 +183,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
     }
   }
 
-  const title = reset ? "重置密码" : !blocking ? guest ? "登录正式账号" : "切换账户" : register ? "创建账户通行证" : "账户通行证";
+  const title = reset ? "重置密码" : !blocking ? guest ? "登录正式账号" : "切换账户" : register ? "创建账号" : "登录";
   const subtitle = reset ? "输入注册邮箱，使用邮件中的六位验证码设置新密码。" : !blocking
     ? guest ? "登录或注册后可保存更改并跨设备同步；按 Esc 或点击外部可返回游客预览。" : "按 Esc 或点击外部可返回当前账号。"
     : register
@@ -222,7 +224,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
               <img src="/brand-logo.png" alt="" width={40} height={40} className="size-10 rounded-xl object-contain" />
               <div>
                 <strong>时序智配</strong>
-                <span>时间地图工作台</span>
+                <span>时间工作台</span>
               </div>
             </div>
             {!blocking && (
@@ -424,7 +426,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
                 }}
               >
                 <Compass size={18} aria-hidden="true" />
-                <span><strong>以游客身份预览</strong><small>浏览示例数据，更改不会保存</small></span>
+                <span><strong>以游客身份预览</strong><small>示例数据只读，随手记仅存本机</small></span>
               </Button>
             </div>
           )}

@@ -2,6 +2,8 @@ package app.shixu.feature.energy
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -70,14 +72,15 @@ internal fun EnergyScoreHero(
     onRefresh: () -> Unit,
 ) {
     val glass = LocalShixuGlassTokens.current
+    var explain by remember { mutableStateOf(false) }
     val spec = rememberFreshnessBadgeSpec(energy.dataFreshness, offline)
     val tier = ShixuFormatters.tierShortLabel(energy.tier)
     val range =
         when (energy.tier) {
-            EnergyTier.peak -> "峰值区间 75–100"
-            EnergyTier.steady -> "平稳区间 60–75"
-            EnergyTier.strained -> "偏累区间 35–60"
-            EnergyTier.depleted -> "恢复区间 0–35"
+            EnergyTier.peak -> "峰值区间 80–100"
+            EnergyTier.steady -> "平稳区间 55–79"
+            EnergyTier.strained -> "偏累区间 35–54"
+            EnergyTier.depleted -> "恢复区间 0–34"
         }
     WorkbenchHero {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -98,25 +101,27 @@ internal fun EnergyScoreHero(
                 IconButton(
                     onClick = onRefresh,
                     modifier =
-                        Modifier.size(44.dp)
+                        Modifier.size(48.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.08f)),
                 ) {
                     Icon(Icons.Outlined.Refresh, "刷新精力", tint = glass.heroOnSurface)
                 }
             }
-            Row(
+            val largeText = androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.2f
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Bottom,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom) {
+                Row(if (largeText) Modifier.fillMaxWidth() else Modifier.weight(1.15f), verticalAlignment = Alignment.Bottom) {
                     Text(
                         energy.score.toString(),
                         style =
                             TabularNumeralStyle.copy(
-                                fontSize = 66.sp,
-                                lineHeight = 72.sp,
+                                fontSize = if (largeText) 48.sp else 60.sp,
+                                lineHeight = if (largeText) 54.sp else 66.sp,
                                 fontWeight = FontWeight.ExtraLight,
                                 letterSpacing = (-2).sp,
                             ),
@@ -129,8 +134,8 @@ internal fun EnergyScoreHero(
                     )
                 }
                 Column(
-                    horizontalAlignment = Alignment.End,
-                    modifier = Modifier.weight(1f).padding(bottom = 8.dp),
+                    horizontalAlignment = if (largeText) Alignment.Start else Alignment.End,
+                    modifier = Modifier.weight(1f).padding(bottom = 8.dp).align(Alignment.Bottom),
                 ) {
                     if (energy.diagnostics.baselineReadyDays > 0) {
                         Text(
@@ -148,10 +153,10 @@ internal fun EnergyScoreHero(
             }
             EnergySegmentedRuler(energy.score)
             HorizontalDivider(thickness = 0.75.dp, color = Color.White.copy(alpha = 0.14f))
-            val shield = energy.focusShields.firstOrNull()
+            val shield = energy.focusShields.minByOrNull { it.startAt }
             val advice =
                 shield?.let {
-                    "${ShixuFormatters.formatTimeRange(it.startAt, it.endAt, zoneId)} 为专注保护时段，适合推进核心任务"
+                    "${ShixuFormatters.formatTimeRange(it.startAt, it.endAt, zoneId)} 是当天的专注保护时段，适合需要深入思考的任务"
                 }
                     ?: when (energy.tier) {
                         EnergyTier.peak -> "当前精力充沛，适合安排需要深入思考的任务"
@@ -164,7 +169,45 @@ internal fun EnergyScoreHero(
                 color = glass.heroOnSurface,
                 style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
             )
+            OutlinedButton(
+                onClick = { explain = true },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = glass.heroOnSurface),
+                border = androidx.compose.foundation.BorderStroke(1.dp, glass.heroOnSurface.copy(alpha = .48f)),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text("查看分数依据与更新时间") }
         }
+    }
+    if (explain) {
+        val baseline = energy.diagnostics.baselineReadyDays
+        val timestamp = energy.computedAt.atZoneSameInstant(zoneId)
+        AlertDialog(
+            onDismissRequest = { explain = false },
+            title = { Text("精力 ${energy.score} 分 · $tier") },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text("${spec.label} · ${timestamp.format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))}")
+                    Text("分数如何理解", style = MaterialTheme.typography.titleSmall)
+                    Text("0–34 建议恢复，35–54 适合轻量任务，55–79 可按计划推进，80–100 适合深入思考。")
+                    Text("恢复贡献 %+.1f 分".format(energy.drivers.autonomicDeltaScore), style = MaterialTheme.typography.titleSmall)
+                    Text(if (baseline > 0)
+                        "已有 $baseline 天基线数据。模型结合可用的静息心率、心率变异性与个人基线，估算恢复状态对本次分数的影响。正值表示加分，负值表示减分，并非与昨天的差值。"
+                    else "个人基线仍在积累。当前的恢复贡献是模型估计值，不表示与昨天的差值。")
+                    Text("推荐时段如何选", style = MaterialTheme.typography.titleSmall)
+                    Text("结合工作时间查看连续时段。以下按开始时间排列，分数是该时段的平均预测值。")
+                    energy.focusShields.sortedBy { it.startAt }.forEach { window ->
+                        val minutes = java.time.Duration.between(window.startAt, window.endAt).toMinutes()
+                        val reason = if (window.source == FocusShieldSource.preferred_window) "符合首选时间" else "连续高精力预测"
+                        Text("${ShixuFormatters.formatTimeRange(window.startAt, window.endAt, zoneId)} · $minutes 分钟\n$reason · 平均 ${window.avgScore} 分",
+                            style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (energy.focusShields.isEmpty()) Text("今天没有推荐时段，可以按小时查看精力曲线。")
+                }
+            },
+            confirmButton = { TextButton(onClick = { explain = false }) { Text("返回精力页") } },
+        )
     }
 }
 
@@ -184,9 +227,9 @@ internal fun EnergySegmentedRuler(score: Long) {
         MaterialTheme.typography.labelSmall
             .merge(TabularNumeralStyle)
             .copy(color = glass.heroOnSurfaceMuted)
-    Column(Modifier.clearAndSetSemantics { contentDescription = "精力 $score 分，满分 100" }) {
-        Canvas(Modifier.fillMaxWidth().height(54.dp)) {
-            val breaks = listOf(0f, .35f, .60f, .75f, 1f)
+    Column(Modifier.clearAndSetSemantics { contentDescription = "精力 $score 分，满分 100。35 分起偏累，55 分起平稳，80 分起峰值" }) {
+        Canvas(Modifier.fillMaxWidth().height(36.dp + with(androidx.compose.ui.platform.LocalDensity.current) { tickStyle.lineHeight.toDp() } + 6.dp)) {
+            val breaks = listOf(0f, .35f, .55f, .80f, 1f)
             val tints =
                 listOf(semantic.depleted, semantic.strained, semantic.steady, glass.heroAccent)
             val gap = 3.dp.toPx()
@@ -195,7 +238,7 @@ internal fun EnergySegmentedRuler(score: Long) {
             for (i in 0..3) {
                 val active = fraction >= breaks[i] && (fraction < breaks[i + 1] || i == 3)
                 drawRoundRect(
-                    tints[i].copy(alpha = if (active) 1f else listOf(.30f, .32f, .36f, 1f)[i]),
+                    tints[i].copy(alpha = if (active) 1f else 0.42f),
                     Offset(pad + w * breaks[i], 14.dp.toPx()),
                     Size((w * (breaks[i + 1] - breaks[i]) - gap).coerceAtLeast(1f), 7.dp.toPx()),
                     CornerRadius(3.dp.toPx()),
@@ -216,7 +259,7 @@ internal fun EnergySegmentedRuler(score: Long) {
                 4.dp.toPx(),
                 androidx.compose.ui.graphics.StrokeCap.Round,
             )
-            listOf(0, 35, 60, 75, 100).forEach { tick ->
+            listOf(0, 35, 55, 80, 100).forEach { tick ->
                 val label = measurer.measure(tick.toString(), tickStyle)
                 val tickX = pad + w * tick / 100f
                 drawText(

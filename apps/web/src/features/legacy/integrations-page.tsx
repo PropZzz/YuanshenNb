@@ -39,7 +39,13 @@ function IntegrationsWorkspace({ embedded }: { embedded: boolean }) {
     if (workspace.update(current => ({ ...current, drafts: { ...current.drafts, microtask: raw } }))) navigate("/microtask-entry");
   }
   return <div className={`legacy-page legacy-integrations${embedded ? " legacy-integrations-embedded" : ""}`}>
-    {!embedded && <><SystemNav /><LegacyHeader eyebrow="文本接入" title="日历与文本导入" actions={<span className="legacy-badge"><CalendarDays size={14} />ICS 解析可用</span>} /></>}
+    {!embedded && <><SystemNav /><LegacyHeader eyebrow="文本接入" title="日历与文本导入" actions={<span className="legacy-badge"><CalendarDays size={14} />支持 ICS 日历</span>} /></>}
+    {source === "ics" && <ol className="import-progress" aria-label="导入进度">
+      {["粘贴日历","核对日程","确认导入"].map((label,index) => {
+        const step = importer.rows.length ? 2 : raw.trim() ? 1 : 0;
+        return <li key={label} aria-current={step === index ? "step" : undefined} data-reached={index <= step}>{label}</li>;
+      })}
+    </ol>}
     <div className="legacy-integration-grid">
       <section className="legacy-card legacy-payload">
         <SectionHeading icon={Braces} title="选择内容来源" />

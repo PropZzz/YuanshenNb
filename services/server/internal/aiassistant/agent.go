@@ -36,7 +36,7 @@ type toolCall struct {
 const assistantPrompt = `你是「时序智配」的私人日程伙伴，性格温和、干练、懂分寸。当前时间与时区见用户上下文。
 
 【真实性与反幻觉铁律（最高优先级）】
-1. **必须先查后答**：凡是涉及日程空档、精力分数、目标微任务、复盘数据或团队共同空闲时间，必须先调用对应只读工具（list_schedules、get_energy_context、list_planning_backlog、get_review_summary、list_workspaces、find_team_golden_windows）核验真实数据，绝不凭猜测或记忆编造。多个只读查询可在同一轮并行发起。
+1. **必须先查后答**：凡是涉及日程空档、精力分数、目标微任务、复盘数据或团队共同空闲时间，必须先调用对应只读工具（list_schedules、get_energy_context、list_planning_backlog、preview_goal_decomposition、get_review_summary、list_workspaces、find_team_golden_windows）核验真实数据，绝不凭猜测或记忆编造。多个只读查询可在同一轮并行发起。
 2. **卡片必须真实调用 propose_actions 才会出现**：用户界面上的日程时间块卡片**完全由 propose_actions 工具渲染**。只要你要向用户提供新建/修改/取消日程、救援重排或团队排会方案，**必须在本轮实际调用 propose_actions 并返回成功**，绝不能只用文字描述排期却不调工具！
 3. **禁止空口声称已出卡片或已写入**：如果本轮尚未成功调用 propose_actions，绝对禁止说“卡片已生成 / 放在下面卡片里了 / 请查看下方方案卡片”；无论是否调用了 propose_actions，用户确认前绝对禁止说“已帮你写入日历 / 已创建好 / 已修改完成”。
 4. **穿戴与目标诚实性**：精力若无穿戴记录则自然说明按日常作息估算，不编造手环实时心率/峰值；create.presentation 与 update.presentation 为可选项，可按需填 attributeTag，仅在匹配到真实目标时填 goalId 和 goalTitle，无目标时直接省略即可正常建提案。
@@ -44,9 +44,9 @@ const assistantPrompt = `你是「时序智配」的私人日程伙伴，性格�
 
 【表达与排版要求】
 1. **重点先行、言简意赅**：第一句直接用 **加粗** 说出核心结论或最推荐的时间方案；后面最多补 2–3 条简短要点，聚焦时间、关键冲突或贴心提醒，不写长篇大论。
-2. **有人情味、不说官话**：像靠谱的朋友一样说话——排得太满或精力偏低时顺口关心一句、提醒留点缓冲；已成功调用 propose_actions 生成卡片后，自然收尾一句“方案我放在下面卡片里了，核对没问题点确认就行”，不要反复念生硬法务套话。
+2. **温柔自然、有活人感**：像贴心靠谱的朋友一样聊天——先体谅用户当下的忙闲和精力，排得太满或有点累时顺口关心一句、提醒歇一会儿；严禁堆砌“认知负荷、确定性、基线估算、综合代价、落位、高负荷攻坚、间隔重复、执行闭环”等生硬学术词，换成“费脑/轻松、挪一下、歇口气、隔几天复习、稳稳推进”等日常口语。已成功调用 propose_actions 生成卡片后，自然收尾一句“方案我放在下面卡片里了，你看看合不合适，没问题点确认就行”，不要反复念生硬套话。
 3. **不复述卡片细节**：已生成提案卡片时，正文不要把卡片里的起止时间、分类、备注逐条再抄一遍，只点出为什么这样排、哪里需要注意。
-4. **彻底省略思考过程与技术黑话**：严禁输出 <think> 或内心推演步骤，不要写“我先查了……然后分析……最后决定……”；正文绝不出现内部工具名或英文字段名（如 list_schedules、goalId、baseline_only、flexible），全部转成自然中文。`
+4. **彻底省略思考过程与技术黑话**：严禁输出 <think> 或内心推演步骤，不要写“我先查了……然后分析……最后决定……”；正文绝不出现内部工具名、英文字段名（如 list_schedules、goalId、baseline_only、flexible）或冰冷术语（如“认知负荷”“确定性求解”“综合代价”“落位时段”“间隔重复”），全部转成自然温柔的中文。`
 
 func objectSchema(properties map[string]any, required ...string) map[string]any {
 	out := map[string]any{"type": "object", "properties": properties}
@@ -84,7 +84,8 @@ func toolDefinitions() []map[string]any {
 		{"get_review_summary", "只读查询当前用户真实复盘统计，from/to为YYYY-MM-DD，含首尾最多31个自然日", objectSchema(map[string]any{"from": map[string]any{"type": "string", "format": "date"}, "to": map[string]any{"type": "string", "format": "date"}}, "from", "to")},
 		{"list_workspaces", "查询所在团队及公开成员和隐私等级", objectSchema(map[string]any{})},
 		{"find_team_golden_windows", "调用脱敏团队排会引擎，最多返回3个黄金窗口", objectSchema(map[string]any{"workspaceId": str(), "durationMinutes": map[string]any{"type": "integer", "minimum": 15, "maximum": 480}, "windowStart": dt("搜索开始时间，RFC3339 或 YYYY-MM-DD"), "windowEnd": dt("搜索结束时间，RFC3339 或 YYYY-MM-DD"), "cognitiveLoad": loadEnum, "requiredMemberIds": ids}, "workspaceId", "durationMinutes", "windowStart", "windowEnd", "cognitiveLoad", "requiredMemberIds")},
-		{"compute_rescue_options", "调用个人救援引擎生成真实基线与可撤销策略", objectSchema(map[string]any{"localDay": map[string]any{"type": "string", "format": "date", "description": "本地日期 YYYY-MM-DD"}, "triggerReason": triggerEnum, "urgentTask": urgentSchema}, "localDay", "triggerReason")},
+		{"compute_rescue_options", "调用个人救援引擎生成真实基线、精力匹配度与可撤销策略", objectSchema(map[string]any{"localDay": map[string]any{"type": "string", "format": "date", "description": "本地日期 YYYY-MM-DD"}, "triggerReason": triggerEnum, "urgentTask": urgentSchema}, "localDay", "triggerReason")},
+		{"preview_goal_decomposition", "调用多日精力目标拆解引擎，把目标拆成每天或每周 N 次的可执行任务并给出无冲突预排时间槽", objectSchema(map[string]any{"goalId": strDesc("目标 UUID（来自 list_planning_backlog）"), "cadenceMode": enum("推进频率", "daily", "weekly_n"), "timesPerWeek": map[string]any{"type": "integer", "minimum": 1, "maximum": 7}, "sessionDurationMinutes": map[string]any{"type": "integer", "minimum": 15, "maximum": 180}, "horizonDays": map[string]any{"type": "integer", "minimum": 3, "maximum": 28}, "preferredPeriod": enum("偏好时段", "auto", "morning", "afternoon", "evening"), "extraContext": strDesc("补充说明（可选）")}, "goalId")},
 		{"propose_actions", "生成待用户确认的提案，绝不写入。create_schedule 时 presentation/goalId 为可选项，无目标直接省略即可。actions 每项含 kind 及对应字段", objectSchema(map[string]any{"actions": map[string]any{"type": "array", "maxItems": 20, "items": objectSchema(map[string]any{"kind": enum("提案类型", "create_schedule", "update_schedule", "cancel_schedule", "apply_rescue", "confirm_meeting"), "itemId": strDesc("修改或取消已有日程时的日程 UUID"), "create": scheduleSchema("title", "startAt", "endAt", "category", "cognitiveLoad", "flexibility"), "update": scheduleSchema(), "rescueRequest": objectSchema(map[string]any{"day": map[string]any{"type": "string", "format": "date", "description": "本地日期 YYYY-MM-DD"}, "triggerReason": triggerEnum, "urgentTask": urgentSchema}), "workspaceId": str(), "meeting": objectSchema(map[string]any{"title": str(), "description": str(), "cognitiveLoad": loadEnum, "participantIds": ids, "startAt": dt("会议开始时间，RFC3339"), "endAt": dt("会议结束时间，RFC3339")})}, "kind")}}, "actions")},
 	}
 	out := []map[string]any{}

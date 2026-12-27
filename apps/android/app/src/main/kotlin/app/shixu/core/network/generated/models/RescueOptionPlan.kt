@@ -23,6 +23,7 @@
 
 package app.shixu.core.network.generated.models
 
+import app.shixu.core.network.generated.models.ExplanationTag
 import app.shixu.core.network.generated.models.RescueDiffItem
 import app.shixu.core.network.generated.models.RescueStrategy
 
@@ -37,10 +38,14 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * @param deferredCount
  * @param diffItems
+ * @param energyMatchScore
+ * @param explanationTags
+ * @param fatigueRiskLevel
  * @param feasible
  * @param movedCount
  * @param optionHash
  * @param overdueRiskCount
+ * @param recommended
  * @param recoveryMinutes
  * @param strategy
  * @param summary
@@ -55,6 +60,15 @@ data class RescueOptionPlan (
     @SerialName(value = "diffItems")
     val diffItems: kotlin.collections.List<RescueDiffItem>,
 
+    @SerialName(value = "energyMatchScore")
+    val energyMatchScore: kotlin.Long,
+
+    @SerialName(value = "explanationTags")
+    val explanationTags: kotlin.collections.List<ExplanationTag>,
+
+    @SerialName(value = "fatigueRiskLevel")
+    val fatigueRiskLevel: RescueOptionPlan.FatigueRiskLevel,
+
     @SerialName(value = "feasible")
     val feasible: kotlin.Boolean,
 
@@ -67,6 +81,9 @@ data class RescueOptionPlan (
     @SerialName(value = "overdueRiskCount")
     val overdueRiskCount: kotlin.Long,
 
+    @SerialName(value = "recommended")
+    val recommended: kotlin.Boolean,
+
     @SerialName(value = "recoveryMinutes")
     val recoveryMinutes: kotlin.Long,
 
@@ -78,6 +95,15 @@ data class RescueOptionPlan (
 
 ) {
 
+    /**
+     * Values: low,moderate,high
+     */
+    @Serializable
+    enum class FatigueRiskLevel(val value: kotlin.String) {
+        @SerialName(value = "low") low("low"),
+        @SerialName(value = "moderate") moderate("moderate"),
+        @SerialName(value = "high") high("high");
+    }
 
 }
 

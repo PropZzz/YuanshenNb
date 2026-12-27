@@ -20,7 +20,7 @@
 .calendar-toolbar-actions .button { min-height: 40px; padding: 8px 13px; font-size: 12px; white-space: nowrap; }
 .calendar-rescue-trigger svg { color: var(--rc-error); }
 .calendar-toolbar-controls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px; padding-top: 16px; border-top: 1px solid var(--rc-line); }
-.calendar-view-switch { display: flex; gap: 2px; padding: 4px; border-radius: 11px; background: var(--rc-surface-container-low); }
+.calendar-view-switch { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--rc-surface-container-low); }
 .calendar-view-switch > button { position: relative; isolation: isolate; min-height: 34px; padding: 6px 15px; border-radius: 8px; color: var(--rc-on-surface-variant); font-size: 12px; font-weight: 500; white-space: nowrap; transition: color 120ms var(--rc-ease); }
 .calendar-view-switch > button[aria-pressed="true"] { color: var(--rc-primary); }
 .calendar-view-label { position: relative; z-index: 1; }
@@ -90,3 +90,22 @@
   .calendar-toolbar-tools > .button { width: 44px; }
 }
 @media (prefers-reduced-motion:reduce) { .calendar-toolbar button { transition: none; } }
+
+@media (max-width:600px) {
+  .calendar-page .calendar-toolbar .calendar-toolbar-controls:has(.phone-calendar-view) {
+    display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto; gap:8px; padding-block:10px 4px;
+  }
+  .calendar-page .calendar-toolbar .calendar-toolbar-controls > :is(.button, .calendar-tools-toggle, .phone-calendar-view) {
+    min-height:44px; min-width:0; padding-inline:6px; font-size:14px;
+  }
+  .phone-calendar-view {
+    width:100%; color:var(--rc-primary); background:var(--rc-surface);
+    border:1px solid var(--rc-outline-variant); border-radius:10px; text-align:center; font-weight:600;
+  }
+  .calendar-page .calendar-toolbar .calendar-toolbar-tools[data-expanded=true] {
+    display:flex; flex-wrap:wrap; gap:6px; padding-top:4px;
+  }
+  .phone-calendar-secondary { display:grid; grid-template-columns:1fr 1fr; gap:8px; width:100%; }
+  .phone-calendar-secondary .button { min-height:44px; }
+  .calendar-page .calendar-toolbar .calendar-toolbar-tools .calendar-jump-date { min-width:108px; }
+}

@@ -1,3 +1,4 @@
+import { revealCalendarTools } from "./calendar-tools";
 import { selectOption } from "./select-option";
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -34,6 +35,7 @@ test('persists selected attributes, distinct event colors, goals and exclusive c
   await page.getByRole('button',{name:view,exact:true}).click();
   const event=page.locator('.calendar-map-column [data-attribute="study"]').first();await expect(event).toBeVisible();
   expect(await event.evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(studyColor);
+  await revealCalendarTools(page);
   await page.getByRole('button',{name:'筛选',exact:true}).click();
   for(const [label,selector] of [['属性标签','.event-category'],['完成状态','.event-status'],['缓冲与提醒','.event-reminder'],['战略目标关联','.event-goal-link']]){
    const map=page.locator('.calendar-map-column');expect(await map.locator(selector).count()).toBeGreaterThan(0);
@@ -81,6 +83,7 @@ test('date field uses one frame and failed summary reads never show fake zeroes'
  await page.route('**/api/v1/energy/today?**',route=>route.fulfill({status:503,json:{detail:'Injected read failure for verification'}}));
  await page.goto(`/calendar?day=${day}&view=week`);
  const overview=page.getByRole('region',{name:'日历真实数据概览'});await expect(overview).toContainText('日程读取失败');await expect(overview).toContainText('精力读取失败');await expect(overview).not.toContainText('0 项日程');await expect(overview).not.toContainText('0 段');
+ await revealCalendarTools(page);
  const date=page.getByLabel('跳转日期',{exact:true});await date.focus();
  expect(await date.evaluate(el=>{const style=getComputedStyle(el);return style.borderTopWidth==='0px'&&style.outlineStyle==='none'&&style.boxShadow==='none';})).toBe(true);
 });

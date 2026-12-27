@@ -254,7 +254,7 @@ fun TeamScreen(viewModel: TeamViewModel = activityHiltViewModel()) {
                                     modifier = Modifier.size(18.dp),
                                 )
                             },
-                            text = { Text("通过邀请码加入") },
+                            text = { Text("通过输入邀请码") },
                             onClick = {
                                 workspaceMenuOpen = false
                                 viewModel.openJoinDialog()
@@ -323,14 +323,14 @@ fun TeamScreen(viewModel: TeamViewModel = activityHiltViewModel()) {
                 EmptyStateCard(
                     icon = Icons.Outlined.Groups,
                     title = "尚未加入团队工作区",
-                    description = "创建一个新工作区获取邀请码，或从上方下拉输入队友的邀请码加入协同排会。",
+                    description = "已有邀请码？输入后即可与队友排会。也可以在顶部创建工作区，再邀请队友。",
                     actionLabel = "邀请码加入",
                     onAction = viewModel::openJoinDialog,
                 )
             }
         } else {
             item {
-                TeamWindowHero(heroState, openWizard) { selectedRank ->
+                TeamWindowHero(heroState, openWizard, { viewModel.refreshActiveWorkspace() }) { selectedRank ->
                     viewModel.updateWizard { it.copy(isOpen = true, selectedRank = selectedRank) }
                 }
             }
@@ -423,7 +423,7 @@ fun TeamScreen(viewModel: TeamViewModel = activityHiltViewModel()) {
             } else
                 item {
                     Text(
-                        "暂无成员忙闲快照，请刷新团队状态",
+                        "还没有成员的空闲时间，请刷新团队状态。",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )

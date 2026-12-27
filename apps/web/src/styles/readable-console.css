@@ -1,11 +1,11 @@
 /* Role-based type scale for the operating console. */
-:root { --type-title: 24px; --type-card: 17px; --type-body: 14px; --type-meta: 13px; }
+:root { --type-title: 26px; --type-card: 16px; --type-body: 14px; --type-meta: 12.5px; }
 .workbench-content :is(.page-intro h1,.legacy-header h1,.profile-page h1,.energy-page h1) { font-size: var(--type-title); line-height: 1.35; font-weight: 600; }
 .workbench-content :is(.card-title,.energy-card-title h2,.focus-local-steps h2,.rescue-summary h2) { font-size: var(--type-card); line-height: 1.4; font-weight: 600; }
 .workbench-content :is(.focus-local-scope,.focus-steps-empty,.focus-upcoming small,.focus-task-row small,.focus-energy-advice,.energy-source-brief,.energy-source-foot,.energy-driver-list,.energy-tier-legend,.focus-support-grid .text-xs) { font-size: var(--type-meta); line-height: 1.5; }
 .focus-page :is(.focus-task-row strong,.focus-step strong,.focus-note textarea,.focus-add-step input,.segmented button) { font-size: var(--type-body); line-height: 1.5; }
-.focus-control .focus-timer strong { font-size: 64px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.energy-page .energy-hero .energy-score strong { font-size: 48px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.focus-control .focus-timer strong { font-size: 64px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.energy-page .energy-hero .energy-score strong { font-size: 52px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .dialog-content .dialog-header h2 { font-size: 20px; line-height: 1.4; font-weight: 600; }
 .dialog-content :is(label,.field,.button) { font-size: 14px; line-height: 1.5; }
 .dialog-content :is(.dialog-description,.calendar-field-note,.notice,.inline-error) { font-size: 14px; line-height: 1.5; }
@@ -18,7 +18,7 @@
 .focus-sound-disclosure > summary { font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 0; }
 .focus-sound-disclosure .focus-soundscape { margin: 12px 0 0; border: 0; box-shadow: none; padding: 0; background: transparent; }
 @media (min-width:1024px) {
- .focus-page .focus-columns { display: grid; grid-template-columns: minmax(0,2fr) minmax(320px,1fr); gap: 16px; align-items: stretch; }
+ .focus-page .focus-columns { display: grid; grid-template-columns: minmax(0,1.85fr) minmax(320px,1fr); gap: 14px; align-items: stretch; }
  .focus-columns > .focus-main-column,.focus-columns > .focus-side-column { display: contents; }
  .focus-page .focus-control { grid-column: 1; grid-row: 1; margin: 0; min-height: 330px; padding: 20px; }
  .focus-page .focus-task-list { grid-column: 2; grid-row: 1; min-height: 0; max-height: 440px; display: flex; flex-direction: column; }
@@ -31,10 +31,13 @@
  .focus-support-grid > .focus-energy { grid-column: 2; grid-row: 1 / 3; padding: 20px; }
  .focus-support-grid .focus-step-list { max-height: 280px; overflow-y: auto; }
  .focus-support-grid .focus-note { margin-top: 16px; }
- .focus-side-column > .focus-protection { grid-column: 1; grid-row: 3; margin: 0; }
- .focus-side-column > .focus-upcoming-card { grid-column: 2; grid-row: 3; margin: 0; }
- .focus-side-column > .focus-support-disclosure { grid-column: 1; grid-row: 4; margin: 0; }
- .focus-side-column > .focus-plan-link { grid-column: 2; grid-row: 4; margin: 0; }
+ .focus-side-column > .focus-bottom-row { grid-column: 1 / -1; grid-row: 3; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; align-items: stretch; }
+ .focus-bottom-row > .focus-upcoming-card { margin: 0; }
+ .focus-bottom-row > .focus-utility-stack { margin: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
+ .focus-utility-stack > .focus-protection { padding: 16px 20px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+ .focus-utility-stack > .focus-plan-link { padding: 14px 20px; border: 0; border-top: 1px solid var(--rc-line); border-radius: 0; box-shadow: none; background: transparent; }
+ .focus-utility-stack > .focus-plan-link:hover { background: var(--rc-surface-container-low); }
+ .focus-utility-stack > .focus-support-disclosure { padding: 12px 20px; border: 0; border-top: 1px solid var(--rc-line); border-radius: 0; box-shadow: none; background: transparent; }
 }
 @media (min-width:1024px) and (max-width:1399px) {
  .focus-control .focus-timer strong { font-size: 56px; }
@@ -66,7 +69,7 @@
 .focus-page .focus-quick-feelings { padding-top: 8px; margin-top: 8px; }
 .focus-page .focus-quick-feelings :is(p,small) { font-size: 13px; line-height: 1.5; color: var(--rc-on-surface-variant); }
 .focus-page .focus-quick-feelings p span { font-size: 13px; display: inline; margin-left: 8px; }
-.focus-page .focus-quick-feelings > div > button { font-size: 14px; min-height: 36px; }
+.focus-page .focus-quick-feelings > div > button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; font-size: 13px; min-height: 36px; border-radius: 8px; }
 .focus-page .focus-local-steps > header > .button { font-size: 14px; min-height: 36px; }
 .drawer-content[data-fit-content=true] .legacy-form { gap: 16px; }
 .drawer-content[data-fit-content=true] .legacy-form textarea { min-height: 84px; resize: vertical; }

@@ -44,7 +44,7 @@ it("renders the glassmorphic auth dialog over the workbench with a guest preview
   useAuthStore.getState().markUnauthenticated();
   window.history.replaceState({}, "", "/login");
   render(<App />);
-  const dialog = await screen.findByRole("dialog", { name: "账户通行证" });
+  const dialog = await screen.findByRole("dialog", { name: "登录" });
   expect(dialog).toBeTruthy();
   expect(screen.getByRole("button", { name: "以游客身份预览" })).toBeTruthy();
   expect(screen.getByText("加密会话保护 · 生理与穿戴数据默认仅本人可见")).toBeTruthy();

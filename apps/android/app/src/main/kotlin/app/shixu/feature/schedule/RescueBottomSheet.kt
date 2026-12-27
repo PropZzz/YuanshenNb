@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Undo
@@ -48,10 +50,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.DiffOp
+import app.shixu.core.network.generated.models.EnergyTier
+import app.shixu.core.network.generated.models.RescueAIAnalysisDTO
 import app.shixu.core.network.generated.models.RescueOptionPlan
 import app.shixu.core.network.generated.models.RescueSnapshotStatus
 import app.shixu.core.network.generated.models.RescueTriggerReason
@@ -92,6 +97,10 @@ fun RescueBottomSheet(
     val colors = MaterialTheme.colorScheme
     val semantic = LocalShixuSemanticColors.current
     var pickingDeadlineTime by rememberSaveable { mutableStateOf(false) }
+    var customDurationOpen by rememberSaveable { mutableStateOf(false) }
+    var customDurationText by rememberSaveable(state.urgentDurationMinutes) {
+        mutableStateOf(state.urgentDurationMinutes.toString())
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -195,6 +204,8 @@ fun RescueBottomSheet(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
 
+                                val isCustomDuration =
+                                    customDurationOpen || RESCUE_DURATION_PRESETS.none { it.first == state.urgentDurationMinutes }
                                 FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -202,14 +213,49 @@ fun RescueBottomSheet(
                                     RESCUE_DURATION_PRESETS.forEach { (mins, label) ->
                                         GlacierChoicePill(
                                             label = label,
-                                            selected = state.urgentDurationMinutes == mins,
+                                            selected = !isCustomDuration && state.urgentDurationMinutes == mins,
                                             onClick = {
+                                                customDurationOpen = false
+                                                customDurationText = mins.toString()
                                                 onUpdateState {
                                                     it.copy(urgentDurationMinutes = mins)
                                                 }
                                             },
                                         )
                                     }
+                                    GlacierChoicePill(
+                                        label =
+                                            if (isCustomDuration && RESCUE_DURATION_PRESETS.none { it.first == state.urgentDurationMinutes }) {
+                                                "自定义 · ${state.urgentDurationMinutes}分"
+                                            } else {
+                                                "自定义"
+                                            },
+                                        selected = isCustomDuration,
+                                        onClick = {
+                                            customDurationOpen = true
+                                            customDurationText = state.urgentDurationMinutes.toString()
+                                        },
+                                    )
+                                }
+                                if (isCustomDuration) {
+                                    OutlinedTextField(
+                                        value = customDurationText,
+                                        onValueChange = { txt ->
+                                            val digits = txt.filter { it.isDigit() }.take(3)
+                                            customDurationText = digits
+                                            val parsed = digits.toIntOrNull()
+                                            if (parsed != null && parsed in 15..480) {
+                                                onUpdateState {
+                                                    it.copy(urgentDurationMinutes = parsed, errorMessage = null)
+                                                }
+                                            }
+                                        },
+                                        label = { Text("自定义时长（15–480 分钟）") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                 }
 
                                 FlowRow(
@@ -287,17 +333,26 @@ fun RescueBottomSheet(
                     }
 
                     if (state.options.isNotEmpty()) {
+                        if (state.aiAnalysis != null || state.currentEnergyScore != null) {
+                            RescueDiagnosticCard(
+                                energyScore = state.currentEnergyScore,
+                                energyTier = state.currentEnergyTier,
+                                analysis = state.aiAnalysis,
+                            )
+                        }
+
                         Text(
-                            text = "固定日程与团队会议保持不变，选择一套方案即可应用",
+                            text = "选择方案可预览调整，固定日程与团队会议保持不变。",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.onSurfaceVariant,
                         )
 
+                        val hasServerRecommendation = state.options.any { it.recommended }
                         state.options.forEach { plan ->
                             RescuePlanCard(
                                 plan = plan,
                                 selected = plan.strategy == state.selectedStrategy,
-                                recommended = plan == state.options.firstOrNull { it.feasible },
+                                recommended = if (hasServerRecommendation) plan.recommended else plan == state.options.firstOrNull { it.feasible },
                                 zoneId = zoneId,
                                 onSelect = {
                                     onUpdateState { it.copy(selectedStrategy = plan.strategy) }
@@ -390,7 +445,7 @@ fun RescueBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "固定日程与团队会议保持不变 · 点击确认才落库",
+                        "确认后才会调整日程，可在调整记录中撤销。",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.onSurfaceVariant,
                     )
@@ -401,11 +456,11 @@ fun RescueBottomSheet(
                                 state.options.any {
                                     it.strategy == state.selectedStrategy && it.feasible
                                 },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                         shape = CircleShape,
                     ) {
                         Text(
-                            if (state.isApplying) "正在更新日程…" else "确认应用此方案（可一键撤销）",
+                            if (state.isApplying) "正在更新日程…" else "确认调整日程",
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -454,6 +509,92 @@ fun RescueBottomSheet(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RescueDiagnosticCard(
+    energyScore: Int?,
+    energyTier: EnergyTier?,
+    analysis: RescueAIAnalysisDTO?,
+) {
+    val colors = MaterialTheme.colorScheme
+    val semantic = LocalShixuSemanticColors.current
+    LiquidGlassSurface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        strong = false,
+        elevation = 2.dp,
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    analysis?.headline ?: "当前精力状态评估",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = colors.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (energyScore != null) {
+                    val tierText = when (energyTier) {
+                        EnergyTier.peak -> "精力充沛"
+                        EnergyTier.steady -> "状态平稳"
+                        EnergyTier.strained -> "有点累了"
+                        EnergyTier.depleted -> "该歇歇了"
+                        null -> ""
+                    }
+                    Text(
+                        "当前精力 ${energyScore} 分" + if (tierText.isNotEmpty()) " · $tierText" else "",
+                        style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                        color = semantic.peak,
+                        modifier = Modifier.clip(CircleShape).background(semantic.peakContainer).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                if (analysis != null) {
+                    val sourceLabel = if (analysis.source == RescueAIAnalysisDTO.Source.llm) {
+                        "AI 建议" + (analysis.model?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+                    } else {
+                        "贴心建议"
+                    }
+                    Text(
+                        sourceLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.clip(CircleShape).background(colors.surfaceContainerLow).padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            analysis?.energyAssessment?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            analysis?.reasoning?.takeIf { it.isNotBlank() }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+            }
+            analysis?.taskInsights?.forEach { insight ->
+                Text(
+                    "• ${insight.title}：${insight.recommendation}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            analysis?.suggestedAdjustments?.forEach { tip ->
+                Text(
+                    "• $tip",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RescuePlanCard(
     plan: RescueOptionPlan,
@@ -528,6 +669,44 @@ internal fun RescuePlanCard(
                                 .background(colors.surfaceContainerLow)
                                 .padding(6.dp),
                     )
+                    Text(
+                        "精力匹配 ${plan.energyMatchScore}分",
+                        style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                        modifier =
+                            Modifier.clip(RoundedCornerShape(8.dp))
+                                .background(colors.surfaceContainerLow)
+                                .padding(6.dp),
+                    )
+                }
+                val fatigueLabel = when (plan.fatigueRiskLevel) {
+                    RescueOptionPlan.FatigueRiskLevel.high -> "容易累，记得歇歇"
+                    RescueOptionPlan.FatigueRiskLevel.moderate -> "稍微有点满"
+                    RescueOptionPlan.FatigueRiskLevel.low -> "节奏轻松"
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        fatigueLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (plan.fatigueRiskLevel == RescueOptionPlan.FatigueRiskLevel.high) semantic.depleted else semantic.peak,
+                        modifier =
+                            Modifier.clip(CircleShape)
+                                .background(if (plan.fatigueRiskLevel == RescueOptionPlan.FatigueRiskLevel.high) colors.errorContainer else semantic.peakContainer)
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                    plan.explanationTags.forEach { tag ->
+                        Text(
+                            tag.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.onSurfaceVariant,
+                            modifier =
+                                Modifier.clip(CircleShape)
+                                    .background(colors.surfaceContainerLow)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
                 }
                 if (!plan.feasible)
                     Row(
@@ -599,6 +778,21 @@ internal fun RescuePlanCard(
                             color = if (recovery) semantic.peak else colors.primary,
                             fontWeight = FontWeight.SemiBold,
                         )
+                        val beforeEnergy = diff.beforeEnergyScore
+                        val afterEnergy = diff.afterEnergyScore
+                        if (beforeEnergy != null && afterEnergy != null) {
+                            Text(
+                                "精力 ${beforeEnergy} → ${afterEnergy}分",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                color = colors.primary,
+                            )
+                        } else if (afterEnergy != null) {
+                            Text(
+                                "目标时段精力 ${afterEnergy}分",
+                                style = MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                color = colors.primary,
+                            )
+                        }
                         if (diff.reasonLabel.isNotBlank())
                             Text(
                                 diff.reasonLabel,

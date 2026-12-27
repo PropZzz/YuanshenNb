@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as m from "motion/react-m";
+import { useReducedMotion } from "motion/react";
 import { useMutation } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { ShieldCheck } from "@/components/ui/reference-icons";
@@ -25,6 +26,7 @@ import { useAuthStore } from "@/stores/auth-store";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { CalendarOptionsDrawer, useCalendarOptions } from "./calendar-options";
 import { CalendarSummary } from "./calendar-summary";
+import { RecentRemovals } from "./recent-removals";
 import { CalendarToolbar, type CalendarView } from "./calendar-toolbar";
 import { GanttMap, MonthMap } from "./calendar-views";
 import { useInvalidateSchedule, useSchedules } from "./queries";
@@ -101,6 +103,7 @@ export function CalendarPage() {
   const ganttScale = params.get("scale") === "day" ? "day" : "week";
   const previousView = useRef<CalendarView>(view);
   const viewOrder: Record<CalendarView, number> = { day: 0, week: 1, month: 2, gantt: 3 };
+  const reduceMotion = useReducedMotion();
   const transitionDirection = viewOrder[view] >= viewOrder[previousView.current] ? 1 : -1;
   useEffect(() => {
     previousView.current = view;
@@ -310,6 +313,7 @@ export function CalendarPage() {
         onRefresh={() => void schedule.refetch()}
       />
 
+      <RecentRemovals timezone={timezone} />
       {moveOrResize.error && !isProblemCode(moveOrResize.error, "CONFLICT_SCHEDULE_OVERLAP") && (
         <div className="my-3">
           <InlineError error={moveOrResize.error} />
@@ -360,7 +364,7 @@ export function CalendarPage() {
                   initial: (direction: number) => ({ opacity: 0, x: direction * 22, scale: 0.985 }),
                   animate: { opacity: 1, x: 0, scale: 1 },
                 }}
-                initial="initial"
+                initial={reduceMotion ? false : "initial"}
                 animate="animate"
                 exit="exit"
                 transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
@@ -448,7 +452,8 @@ export function CalendarPage() {
           day={day}
           item={editorItem}
           energy={energy.data}
-          initialTime={params.get("time") ?? "09:00"}
+          initialTime={params.get("time") ?? undefined}
+          busyItems={schedule.data?.items}
           initialEndTime={params.get("endTime") ?? undefined}
           initialTitle={params.get("title") ?? ""}
           initialDuration={Number(params.get("duration") || "") || undefined}

@@ -339,24 +339,28 @@ type UrgentTaskDTO struct {
 }
 
 type RescueOptionsRequest struct {
-	Day           string              `json:"day" format:"date"`
-	TriggerReason RescueTriggerReason `json:"triggerReason"`
-	UrgentTask    *UrgentTaskDTO      `json:"urgentTask,omitempty"`
+	Day               string              `json:"day" format:"date"`
+	TriggerReason     RescueTriggerReason `json:"triggerReason"`
+	UrgentTask        *UrgentTaskDTO      `json:"urgentTask,omitempty"`
+	IncludeAIAnalysis *bool               `json:"includeAiAnalysis,omitempty" doc:"为 true 或省略时附加精力与大模型策略诊断；设为 false 仅返回纯算法结果"`
 }
 
 type RescueDiffItem struct {
-	Op            DiffOp           `json:"op"`
-	ItemID        *uuid.UUID       `json:"itemId,omitempty" format:"uuid"`
-	Title         string           `json:"title"`
-	Category      ScheduleCategory `json:"category"`
-	CognitiveLoad CognitiveLoad    `json:"cognitiveLoad"`
-	Flexibility   Flexibility      `json:"flexibility"`
-	BeforeStartAt *time.Time       `json:"beforeStartAt,omitempty" format:"date-time"`
-	BeforeEndAt   *time.Time       `json:"beforeEndAt,omitempty" format:"date-time"`
-	AfterStartAt  time.Time        `json:"afterStartAt" format:"date-time"`
-	AfterEndAt    time.Time        `json:"afterEndAt" format:"date-time"`
-	ReasonCode    string           `json:"reasonCode"`
-	ReasonLabel   string           `json:"reasonLabel"`
+	Op                DiffOp           `json:"op"`
+	ItemID            *uuid.UUID       `json:"itemId,omitempty" format:"uuid"`
+	Title             string           `json:"title"`
+	Category          ScheduleCategory `json:"category"`
+	CognitiveLoad     CognitiveLoad    `json:"cognitiveLoad"`
+	Flexibility       Flexibility      `json:"flexibility"`
+	BeforeStartAt     *time.Time       `json:"beforeStartAt,omitempty" format:"date-time"`
+	BeforeEndAt       *time.Time       `json:"beforeEndAt,omitempty" format:"date-time"`
+	AfterStartAt      time.Time        `json:"afterStartAt" format:"date-time"`
+	AfterEndAt        time.Time        `json:"afterEndAt" format:"date-time"`
+	ReasonCode        string           `json:"reasonCode"`
+	ReasonLabel       string           `json:"reasonLabel"`
+	BeforeEnergyScore *int             `json:"beforeEnergyScore,omitempty" minimum:"0" maximum:"100"`
+	AfterEnergyScore  *int             `json:"afterEnergyScore,omitempty" minimum:"0" maximum:"100"`
+	AfterEnergyTier   *EnergyTier      `json:"afterEnergyTier,omitempty"`
 }
 
 type RescueOptionPlan struct {
@@ -367,14 +371,38 @@ type RescueOptionPlan struct {
 	DeferredCount    int              `json:"deferredCount" minimum:"0"`
 	RecoveryMinutes  int              `json:"recoveryMinutes" minimum:"0"`
 	OverdueRiskCount int              `json:"overdueRiskCount" minimum:"0"`
+	EnergyMatchScore int              `json:"energyMatchScore" minimum:"0" maximum:"100"`
+	FatigueRiskLevel string           `json:"fatigueRiskLevel" enum:"low,moderate,high"`
+	Recommended      bool             `json:"recommended"`
+	ExplanationTags  []ExplanationTag `json:"explanationTags"`
 	Summary          string           `json:"summary"`
 	DiffItems        []RescueDiffItem `json:"diffItems"`
 }
 
+type RescueAITaskInsight struct {
+	Title          string `json:"title"`
+	Recommendation string `json:"recommendation"`
+}
+
+type RescueAIAnalysisDTO struct {
+	Source               string                `json:"source" enum:"llm,algorithm_only"`
+	Model                string                `json:"model,omitempty"`
+	RecommendedStrategy  RescueStrategy        `json:"recommendedStrategy"`
+	Headline             string                `json:"headline"`
+	Reasoning            string                `json:"reasoning"`
+	EnergyAssessment     string                `json:"energyAssessment"`
+	TaskInsights         []RescueAITaskInsight `json:"taskInsights"`
+	SuggestedAdjustments []string              `json:"suggestedAdjustments"`
+}
+
 type RescueOptionsResponse struct {
-	Day             string             `json:"day" format:"date"`
-	BaselineVersion string             `json:"baselineVersion"`
-	Options         []RescueOptionPlan `json:"options" minItems:"1"`
+	Day                string               `json:"day" format:"date"`
+	BaselineVersion    string               `json:"baselineVersion"`
+	CurrentEnergyScore *int                 `json:"currentEnergyScore,omitempty" minimum:"0" maximum:"100"`
+	CurrentEnergyTier  *EnergyTier          `json:"currentEnergyTier,omitempty"`
+	DataFreshness      *DataFreshness       `json:"dataFreshness,omitempty"`
+	AIAnalysis         *RescueAIAnalysisDTO `json:"aiAnalysis,omitempty"`
+	Options            []RescueOptionPlan   `json:"options" minItems:"1"`
 }
 
 type RescueApplyRequest struct {

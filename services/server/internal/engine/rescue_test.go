@@ -471,3 +471,114 @@ func TestRescueFutureLocalDayUsesSelectedHorizon(t *testing.T) {
 	}
 	assertRescueHardConstraints(t, in, o)
 }
+
+func TestRescueMinimizePrefersPeakOverDipWhenZeroMoves(t *testing.T) {
+	in := rescueInput()
+	in.Now = moment("2026-11-19T12:00:00Z")
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T17:00:00Z")
+	in.PredictedCurve = []engine.HourlyEnergyPoint{
+		{HourStartAt: moment("2026-11-19T12:00:00Z"), Score: 42, Tier: engine.TierStrained},
+		{HourStartAt: moment("2026-11-19T13:00:00Z"), Score: 45, Tier: engine.TierStrained},
+		{HourStartAt: moment("2026-11-19T14:00:00Z"), Score: 86, Tier: engine.TierPeak},
+		{HourStartAt: moment("2026-11-19T15:00:00Z"), Score: 84, Tier: engine.TierPeak},
+		{HourStartAt: moment("2026-11-19T16:00:00Z"), Score: 68, Tier: engine.TierSteady},
+	}
+	in.Strategies = []engine.RescueStrategy{engine.StrategyMinimizeChanges}
+	o := rescue(t, in).Options[0]
+	if !o.Feasible || o.MovedCount != 0 {
+		t.Fatalf("expected feasible zero-move option, got %+v", o)
+	}
+	assertRescuePlacement(t, o, in.UrgentTask.Title, engine.DiffOpCreate, "2026-11-19T14:00:00Z", "2026-11-19T15:00:00Z")
+	if o.EnergyMatchScore < 80 {
+		t.Fatalf("expected high energy match score, got %d", o.EnergyMatchScore)
+	}
+	if len(o.ExplanationTags) == 0 {
+		t.Fatalf("expected explanation tags, got empty")
+	}
+}
+
+func TestRescueProtectRecoveryMovesFatiguedHighLoadWithoutSpammingRoutineBuffers(t *testing.T) {
+	in := rescueInput()
+	in.UrgentTask = nil
+	in.TriggerReason = engine.TriggerWearableFatigue
+	in.Now = moment("2026-11-19T13:00:00Z")
+	in.PredictedCurve = []engine.HourlyEnergyPoint{
+		{HourStartAt: moment("2026-11-19T13:00:00Z"), Score: 32, Tier: engine.TierDepleted},
+		{HourStartAt: moment("2026-11-19T14:00:00Z"), Score: 40, Tier: engine.TierStrained},
+		{HourStartAt: moment("2026-11-19T15:00:00Z"), Score: 66, Tier: engine.TierSteady},
+		{HourStartAt: moment("2026-11-19T16:00:00Z"), Score: 70, Tier: engine.TierSteady},
+		{HourStartAt: moment("2026-11-19T17:00:00Z"), Score: 64, Tier: engine.TierSteady},
+	}
+	heavy := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T13:00:00Z"), 60, engine.LoadHigh)
+	heavy.Title = "架构评审"
+	routine := task("22222222-2222-2222-2222-222222222222", moment("2026-11-19T14:15:00Z"), 30, engine.LoadLow)
+	routine.Category = engine.CategoryRoutine
+	routine.Title = "回复邮件"
+	in.WindowSchedules = []engine.ScheduleItemSnapshot{heavy, routine}
+	in.Strategies = []engine.RescueStrategy{engine.StrategyProtectRecovery}
+	o := rescue(t, in).Options[0]
+	if !o.Feasible {
+		t.Fatalf("expected feasible recovery plan, got %+v", o)
+	}
+	for _, d := range o.DiffItems {
+		if d.Title == "架构评审" {
+			if d.AfterStartAt.Before(moment("2026-11-19T15:00:00Z")) {
+				t.Fatalf("expected fatigued high-load task moved out of depleted/strained window, got %+v", d)
+			}
+			if d.BeforeEnergyScore == nil || d.AfterEnergyScore == nil || *d.AfterEnergyScore <= *d.BeforeEnergyScore {
+				t.Fatalf("expected improved before/after energy score on moved task, got %+v", d)
+			}
+		}
+		if d.Title == "回复邮件" && d.Op != engine.DiffOpUnchanged {
+			t.Fatalf("expected low-load routine task preserved in place, got %+v", d)
+		}
+	}
+	createdRecovery := 0
+	for _, d := range o.DiffItems {
+		if d.Op == engine.DiffOpCreate && d.Category == engine.CategoryRecovery {
+			createdRecovery++
+		}
+	}
+	if createdRecovery > 2 {
+		t.Fatalf("expected smart recovery buffers without spamming, got %d", createdRecovery)
+	}
+}
+
+func TestRescueProtectDeadlinePreservesUnconflictedTasks(t *testing.T) {
+	in := rescueInput()
+	in.Now = moment("2026-11-19T09:00:00Z")
+	in.UrgentTask.DurationMinutes = 60
+	in.UrgentTask.DeadlineAt = moment("2026-11-19T11:00:00Z")
+	afternoon := task("11111111-1111-1111-1111-111111111111", moment("2026-11-19T15:00:00Z"), 60, engine.LoadMedium)
+	afternoon.Title = "下午复盘"
+	in.WindowSchedules = []engine.ScheduleItemSnapshot{afternoon}
+	in.Strategies = []engine.RescueStrategy{engine.StrategyProtectDeadline}
+	o := rescue(t, in).Options[0]
+	if !o.Feasible || o.MovedCount != 0 {
+		t.Fatalf("expected unconflicted afternoon task untouched, got %+v", o)
+	}
+	assertRescuePlacement(t, o, "下午复盘", engine.DiffOpUnchanged, "2026-11-19T15:00:00Z", "2026-11-19T16:00:00Z")
+}
+
+func TestRescueMarksRecommendedOptionByCurrentEnergyState(t *testing.T) {
+	in := rescueInput()
+	scoreLow := 32
+	tierLow := engine.TierDepleted
+	in.CurrentEnergyScore = &scoreLow
+	in.CurrentEnergyTier = &tierLow
+	in.ActiveOverload = true
+	in.UrgentTask.DeadlineAt = in.Now.Add(8 * time.Hour)
+	out := rescue(t, in)
+	var rec *engine.RescueOptionPlan
+	for i := range out.Options {
+		if out.Options[i].Recommended {
+			if rec != nil {
+				t.Fatalf("expected at most one recommended option")
+			}
+			rec = &out.Options[i]
+		}
+	}
+	if rec == nil || rec.Strategy != engine.StrategyProtectRecovery {
+		t.Fatalf("expected protect_recovery recommended under fatigue/overload, got %+v", out.Options)
+	}
+}

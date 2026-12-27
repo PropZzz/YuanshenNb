@@ -1,7 +1,7 @@
 import type { ApiComponents, ProblemDetail } from "@/api/client";
 import { dayRange, isValidDay } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
-import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestFocusSessions, guestPreferences, guestGoals, guestMicrotasks, guestMoodEntries, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
+import { GUEST_WORKSPACE_ID, guestAvailability, guestEnergy, guestEnergyProfile, guestFocusSessions, guestGoalDecomposePreview, guestPreferences, guestGoals, guestMicrotasks, guestMoodEntries, guestMeetings, guestMembers, guestMeetingRecommendations, guestRescueOptions, guestReviewSummary, guestSampleContext, guestSchedules, guestWorkspace } from "./guest-preview-data";
 
 export const GUEST_READONLY_DETAIL = "游客预览模式为只读体验，登录正式账号后可保存更改并同步至云端。";
 
@@ -25,8 +25,16 @@ export async function handleGuestPreviewRequest(input: RequestInfo | URL, init?:
   }
   if (method === "POST" && path === "/api/v1/schedule/rescue/options") {
     const body: unknown = input instanceof Request ? await input.clone().json().catch(() => null) : typeof init?.body === "string" ? JSON.parse(init.body) : null;
-    const day = body && typeof body === "object" && "day" in body && typeof body.day === "string" && isValidDay(body.day) ? body.day : guestSampleContext().day;
-    return json(guestRescueOptions(day));
+    const req = body && typeof body === "object" ? body as { day?: string; urgentTask?: { title?: string; durationMinutes?: number; cognitiveLoad?: ApiComponents["CognitiveLoad"] } } : undefined;
+    const day = req?.day && isValidDay(req.day) ? req.day : guestSampleContext().day;
+    return json(guestRescueOptions(day, req));
+  }
+  if (method === "POST" && /^\/api\/v1\/goals\/[^/]+\/decompose\/preview$/.test(path)) {
+    const goalId = path.split("/")[4];
+    const body: unknown = input instanceof Request ? await input.clone().json().catch(() => null) : typeof init?.body === "string" ? JSON.parse(init.body) : null;
+    const req = body && typeof body === "object" ? body as { startDay?: string; cadenceMode?: string; timesPerWeek?: number; sessionDurationMinutes?: number; horizonDays?: number } : undefined;
+    const day = req?.startDay && isValidDay(req.startDay) ? req.startDay : guestSampleContext().day;
+    return json(guestGoalDecomposePreview(goalId, day, req));
   }
   if (method === "POST" && path === `/api/v1/workspaces/${GUEST_WORKSPACE_ID}/meetings/recommend`) return json(guestMeetingRecommendations());
   if (method !== "GET" && method !== "HEAD") return readonlyResponse();

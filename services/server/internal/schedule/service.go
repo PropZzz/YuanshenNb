@@ -325,7 +325,11 @@ func (s *Service) DeleteIfUnmodified(ctx context.Context, user, id uuid.UUID, ex
 func ToEngine(items []api.ScheduleItemDTO) []engine.ScheduleItemSnapshot {
 	out := make([]engine.ScheduleItemSnapshot, len(items))
 	for i, it := range items {
-		out[i] = engine.ScheduleItemSnapshot{ID: it.ID, UserID: it.UserID, WorkspaceID: it.WorkspaceID, ProposalID: it.MeetingProposalID, Title: it.Title, Notes: it.Notes, Category: engine.ScheduleCategory(it.Category), CognitiveLoad: engine.CognitiveLoad(it.CognitiveLoad), Flexibility: engine.Flexibility(it.Flexibility), Status: engine.ScheduleStatus(it.Status), StartAt: it.StartAt, EndAt: it.EndAt, DurationMinutes: it.DurationMinutes, DeadlineAt: it.DeadlineAt, ReminderMinutes: it.ReminderMinutes, UpdatedAt: it.UpdatedAt}
+		goalID := ""
+		if it.Presentation != nil {
+			goalID = it.Presentation.GoalID
+		}
+		out[i] = engine.ScheduleItemSnapshot{ID: it.ID, UserID: it.UserID, WorkspaceID: it.WorkspaceID, ProposalID: it.MeetingProposalID, Title: it.Title, Notes: it.Notes, Category: engine.ScheduleCategory(it.Category), CognitiveLoad: engine.CognitiveLoad(it.CognitiveLoad), Flexibility: engine.Flexibility(it.Flexibility), Status: engine.ScheduleStatus(it.Status), StartAt: it.StartAt, EndAt: it.EndAt, DurationMinutes: it.DurationMinutes, DeadlineAt: it.DeadlineAt, ReminderMinutes: it.ReminderMinutes, GoalID: goalID, UpdatedAt: it.UpdatedAt}
 	}
 	return out
 }

@@ -209,20 +209,40 @@ func FromEngineRescueOptions(in []engine.RescueOptionPlan) []RescueOptionPlan {
 	for i, opt := range in {
 		diffs := make([]RescueDiffItem, len(opt.DiffItems))
 		for j, d := range opt.DiffItems {
-			diffs[j] = RescueDiffItem{
-				Op:            DiffOp(d.Op),
-				ItemID:        d.ItemID,
-				Title:         d.Title,
-				Category:      ScheduleCategory(d.Category),
-				CognitiveLoad: CognitiveLoad(d.CognitiveLoad),
-				Flexibility:   Flexibility(d.Flexibility),
-				BeforeStartAt: d.BeforeStartAt,
-				BeforeEndAt:   d.BeforeEndAt,
-				AfterStartAt:  d.AfterStartAt,
-				AfterEndAt:    d.AfterEndAt,
-				ReasonCode:    d.ReasonCode,
-				ReasonLabel:   d.ReasonLabel,
+			var afterTier *EnergyTier
+			if d.AfterEnergyTier != nil {
+				t := EnergyTier(*d.AfterEnergyTier)
+				afterTier = &t
 			}
+			diffs[j] = RescueDiffItem{
+				Op:                DiffOp(d.Op),
+				ItemID:            d.ItemID,
+				Title:             d.Title,
+				Category:          ScheduleCategory(d.Category),
+				CognitiveLoad:     CognitiveLoad(d.CognitiveLoad),
+				Flexibility:       Flexibility(d.Flexibility),
+				BeforeStartAt:     d.BeforeStartAt,
+				BeforeEndAt:       d.BeforeEndAt,
+				AfterStartAt:      d.AfterStartAt,
+				AfterEndAt:        d.AfterEndAt,
+				ReasonCode:        d.ReasonCode,
+				ReasonLabel:       d.ReasonLabel,
+				BeforeEnergyScore: d.BeforeEnergyScore,
+				AfterEnergyScore:  d.AfterEnergyScore,
+				AfterEnergyTier:   afterTier,
+			}
+		}
+		tags := make([]ExplanationTag, len(opt.ExplanationTags))
+		for j, tag := range opt.ExplanationTags {
+			tags[j] = ExplanationTag{
+				Code:  tag.Code,
+				Tone:  TagTone(tag.Tone),
+				Label: tag.Label,
+			}
+		}
+		risk := opt.FatigueRiskLevel
+		if risk != "low" && risk != "moderate" && risk != "high" {
+			risk = "low"
 		}
 		out[i] = RescueOptionPlan{
 			Strategy:         RescueStrategy(opt.Strategy),
@@ -232,6 +252,10 @@ func FromEngineRescueOptions(in []engine.RescueOptionPlan) []RescueOptionPlan {
 			DeferredCount:    opt.DeferredCount,
 			RecoveryMinutes:  opt.RecoveryMinutes,
 			OverdueRiskCount: opt.OverdueRiskCount,
+			EnergyMatchScore: opt.EnergyMatchScore,
+			FatigueRiskLevel: risk,
+			Recommended:      opt.Recommended,
+			ExplanationTags:  tags,
 			Summary:          opt.Summary,
 			DiffItems:        diffs,
 		}

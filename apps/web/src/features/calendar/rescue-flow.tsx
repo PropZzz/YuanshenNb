@@ -33,6 +33,9 @@ export function RescueFlow({ plan, timezone, energy }: { plan: ApiComponents["Re
       })}
     </svg></div>
     {changes.map((item,i) => {
+      if (item.beforeEnergyScore !== undefined && item.afterEnergyScore !== undefined) {
+        return <p key={item.itemId ?? i}>{item.title} · 预测精力 {item.beforeEnergyScore} 分 → {item.afterEnergyScore} 分</p>;
+      }
       const before = score(item.beforeStartAt!), after = score(item.afterStartAt);
       return before && after ? <p key={item.itemId ?? i}>{item.title} · 同日整点预测 {localTime(before.hourStartAt,timezone)} {before.score} 分 → {localTime(after.hourStartAt,timezone)} {after.score} 分</p> : null;
     })}

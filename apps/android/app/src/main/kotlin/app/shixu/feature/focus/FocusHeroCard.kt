@@ -100,12 +100,10 @@ internal fun FocusHeroCard(
                 Modifier.fillMaxWidth().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (!active) {
+                val stackControls = LocalDensity.current.fontScale > 1.15f ||
+                    androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 360
+                if (!active) {
+                    val modes: @Composable (Modifier) -> Unit = { modifier ->
                         WorkbenchSegments(
                             options =
                                 listOf(
@@ -114,15 +112,19 @@ internal fun FocusHeroCard(
                                 ),
                             selection = timer.mode,
                             onSelect = { customDuration = false; onSelectMode(it) },
-                            modifier = Modifier.weight(1f),
+                            modifier = modifier,
                         )
+                    }
+                    val durationSelector: @Composable () -> Unit = {
                         if (timer.mode == FocusTimerMode.POMODORO) {
                             Box {
                                 OutlinedButton(
                                     onClick = { presetMenu = true },
                                     shape = CircleShape,
                                     contentPadding = PaddingValues(horizontal = 10.dp),
-                                    modifier = Modifier.heightIn(min = 44.dp),
+                                    modifier = Modifier.heightIn(min = 48.dp).then(
+                                        if (stackControls) Modifier.fillMaxWidth() else Modifier
+                                    ),
                                 ) {
                                     Text(
                                         "${timer.presetMinutes} 分钟",
@@ -156,7 +158,26 @@ internal fun FocusHeroCard(
                                 }
                             }
                         }
+                    }
+                    if (stackControls) {
+                        modes(Modifier.fillMaxWidth())
+                        durationSelector()
                     } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            modes(Modifier.weight(1f))
+                            durationSelector()
+                        }
+                    }
+                } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         val pulse =
                             if (timer.isRunning && !reducedMotion) {
                                 val transition = rememberInfiniteTransition(label = "Focus status")
@@ -272,6 +293,16 @@ internal fun FocusHeroCard(
                     )
                     FocusTimerDigits(timer.displaySeconds, fg)
                     FocusTickRuler(timer, active, accent, muted)
+                    if (!active) {
+                        Text(
+                            if (timer.mode == FocusTimerMode.FLOW)
+                                "从零开始累计，适合不预设结束时间的任务。"
+                            else "专注 ${timer.presetMinutes} 分钟，途中可以暂停。点上方时长可自定义。",
+                            color = muted,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
                 }
                 HorizontalDivider(
                     thickness = 0.75.dp,
@@ -391,24 +422,26 @@ internal fun FocusTickRuler(timer: FocusTimerState, active: Boolean, accent: Col
         (0..totalMinutes step step).toList().let {
             if (it.last() == totalMinutes) it else it + totalMinutes
         }
+    // The visible hour advances while the labels and spoken duration stay cumulative.
+    val startMinute = if (timer.mode == FocusTimerMode.POMODORO) 0 else timer.displaySeconds / 3600 * 60
     val elapsedMinutes =
         if (timer.mode == FocusTimerMode.POMODORO)
             (timer.targetSeconds - timer.displaySeconds).coerceAtLeast(0) / 60f
-        else (timer.displaySeconds / 60f) % 60f
+        else timer.displaySeconds / 60f - startMinute
     val measurer = rememberTextMeasurer()
     val style =
         MaterialTheme.typography.labelSmall
             .merge(TabularNumeralStyle)
             .copy(fontSize = 11.sp, color = muted)
     Canvas(
-        Modifier.fillMaxWidth().height(48.dp).clearAndSetSemantics {
-            contentDescription = "分钟标尺，已专注 ${elapsedMinutes.toInt()} 分钟"
+        Modifier.fillMaxWidth().height(34.dp + with(LocalDensity.current) { 16.sp.toDp() }).clearAndSetSemantics {
+            contentDescription = "分钟标尺，已专注 ${startMinute + elapsedMinutes.toInt()} 分钟"
         }
     ) {
         val inset = 5.dp.toPx()
         val width = size.width - 2 * inset
         val current = ticks.minByOrNull { kotlin.math.abs(it - elapsedMinutes) }
-        val lastLabelWidth = measurer.measure(totalMinutes.toString(), style).size.width
+        val lastLabelWidth = measurer.measure((startMinute + totalMinutes).toString(), style).size.width
         var labelEnd = -8.dp.toPx()
         ticks.forEachIndexed { i, minute ->
             val x = inset + width * minute / totalMinutes
@@ -431,7 +464,7 @@ internal fun FocusTickRuler(timer: FocusTimerState, active: Boolean, accent: Col
                 StrokeCap.Round,
             )
             if (major) {
-                val label = measurer.measure(minute.toString(), style)
+                val label = measurer.measure((startMinute + minute).toString(), style)
                 val left = (x - label.size.width / 2f).coerceIn(0f, (size.width - label.size.width).coerceAtLeast(0f))
                 val gap = 8.dp.toPx()
                 if (i == ticks.lastIndex || (left >= labelEnd + gap && left + label.size.width + gap <= size.width - lastLabelWidth)) {
@@ -520,7 +553,7 @@ internal fun FocusActionRow(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onToggle,
-                modifier = Modifier.fillMaxWidth().height(56.dp).liquidPressScale(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).liquidPressScale(),
                 shape = CircleShape,
                 colors =
                     ButtonDefaults.buttonColors(
@@ -544,12 +577,12 @@ internal fun FocusActionRow(
             Button(
                 onClick = onComplete,
                 enabled = !mutating,
-                modifier = Modifier.fillMaxWidth().height(56.dp).liquidPressScale(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).liquidPressScale(),
                 shape = CircleShape,
             ) {
                 Icon(Icons.Outlined.CheckCircle, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("完成本轮", maxLines = 1, softWrap = false)
+                Text(if (mutating) "正在保存…" else "完成本轮", fontWeight = FontWeight.SemiBold)
             }
         }
     } else {

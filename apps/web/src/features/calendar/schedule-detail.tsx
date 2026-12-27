@@ -1,3 +1,4 @@
+import { useRemoveSchedule } from "./recent-removals";
 import { useEffect, useId, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import {
@@ -5,7 +6,7 @@ import {
   FileText, Flag, LockKeyhole, MapPin, RefreshCw, ShieldCheck, Trash2,
 } from '@/components/ui/reference-icons';
 import { apiClient, type ApiComponents } from '@/api/client';
-import { assertSuccess, unwrap } from '@/api/unwrap';
+import { unwrap } from '@/api/unwrap';
 import { useAuthStore } from '@/stores/auth-store';
 import { useAssistantBridgeStore } from '@/stores/assistant-bridge-store';
 import { localDate, localTime, displayDay } from '@/lib/datetime';
@@ -42,10 +43,7 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
     }));
   }, [id, item?.id, item?.meetingProposalId, open, initialConfirmDelete]);
   const sectionId = useId();
-  const remove = useMutation({
-    mutationFn: async () => assertSuccess(await apiClient.DELETE('/api/v1/schedule/items/{id}', { params: { path: { id } } })),
-    onSuccess: async () => { await invalidate(); onClose(); },
-  });
+  const remove = useRemoveSchedule(item, onClose);
   const complete = useMutation({
     mutationFn: async () => unwrap(await apiClient.PATCH('/api/v1/schedule/items/{id}', {
       params: { path: { id } },
@@ -68,7 +66,7 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
   return <Drawer open={open} onOpenChange={nextOpen => { if (!nextOpen && !pending) onClose(); }} title="日程详情" description="查看时间、提醒和调整规则" className="calendar-drawer schedule-detail-drawer" footer={item && <div className="schedule-detail-actions" aria-busy={pending}>
     <InlineError error={remove.error ?? complete.error}/>
     {confirmDelete ? <>
-      <p className="schedule-delete-question" role="alert">确定删除「{item.title}」？删除后将从日历移除，无法直接撤销。</p>
+      <p className="schedule-delete-question" role="alert">确定删除「{item.title}」？删除后 30 分钟内可在此标签页撤销，最多保留 5 条。</p>
       <div className="schedule-detail-action-row">
         <Button variant="outline" disabled={pending} onClick={() => { remove.reset(); setConfirmDelete(false); }}>保留日程</Button>
         <Button variant="danger" disabled={pending} pending={remove.isPending} onClick={() => remove.mutate()}><Trash2 size={16}/>确认删除</Button>
@@ -119,7 +117,7 @@ export function ScheduleDetail({ open = true, id, item, loading = false, error, 
           {location&&<div className="schedule-detail-fact"><dt><MapPin size={17}/>{attribute?.id==='study'?'上课地点':'地点'}</dt><dd><strong className="schedule-detail-location">{location}</strong></dd></div>}
           <div className="schedule-detail-fact"><dt><AlarmClock size={17}/>提醒设置</dt><dd><strong>{reminderAt ? '提前 ' + item.reminderMinutes + ' 分钟' : '未设置提醒'}</strong>{reminderAt && <><time dateTime={reminderAt}>{stamp(reminderAt)}</time><small>仅保存提醒设置，当前未接入系统通知。</small></>}</dd></div>
           <div className="schedule-detail-fact" data-warning={missedDeadline || undefined}><dt><Flag size={17}/>截止时间</dt><dd>{item.deadlineAt ? <><time dateTime={item.deadlineAt} className="schedule-detail-fact-value">{stamp(item.deadlineAt)}</time>{missedDeadline && <small>安排结束晚于截止时间</small>}</> : <strong className="schedule-detail-empty">未设置截止时间</strong>}</dd></div>
-          <div className="schedule-detail-fact"><dt><Brain size={17}/>费脑程度</dt><dd><div className="schedule-detail-load"><strong>{loadLabels[item.cognitiveLoad]}</strong><span aria-hidden="true">{[1, 2, 3].map(level => <i key={level} data-filled={level <= ({ low: 1, medium: 2, high: 3 }[item.cognitiveLoad])}/>)}</span></div></dd></div>
+          <div className="schedule-detail-fact"><dt><Brain size={17}/>脑力负荷</dt><dd><div className="schedule-detail-load"><strong>{loadLabels[item.cognitiveLoad]}</strong><span aria-hidden="true">{[1, 2, 3].map(level => <i key={level} data-filled={level <= ({ low: 1, medium: 2, high: 3 }[item.cognitiveLoad])}/>)}</span></div></dd></div>
         </dl>
       </section>
 

@@ -109,6 +109,34 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
     var privacyExpanded by rememberSaveable { mutableStateOf(false) }
     var syncExpanded by rememberSaveable { mutableStateOf(false) }
 
+    var confirmLogout by rememberSaveable { mutableStateOf(false) }
+    val hasLocalChanges = state.pendingScheduleSyncCount > 0 || state.conflictScheduleCount > 0
+    if (confirmLogout) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmLogout = false },
+            title = { Text("还有日程未同步") },
+            text = {
+                Text("待同步 ${state.pendingScheduleSyncCount} 项，冲突 ${state.conflictScheduleCount} 项。建议先同步，再退出账号。")
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !draft.isSyncing,
+                    onClick = {
+                        confirmLogout = false
+                        syncExpanded = true
+                        viewModel.syncNow()
+                    },
+                ) { Text(if (draft.isSyncing) "同步中…" else "先同步") }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !draft.isSyncing,
+                    onClick = { confirmLogout = false; viewModel.logout() },
+                ) { Text("仍然退出", color = colors.error) }
+            },
+        )
+    }
+
     val overlayAllowed = remember(aiOverlayExpanded) { OverlayPermissionHelper.canDraw(context) }
     val overlayEnabled =
         remember(aiOverlayExpanded) { OverlayPermissionHelper.enabled(context) && overlayAllowed }
@@ -527,7 +555,8 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
         // Logout pill
         item {
             OutlinedButton(
-                onClick = viewModel::logout,
+                onClick = { if (hasLocalChanges) confirmLogout = true else viewModel.logout() },
+                enabled = !draft.isSyncing,
                 shape = CircleShape,
                 border = BorderStroke(0.85.dp, LocalShixuGlassTokens.current.hairline),
                 colors =

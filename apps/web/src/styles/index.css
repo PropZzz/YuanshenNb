@@ -18,6 +18,8 @@
 @import "./plain-language.css";
 @import "./readable-console.css";
 @import "./console-refinement.css";
+@import "./workbench-detail.css";
+@import "./daily-actions.css";
 @import "../components/ui/floating-menu.css";
 
 @theme inline {

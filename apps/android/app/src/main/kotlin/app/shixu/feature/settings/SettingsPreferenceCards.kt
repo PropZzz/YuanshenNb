@@ -127,8 +127,7 @@ internal fun SettingsFocusPreferenceCard(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1.9f),
                 ) {
-                    (listOf(3L, 5L, 10L, 15L) +
-                            listOf(leadMinutes).filter { it !in listOf(3L, 5L, 10L, 15L) })
+                    listOf(3L, 5L, 10L, 15L, leadMinutes).distinct().sorted()
                         .forEach { minutes ->
                             GlacierChoicePill(
                                 "${minutes}分",

@@ -48,3 +48,4 @@ apps/android/captures/
 *.jks
 *.keystore
 key.properties
+apps/web/.appdata/

@@ -1,7 +1,19 @@
 .schedule-scene-options summary,.assistant-preferences-details summary { cursor:pointer; font-size:14px; font-weight:600; padding:8px 0; }
 .schedule-scene-options summary svg { display:inline; }
 .schedule-scene-options[open] summary,.assistant-preferences-details[open] summary { margin-bottom:8px; }
+.settings-intro { display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-bottom:0; }
+.settings-intro p { margin:4px 0 0; font-size:13px; color:var(--rc-on-surface-variant); }
+.rescue-sidebar .rescue-explanation { background:transparent; border:0; padding:0; }
+.rescue-option-meta { font-size:12px; font-weight:600; color:var(--rc-on-surface-variant); }
+.focus-quick-feelings > div > button { display:inline-flex; align-items:center; justify-content:center; gap:5px; }
+.settings-page .settings-detail-grid { align-items:stretch; }
+.settings-page .settings-detail-grid > * { min-width:0; }
 .settings-page > .surface-card { padding:20px; }
+@media(max-width:780px) {
+  .calendar-toolbar { padding:10px 12px; gap:8px; }
+  .calendar-toolbar-header { gap:8px; }
+  .calendar-toolbar-controls { gap:6px; }
+}
 .workbench-content :is(.page-intro,.legacy-page-header,.legacy-header,.energy-title-line) h1 { font-size:24px; line-height:1.35; }
 .workbench-content :is(.energy-source-brief,.energy-source-foot,.energy-curve-note,.focus-local-scope) { font-size:13px; }
 .profile-page .profile-analytics { align-items:stretch; }
@@ -10,10 +22,16 @@
 .profile-page .profile-summary-stack .profile-week-plan dl > div { flex-wrap:wrap; }
 .profile-page .profile-summary-stack > .profile-completion { min-height:0; padding:20px 0; }
 .profile-page .profile-summary-stack > .profile-structure { min-height:0; padding:20px 0; }
-.energy-page .energy-console-grid .energy-hero { min-height:250px; }
-.energy-page .energy-console-grid .energy-source-extra .energy-diagnostics { min-height:250px; }
+.energy-page .energy-console-grid .energy-hero { min-height:0; }
+.energy-page .energy-console-grid .energy-source-extra .energy-diagnostics { min-height:0; }
 .energy-page .energy-source-extra .energy-source-details-button { position:static; margin:8px 16px; }
-.energy-page .energy-console-grid .energy-source-extra { align-self:start; }
+.energy-page .energy-console-grid .energy-source-extra { align-self:stretch; }
+.energy-source-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:auto; }
+.energy-source-actions > .button { justify-content:center; min-height:38px; }
+.energy-hero-label { font-size:13px; font-weight:500; color:#d6ece9; margin:0 0 6px; }
+.console-source-section { padding-top:10px; }
+.console-source-section h3 { font-size:12px; font-weight:600; color:var(--rc-on-surface-variant); margin:0 0 8px; }
+@media (pointer: coarse), (max-width: 780px) { .energy-kb-hint { display:none; } }
 html .workbench-content .focus-auto-start-prompt[data-compact=true] { padding:10px 14px; gap:2px 16px; }
 html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-notice-meta { grid-column:1; }
 @media(max-width:1023px) {
@@ -84,7 +102,17 @@ html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-not
 /* V3.3 — use one surface per list and a consistent time scale. */
 .workbench-content :is(.legacy-goals,.legacy-microtasks,.legacy-review) { gap:14px; }
 .workbench-content :is(.legacy-goals,.legacy-review) .legacy-metrics-grid {
-  background:var(--rc-surface); border-radius:16px; gap:0; padding:10px 0;
+  background:var(--rc-surface-container-lowest); border:1px solid var(--rc-card-border); border-radius:16px; box-shadow:var(--rc-card-shadow); gap:0; padding:12px 0;
+}
+.legacy-review .review-metrics-card { padding:0; overflow:hidden; }
+.legacy-review .review-metrics-card > .legacy-metrics-grid { border:0; box-shadow:none; border-radius:0; }
+.review-completion-bar { display:flex; align-items:center; gap:14px; padding:12px 20px; border-top:1px solid var(--rc-line); font-size:12px; color:var(--rc-on-surface-variant); }
+.review-completion-bar > span { white-space:nowrap; font-weight:500; }
+.review-completion-bar > .completion-scale { flex:1; margin:0; }
+.legacy-review .legacy-form-grid { grid-template-columns:minmax(180px,240px) minmax(0,1fr); align-items:start; }
+@media(max-width:780px) {
+  .review-completion-bar { flex-direction:column; align-items:stretch; gap:8px; padding:12px 16px; }
+  .legacy-review .legacy-form-grid { grid-template-columns:minmax(0,1fr); }
 }
 .workbench-content :is(.legacy-goals,.legacy-review) .legacy-metrics-grid .legacy-metric {
   background:none; min-height:0; border:0; border-inline-start:1px solid var(--rc-line);
@@ -98,21 +126,36 @@ html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-not
 .legacy-goals .goal-tools details { display:block; cursor:pointer; margin:0; }
 .goal-tools a { display:inline-flex; align-items:center; gap:6px; flex:none; color:var(--rc-secondary); }
 .legacy-page.legacy-goals .legacy-goal-pool {
-  grid-template-columns:minmax(0,1fr); background:var(--rc-surface); border-radius:16px; gap:0;
+  grid-template-columns:minmax(0,1fr); background:var(--rc-surface-container-lowest); border:1px solid var(--rc-card-border); box-shadow:var(--rc-card-shadow); border-radius:16px; gap:0;
 }
 .legacy-goals .legacy-goal-pool .legacy-goal-card {
   padding:14px 20px; margin:0; background:none; border:none; border-radius:0;
-  box-shadow:none; min-height:0; transform:none; display:grid; gap:4px 18px;
-  grid-template-columns:minmax(0,1fr) minmax(220px,32%); align-items:center;
+  box-shadow:none; min-height:0; transform:none; display:grid; gap:6px 18px;
+  grid-template-columns:minmax(0,1fr) minmax(200px,28%) auto; align-items:center;
 }
 .legacy-goals .legacy-goal-pool .legacy-goal-card + .legacy-goal-card { border-top:1px solid var(--rc-line); }
-.legacy-goals .legacy-goal-card .legacy-goal-topline { grid-column:1; grid-row:1; flex-wrap:wrap; margin:0; }
+.legacy-goals .legacy-goal-card .legacy-goal-topline { grid-column:1; grid-row:1; flex-wrap:wrap; margin:0; gap:10px; font-size:12px; color:var(--rc-on-surface-variant); }
+.goal-priority-dot { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; color:var(--rc-on-surface-variant); }
+.goal-priority-dot::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--rc-outline); }
+.goal-priority-dot.priority-p0 { color:var(--rc-error); }
+.goal-priority-dot.priority-p0::before { background:var(--rc-error); }
+.goal-priority-dot.priority-p1::before { background:var(--rc-secondary); }
+.goal-priority-dot.priority-p2::before { background:var(--rc-energy-strained); }
 .legacy-goals .legacy-goal-card .legacy-goal-title { grid-column:1; grid-row:2; align-items:center; margin:0; }
-.legacy-goals .legacy-goal-pool .legacy-goal-title h3 { font-size:16px; font-weight:600; letter-spacing:0; }
-.legacy-goals .legacy-goal-card > :is(p.legacy-muted,small) { grid-column:2; grid-row:1; margin:0; font-size:13px; }
+.legacy-goals .legacy-goal-pool .legacy-goal-title h3 { font-size:15px; font-weight:600; letter-spacing:0; }
+.legacy-goals .legacy-goal-card > :is(p.legacy-muted,small) { grid-column:2; grid-row:1; margin:0; font-size:12px; }
 .legacy-goals .legacy-goal-card > p:not(.legacy-muted),.goal-steps { grid-column:1/-1; overflow-wrap:anywhere; }
 .legacy-goals .legacy-goal-card .legacy-goal-progress {
-  grid-column:2; grid-row:2; display:flex; gap:10px; align-items:center; margin:0;
+  grid-column:2; grid-row:1/3; display:flex; gap:10px; align-items:center; margin:0;
+}
+.legacy-goals .legacy-goal-card .goal-empty-steps-cell {
+  grid-column:2; grid-row:1/3; display:flex; align-items:center; justify-content:flex-start; gap:8px; flex-wrap:wrap;
+}
+.legacy-goals .legacy-goal-card .goal-detail-link {
+  justify-self:end; align-self:center; white-space:nowrap;
+}
+.legacy-goals .legacy-goal-card .goal-card-actions {
+  grid-column:3; grid-row:1/3; display:inline-flex; align-items:center; justify-content:flex-end; gap:6px; white-space:nowrap;
 }
 .legacy-goals .legacy-goal-card .legacy-goal-progress progress { flex:1; min-width:0; height:5px; }
 .legacy-goals .legacy-goal-progress small { white-space:nowrap; }
@@ -141,7 +184,7 @@ html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-not
   background:linear-gradient(currentColor,currentColor) right top/1px 12px no-repeat,
     linear-gradient(to right,currentColor 1px,transparent 1px) 0 0/33.33333% 12px repeat-x,
     linear-gradient(to right,var(--rc-outline) 1px,transparent 1px) 0 0/6.66667% 6px repeat-x; }
-.sprint-scale b { font:500 12px var(--rc-font-body); letter-spacing:0; }
+.sprint-scale b { font:500 12px var(--rc-font-body); font-variant-numeric:tabular-nums; letter-spacing:0; }
 .legacy-microtasks .legacy-stack .legacy-two-stat { margin:8px 0; }
 .legacy-microtasks .legacy-stack .legacy-two-stat > div { display:flex; align-items:baseline; gap:8px; padding:6px; }
 .legacy-microtasks .legacy-stack .legacy-two-stat strong { font-size:18px; margin:0; }
@@ -166,8 +209,8 @@ html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-not
   .workbench-content .legacy-goals .legacy-metric > div > span { display:none; }
   .workbench-content .legacy-goals .legacy-metric:last-child > div > span { display:inline; }
   .workbench-content .legacy-goals .legacy-metric > div > strong { font-size:18px; }
-  .legacy-goals .legacy-goal-pool .legacy-goal-card { grid-template-columns:minmax(0,1fr); padding:12px 14px; gap:4px; }
-  .legacy-goals .legacy-goal-pool .legacy-goal-card > :is(div,p.legacy-muted,small,details,.button) { grid-column:1; grid-row:auto; }
+  .legacy-goals .legacy-goal-pool .legacy-goal-card { grid-template-columns:minmax(0,1fr); padding:12px 14px; gap:6px; }
+  .legacy-goals .legacy-goal-pool .legacy-goal-card > :is(div,p.legacy-muted,small,details,.button,.goal-empty-steps-cell,.goal-detail-link,.goal-card-actions) { grid-column:1; grid-row:auto; justify-self:start; }
   .legacy-goals .legacy-goal-title { flex-wrap:nowrap; }
   .legacy-goals .legacy-goal-title h3 { min-width:0; }
   .legacy-goals .goal-steps summary,.legacy-goals .legacy-goal-card .button { min-height:44px; padding-block:10px; }

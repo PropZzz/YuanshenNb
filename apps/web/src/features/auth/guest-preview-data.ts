@@ -213,14 +213,189 @@ export function guestMeetingRecommendations(): ApiComponents["RecommendMeetingRe
   })) };
 }
 
-export function guestRescueOptions(day: string): ApiComponents["RescueOptionsResponse"] {
+export function guestRescueOptions(
+  day: string,
+  req?: { urgentTask?: { title?: string; durationMinutes?: number; cognitiveLoad?: ApiComponents["CognitiveLoad"] } },
+): ApiComponents["RescueOptionsResponse"] {
   const { at } = guestSampleContext();
   const strategies = ["protect_deadline", "protect_recovery", "minimize_changes"] as const;
-  return { day, baselineVersion: "guest-preview-static", options: strategies.map((strategy, index) => ({
-    strategy, feasible: true, movedCount: 1, deferredCount: 0, overdueRiskCount: 0, recoveryMinutes: [15, 30, 15][index], optionHash: `guest-preview-${strategy}`,
-    summary: `${GUEST_PLAN_LABEL}。固定示例仅用于预览幽灵时间轴，确认操作不会保存。`,
-    diffItems: [{ itemId: "guest-item-4", title: "演示 · 梳理明日计划", category: "routine", cognitiveLoad: "low", flexibility: "flexible", op: "move",
-      beforeStartAt: at("17:00", day), beforeEndAt: at("18:00", day), afterStartAt: at(["16:00", "16:15", "16:30"][index], day), afterEndAt: at(["17:00", "17:15", "17:30"][index], day),
-      reasonCode: "guest_static_example", reasonLabel: GUEST_PLAN_LABEL }],
-  })) };
+  const urgentTitle = req?.urgentTask?.title?.trim();
+  const urgentMinutes = req?.urgentTask?.durationMinutes && req.urgentTask.durationMinutes >= 15 ? req.urgentTask.durationMinutes : 60;
+  const urgentLoad: ApiComponents["CognitiveLoad"] = req?.urgentTask?.cognitiveLoad ?? "high";
+  const urgentEndMinutes = 10 * 60 + 30 + urgentMinutes;
+  const urgentEndHHMM = `${String(Math.min(23, Math.floor(urgentEndMinutes / 60))).padStart(2, "0")}:${String(urgentEndMinutes % 60).padStart(2, "0")}`;
+
+  return {
+    day,
+    baselineVersion: "guest-preview-static",
+    currentEnergyScore: 86,
+    currentEnergyTier: "peak",
+    dataFreshness: "replay_demo",
+    aiAnalysis: {
+      source: "algorithm_only",
+      recommendedStrategy: "minimize_changes",
+      headline: "优先选「少动原有安排」，改动最少也最顺手",
+      reasoning: "只轻轻挪 1 项轻松的安排，就能给急事腾出好时段，还能留出 15 分钟歇口气。",
+      energyAssessment: "看演示状态你现在精力还不错（约 86 分 · 精力充沛），正好趁在线把急事轻松办完。",
+      taskInsights: urgentTitle
+        ? [{ title: urgentTitle, recommendation: `放在 10:30–${urgentEndHHMM}（精力约 86 分）会挺顺手，也避开了下午容易犯困的时候。` }]
+        : [{ title: "演示 · 梳理明日计划", recommendation: "轻轻挪到 16:30–17:30 就行，不打断你原本的专注时段。" }],
+      suggestedAdjustments: [
+        "忙完这件急事后，记得离开屏幕喝口水、歇 15 分钟再接着干。",
+      ],
+    },
+    options: strategies.map((strategy, index) => {
+      const diffs: ApiComponents["RescueDiffItem"][] = [];
+      if (urgentTitle) {
+        diffs.push({
+          title: urgentTitle,
+          category: "urgent",
+          cognitiveLoad: urgentLoad,
+          flexibility: "flexible",
+          op: "create",
+          afterStartAt: at(["10:30", "11:00", "10:30"][index], day),
+          afterEndAt: at(
+            index === 1
+              ? `${String(Math.min(23, Math.floor((11 * 60 + urgentMinutes) / 60))).padStart(2, "0")}:${String((11 * 60 + urgentMinutes) % 60).padStart(2, "0")}`
+              : urgentEndHHMM,
+            day,
+          ),
+          afterEnergyScore: [86, 84, 86][index],
+          afterEnergyTier: "peak",
+          reasonCode: "urgent_peak_slot",
+          reasonLabel: "放在你上午状态最好的时段，办起来更利落",
+        });
+      }
+      diffs.push({
+        itemId: "guest-item-4",
+        title: "演示 · 梳理明日计划",
+        category: "routine",
+        cognitiveLoad: "low",
+        flexibility: "flexible",
+        op: "move",
+        beforeStartAt: at("17:00", day),
+        beforeEndAt: at("18:00", day),
+        afterStartAt: at(["16:00", "16:15", "16:30"][index], day),
+        afterEndAt: at(["17:00", "17:15", "17:30"][index], day),
+        beforeEnergyScore: 73,
+        afterEnergyScore: [79, 82, 76][index],
+        afterEnergyTier: "steady",
+        reasonCode: "guest_static_example",
+        reasonLabel: "把轻松的安排往旁边挪一下，不打断专注时间",
+      });
+
+      return {
+        strategy,
+        feasible: true,
+        movedCount: 1,
+        deferredCount: 0,
+        overdueRiskCount: 0,
+        recoveryMinutes: [15, 30, 15][index],
+        energyMatchScore: [82, 90, 86][index],
+        fatigueRiskLevel: "low",
+        recommended: strategy === "minimize_changes",
+        explanationTags: [
+          index === 1
+            ? { code: "recovery_guarded", tone: "positive", label: "多留 30 分钟歇口气" }
+            : index === 2
+              ? { code: "low_disruption", tone: "positive", label: "只轻轻挪了 1 项" }
+              : { code: "deadline_safe", tone: "neutral", label: "稳稳赶上截止时间" },
+        ],
+        optionHash: `guest-preview-${strategy}`,
+        summary: `${GUEST_PLAN_LABEL}。固定示例仅用于预览幽灵时间轴，确认操作不会保存。`,
+        diffItems: diffs,
+      };
+    }),
+  };
+}
+
+export function guestGoalDecomposePreview(
+  goalId: string,
+  day: string,
+  req?: { cadenceMode?: string; timesPerWeek?: number; sessionDurationMinutes?: number; horizonDays?: number },
+): ApiComponents["GoalDecomposePreviewResponse"] {
+  const { at } = guestSampleContext();
+  const goal = guestGoals().find(item => item.id === goalId) ?? guestGoals()[0];
+  const duration = req?.sessionDurationMinutes && req.sessionDurationMinutes >= 15
+    ? Math.min(180, Math.round(req.sessionDurationMinutes))
+    : 45;
+  const horizon = req?.horizonDays && req.horizonDays >= 3
+    ? Math.min(28, Math.round(req.horizonDays))
+    : 14;
+  const targetCount = req?.cadenceMode === "daily" ? Math.min(6, horizon) : Math.max(3, Math.min(6, req?.timesPerWeek ?? 3));
+
+  const template: Array<{
+    offset: number;
+    start: string;
+    phase: string;
+    step: string;
+    title: string;
+    load: ApiComponents["CognitiveLoad"];
+    category: ApiComponents["ScheduleCategory"];
+    score: number;
+    tier: ApiComponents["EnergyTier"];
+    rationale: string;
+  }> = [
+    { offset: 0, start: "09:00", phase: "先热身", step: "理清想读的内容和顺序", title: "挑好章节并列个小提纲", load: "high", category: "deep_work", score: 88, tier: "peak", rationale: "早上精力比较充沛，趁清醒把头开好会轻松很多" },
+    { offset: 2, start: "10:00", phase: "专注推进", step: "把重点章节慢慢读完", title: "细读核心章节和有意思的例子", load: "medium", category: "deep_work", score: 82, tier: "peak", rationale: "隔两天再接着读，既不累人又能保持新鲜感" },
+    { offset: 4, start: "14:00", phase: "轻松回顾", step: "顺手记几句自己的想法", title: "整理几条笔记和想弄懂的问题", load: "low", category: "routine", score: 70, tier: "steady", rationale: "下午状态平稳，做点轻松整理刚刚好" },
+    { offset: 6, start: "09:30", phase: "动手练练", step: "结合生活试着用一用", title: "挑一个小场景试着实践一下", load: "high", category: "deep_work", score: 86, tier: "peak", rationale: "需要动脑的练习特意留给了上午状态好的时段" },
+    { offset: 8, start: "15:00", phase: "查漏补缺", step: "结合生活试着用一用", title: "翻翻拿不准的地方补两张卡片", load: "low", category: "routine", score: 68, tier: "steady", rationale: "轻松回看一下，不给自己太多压力" },
+    { offset: 10, start: "10:00", phase: "收尾沉淀", step: "写段简洁的小结", title: "把收获串成一份好翻看的小结", load: "medium", category: "deep_work", score: 80, tier: "peak", rationale: "好好收个尾，以后回头翻起来特别省心" },
+  ];
+
+  const maxOffset = Math.max(0, horizon - 1);
+  const picked = template.slice(0, targetCount);
+  const steps = Array.from(new Set(picked.map(item => item.step))).map(title => ({ title }));
+  const sessions: ApiComponents["GoalDecomposePreviewResponse"]["sessions"] = picked.map((item, idx) => {
+    const offset = maxOffset === 0 ? 0 : Math.min(maxOffset, Math.round((idx * maxOffset) / Math.max(1, picked.length - 1) * 0.8));
+    const startDate = shiftDay(day, picked.length <= 1 ? 0 : Math.min(maxOffset, idx === 0 ? 0 : Math.max(offset, item.offset <= maxOffset ? item.offset : maxOffset)));
+    const [sh, sm] = item.start.split(":").map(Number);
+    const endTotal = sh * 60 + sm + duration;
+    const endHHMM = `${String(Math.min(23, Math.floor(endTotal / 60))).padStart(2, "0")}:${String(endTotal % 60).padStart(2, "0")}`;
+    return {
+      index: idx,
+      phaseTitle: item.phase,
+      stepTitle: item.step,
+      title: item.title,
+      notes: item.rationale,
+      durationMinutes: duration,
+      cognitiveLoad: item.load,
+      category: item.category,
+      attributeTag: "study",
+      rationale: item.rationale,
+      scheduled: true,
+      startAt: at(item.start, startDate),
+      endAt: at(endHHMM, startDate),
+      localDay: startDate,
+      energyScore: item.score,
+      energyTier: item.tier,
+      matchScore: item.score + 4,
+      slotReasonCode: item.tier === "peak" ? "GOAL_SLOT_PEAK" : "GOAL_SLOT_STEADY",
+      slotReasonLabel: item.rationale,
+    };
+  });
+
+  const avgScore = Math.round(sessions.reduce((sum, s) => sum + (s.energyScore ?? 75), 0) / sessions.length);
+  return {
+    goalId: goal.id,
+    goalTitle: goal.title,
+    source: "algorithm_fallback",
+    overview: `按你定的「${req?.cadenceMode === "daily" ? "每天推进" : `每周 ${req?.timesPerWeek ?? 3} 次`} · 每次 ${duration} 分钟 · 共 ${horizon} 天」，帮你拆好了 ${sessions.length} 段小安排。难易穿插着来，慢慢推进不着急。`,
+    scientificPrinciples: ["先易后难好上手", "隔几天巩固更稳", "费脑事放精力好时"],
+    startDay: day,
+    endDay: shiftDay(day, maxOffset),
+    horizonDays: horizon,
+    steps,
+    sessions,
+    metrics: {
+      avgEnergyMatchScore: avgScore,
+      spacingScore: 92,
+      loadBalanceScore: 94,
+      scheduledCount: sessions.length,
+      totalSessions: sessions.length,
+      totalMinutes: sessions.length * duration,
+      explanationTags: [{ code: "ENERGY_ALIGNED", tone: "positive", label: "费脑的事都放在精力好时啦" }],
+    },
+  };
 }

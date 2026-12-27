@@ -46,13 +46,21 @@ class V2VisualTest {
             mkdirs()
         }
 
+    private var scene by mutableStateOf<(@Composable () -> Unit)?>(null)
+
     private fun render(name: String, dark: Boolean = false, content: @Composable () -> Unit) {
         Settings.Global.putFloat(
             RuntimeEnvironment.getApplication().contentResolver,
             Settings.Global.ANIMATOR_DURATION_SCALE,
             0f,
         )
-        compose.setContent { ShixuTheme(dark) { GlacierAuraBackdrop { content() } } }
+        val next: @Composable () -> Unit = { ShixuTheme(dark) { GlacierAuraBackdrop { content() } } }
+        if (scene == null) {
+            scene = next
+            compose.setContent { scene?.invoke() }
+        } else {
+            compose.runOnIdle { scene = next }
+        }
         compose.waitForIdle()
         compose.runOnIdle {
             val view = compose.activity.window.decorView
@@ -120,6 +128,14 @@ class V2VisualTest {
         render("auth-dark", true) { AuthContent(AuthUiState(), null, {}, {}, {}, {}, {}, {}) }
 
     @Test
+    fun calendarEmptyAction() {
+        var creates = 0
+        compose.setContent { ShixuTheme(false) { EmptyDayAction { creates++ } } }
+        compose.onNodeWithText("新增当天日程").performClick()
+        compose.runOnIdle { check(creates == 1) }
+    }
+
+    @Test
     fun calendarEmpty() =
         render("calendar-empty-light") {
             Column(Modifier.fillMaxSize().padding(16.dp)) {
@@ -133,6 +149,8 @@ class V2VisualTest {
                     {},
                     {},
                 )
+                EmptyDayAction {}
+                Spacer(Modifier.height(12.dp))
                 CalendarTimeMap(
                     LocalDate.of(2026, 12, 11),
                     ZoneId.of("Asia/Shanghai"),
@@ -155,7 +173,7 @@ class V2VisualTest {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("团队", style = MaterialTheme.typography.headlineSmall)
-                TeamWindowHero(TeamUiState(), {}, {})
+                TeamWindowHero(TeamUiState(), {}, {}, {})
             }
         }
 
@@ -168,7 +186,7 @@ class V2VisualTest {
                     val density = LocalDensity.current
                     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                         Column(Modifier.width(width.dp).padding(8.dp)) {
-                            TeamWindowHero(TeamUiState(), {}, {})
+                            TeamWindowHero(TeamUiState(), {}, {}, {})
                         }
                     }
                 }
@@ -220,12 +238,84 @@ class V2VisualTest {
             userId = UUID.randomUUID(),
         )
 
+    @Test
+    fun offlineRemovalStaysActionable() {
+        val local = app.shixu.core.data.ScheduleRemoval(task(), at.toInstant().toEpochMilli(), 12L)
+        val synced = local.copy(item = local.item.copy(id = UUID.randomUUID(), title = "复核设计稿"), pendingId = null)
+        var picked: Long? = null
+        render("removals-offline") {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                app.shixu.feature.schedule.RemovalPanel(listOf(local, synced), zone, true, null, { picked = it.pendingId }, {})
+            }
+        }
+        compose.onNodeWithText("查看其余 1 条").performClick()
+        compose.onNodeWithText("联网后恢复").assertIsNotEnabled()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            File(out, "removals-expanded.png").outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        compose.onNodeWithText("撤销本机删除").performClick()
+        check(picked == 12L)
+    }
+
+    @Test
+    fun expandOverdueInPlace() {
+        val tasks = (1..5).map { task().copy(title = "待核对任务 $it") }
+        var done: UUID? = null
+        render("focus-overdue") {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                app.shixu.feature.focus.OverdueTasks(tasks, zone, false, {}) { done = it.id }
+            }
+        }
+        compose.onNodeWithText("展开其余 2 项").performClick()
+        compose.onNodeWithText("待核对任务 5").assertExists()
+        compose.onAllNodesWithText("标记完成")[4].performClick()
+        check(done == tasks.last().id)
+    }
+
+    @Test
+    fun undoStorageFailureIsExplicit() {
+        var dismissed = false
+        render("undo-storage-failure") {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                app.shixu.feature.schedule.UndoStorageNotice { dismissed = true }
+            }
+        }
+        compose.onNodeWithText("云端已删除，本机未保存撤销记录").assertIsDisplayed()
+        compose.onNodeWithText("知道了").performClick()
+        check(dismissed)
+    }
+
+    @Test
+    fun resumeRechecksReceiptDeadline() {
+        val scenario = compose.activityRule.scenario
+        val saved = at.toInstant().toEpochMilli()
+        var now = saved
+        val entry = app.shixu.core.data.ScheduleRemoval(task(), saved)
+        var visible by mutableStateOf(true)
+        compose.setContent {
+            app.shixu.feature.schedule.RemovalExpiryEffect(if (visible) listOf(entry) else emptyList(), { now }) {
+                visible = entry.validFor(entry.item.userId, now)
+            }
+            if (visible) androidx.compose.material3.Text("可恢复")
+        }
+        compose.onNodeWithText("可恢复").assertExists()
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.CREATED)
+        now += app.shixu.core.data.UNDO_WINDOW_MS
+        scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithText("可恢复").assertDoesNotExist()
+    }
+
     private fun energy() =
         EnergyTodayResponse(
             at,
             DataFreshness.replay_demo,
             EnergySourceDiagnostics(14),
-            EnergyDrivers(6.4, 24.0, 8.0, 2.0, 28.0, "视觉测试样本", 64.2, 58.0, 462),
+            EnergyDrivers(6.4, 24.0, 8.0, 2.0, 28.0, "视觉测试样本", recentHrvRmssdMs = 64.2, recentRestingHrBpm = 58.0, sleepDurationMinutes = 462),
             listOf(
                 FocusShieldWindow(
                     84,
@@ -251,6 +341,15 @@ class V2VisualTest {
             EnergyTier.peak,
             zone.id,
         )
+
+    @Test
+    fun energyExplanationIsReachable() {
+        compose.setContent { ShixuTheme(false) { EnergyScoreHero(energy(), false, zone, {}) } }
+        compose.onNodeWithText("查看分数依据与更新时间").performClick()
+        compose.onNodeWithText("已有 14 天基线数据", substring = true).assertExists()
+        compose.onNodeWithText("返回精力页").performClick()
+        compose.onNodeWithText("返回精力页").assertDoesNotExist()
+    }
 
     @Test
     fun energyLight() =
@@ -431,8 +530,8 @@ class V2VisualTest {
                     "test",
                     "测试对比条目",
                     "客户反馈整理",
-                    at.plusHours(6),
-                    at.plusHours(5),
+                    beforeEndAt = at.plusHours(6),
+                    beforeStartAt = at.plusHours(5),
                 )
             val recovery =
                 RescueDiffItem(
@@ -455,10 +554,11 @@ class V2VisualTest {
                     RescueOptionPlan(
                         0,
                         listOf(change, recovery),
+                        86, emptyList(), RescueOptionPlan.FatigueRiskLevel.low,
                         true,
                         1,
                         "fixture",
-                        0,
+                        0, true,
                         30,
                         RescueStrategy.protect_recovery,
                         "保护恢复",
@@ -472,10 +572,11 @@ class V2VisualTest {
                     RescueOptionPlan(
                         0,
                         listOf(change),
+                        78, emptyList(), RescueOptionPlan.FatigueRiskLevel.moderate,
                         true,
                         1,
                         "fixture2",
-                        0,
+                        0, false,
                         0,
                         RescueStrategy.protect_deadline,
                         "保持今日任务全部完成",
@@ -530,6 +631,7 @@ class V2VisualTest {
         }
 
     @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
     fun curveScrubbingChangesSelectedData() {
         val value = energy()
         render("curve-interaction") {
@@ -541,6 +643,10 @@ class V2VisualTest {
             click(androidx.compose.ui.geometry.Offset(8f, center.y))
         }
         compose.onNodeWithText("06:00 · 35 分").assertExists()
+        val chart = compose.onNodeWithContentDescription("6 点，精力 35 分")
+        chart.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        chart.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.MoveEnd) }
+        compose.onNodeWithText("22:00 · 28 分").assertExists()
     }
 
     @Test

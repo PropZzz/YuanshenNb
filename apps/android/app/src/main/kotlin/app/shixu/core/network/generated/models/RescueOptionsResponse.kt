@@ -23,16 +23,27 @@
 
 package app.shixu.core.network.generated.models
 
+import app.shixu.core.network.generated.models.DataFreshness
+import app.shixu.core.network.generated.models.EnergyTier
+import app.shixu.core.network.generated.models.RescueAIAnalysisDTO
 import app.shixu.core.network.generated.models.RescueOptionPlan
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Contextual
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 /**
  * @param baselineVersion
  * @param day
  * @param options
+ * @param aiAnalysis
+ * @param currentEnergyScore
+ * @param currentEnergyTier
+ * @param dataFreshness
  */
 @Serializable
 
@@ -45,7 +56,19 @@ data class RescueOptionsResponse (
     val day: java.time.LocalDate,
 
     @SerialName(value = "options")
-    val options: kotlin.collections.List<RescueOptionPlan>
+    val options: kotlin.collections.List<RescueOptionPlan>,
+
+    @SerialName(value = "aiAnalysis")
+    val aiAnalysis: RescueAIAnalysisDTO? = null,
+
+    @SerialName(value = "currentEnergyScore")
+    val currentEnergyScore: kotlin.Long? = null,
+
+    @SerialName(value = "currentEnergyTier")
+    val currentEnergyTier: EnergyTier? = null,
+
+    @SerialName(value = "dataFreshness")
+    val dataFreshness: DataFreshness? = null
 
 ) {
 

@@ -243,11 +243,36 @@ func (t *domainTools) Execute(ctx context.Context, name string, args json.RawMes
 		if err != nil {
 			return nil, nil, err
 		}
-		request := api.RescueOptionsRequest{Day: day, TriggerReason: in.TriggerReason, UrgentTask: urgent}
+		includeAI := false
+		request := api.RescueOptionsRequest{Day: day, TriggerReason: in.TriggerReason, UrgentTask: urgent, IncludeAIAnalysis: &includeAI}
 		if err := validateRescue(request); err != nil {
 			return nil, nil, err
 		}
 		out, e := t.s.rescue.Options(ctx, t.user, request)
+		return out, nil, e
+	case "preview_goal_decomposition":
+		var in struct {
+			GoalID                 uuid.UUID               `json:"goalId"`
+			CadenceMode            api.GoalCadenceMode     `json:"cadenceMode"`
+			TimesPerWeek           int                     `json:"timesPerWeek"`
+			SessionDurationMinutes int                     `json:"sessionDurationMinutes"`
+			HorizonDays            int                     `json:"horizonDays"`
+			PreferredPeriod        api.GoalPreferredPeriod `json:"preferredPeriod"`
+			ExtraContext           string                  `json:"extraContext"`
+		}
+		if decodeArgs(args, &in) != nil || in.GoalID == uuid.Nil {
+			return nil, nil, invalidInput("preview_goal_decomposition requires goalId (UUID from list_planning_backlog)")
+		}
+		useAI := false
+		out, e := t.s.decompose.Preview(ctx, t.user, in.GoalID, api.GoalDecomposePreviewRequest{
+			CadenceMode:            in.CadenceMode,
+			TimesPerWeek:           in.TimesPerWeek,
+			SessionDurationMinutes: in.SessionDurationMinutes,
+			HorizonDays:            in.HorizonDays,
+			PreferredPeriod:        in.PreferredPeriod,
+			ExtraContext:           in.ExtraContext,
+			UseAI:                  &useAI,
+		})
 		return out, nil, e
 	case "propose_actions":
 		var in struct {

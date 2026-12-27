@@ -32,7 +32,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.route("**/api/v1/**", route => route.abort());
     await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
     await page.goto("/login");
-    await expect(page.getByRole("dialog", { name: "账户通行证" })).toHaveAttribute("data-motion-state", "open");
+    await expect(page.getByRole("dialog", { name: "登录" })).toHaveAttribute("data-motion-state", "open");
     await expect(page.getByText("加密会话保护 · 生理与穿戴数据默认仅本人可见")).toBeVisible();
     await expect(page.getByRole("dialog")).not.toContainText("Argon2id");
     await assertVisualRefinement(page, "/login", theme, { locked: true });
@@ -42,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "以游客身份预览" }).click();
     await expect(page).toHaveURL(/\/focus$/); await ready(page);
     await expect(page.getByRole("status", { name: "游客预览，示例数据只读" })).toBeVisible();
-    await expect(page.getByText("显示示例日程和精力数据，更改不会保存。", { exact: true })).toBeVisible();
+    await expect(page.getByText("示例日程和精力数据只读，随手记仅存本机。", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "查看来源与节律曲线" })).toBeVisible();
     await expect(page.getByText("穿戴数据已同步", { exact: true })).toHaveCount(0);
     await page.keyboard.press("Control+k");

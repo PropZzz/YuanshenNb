@@ -106,6 +106,9 @@ fun CalendarScreen(
     val now = if (state.view == CalendarView.DAY || state.view == CalendarView.GANTT) java.time.Instant.EPOCH else calendarNow()
     val importViewModel: ScheduleImportViewModel = activityHiltViewModel()
     var detailId by rememberSaveable { mutableStateOf<String?>(null) }
+    val removed by viewModel.recentlyRemoved.collectAsStateWithLifecycle()
+    val undoStorageWarning by viewModel.undoStorageWarning.collectAsStateWithLifecycle()
+    val restoring by viewModel.restoringItem.collectAsStateWithLifecycle()
     val widgetDetail by viewModel.widgetDetail.collectAsStateWithLifecycle()
     LaunchedEffect(widgetDetail) {
         widgetDetail?.let { (key, id) ->
@@ -120,6 +123,7 @@ fun CalendarScreen(
     val semantic = LocalShixuSemanticColors.current
     val openItem: (ScheduleItemDTO) -> Unit = { detailId = it.id.toString() }
 
+    RemovalExpiryEffect(removed, viewModel::undoClockMillis, viewModel::pruneRemovals)
     LaunchedEffect(lifecycle, state.userZoneId) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             viewModel.refresh()
@@ -166,6 +170,29 @@ fun CalendarScreen(
                     )
                 }
 
+                if (undoStorageWarning) {
+                    item(key = "undo-storage-warning") {
+                        UndoStorageNotice(viewModel::dismissUndoStorageWarning)
+                    }
+                }
+                val (deleteConflicts, otherConflicts) = state.conflictMutations.partition {
+                    it.opType == PendingScheduleMutationEntity.OP_DELETE
+                }
+                if (removed.isNotEmpty() || deleteConflicts.isNotEmpty()) {
+                    item(key = "recent-removals") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (deleteConflicts.isNotEmpty()) ConflictMutationsBanner(
+                                deleteConflicts, state.rangeItems, state.isSyncingQueue,
+                                viewModel::retryConflict, viewModel::discardConflict,
+                            )
+                            if (removed.isNotEmpty()) RemovalPanel(
+                                removed, state.userZoneId, state.isOffline, restoring,
+                                viewModel::restoreRemoval, viewModel::forgetRemoval,
+                            )
+                        }
+                    }
+                }
+
                 if (state.isOffline) {
                     item {
                         val offlineMessage = buildString {
@@ -207,10 +234,10 @@ fun CalendarScreen(
                     }
                 }
 
-                if (state.conflictMutations.isNotEmpty()) {
+                if (otherConflicts.isNotEmpty()) {
                     item {
                         ConflictMutationsBanner(
-                            conflicts = state.conflictMutations,
+                            conflicts = otherConflicts,
                             rangeItems = state.rangeItems,
                             isSyncing = state.isSyncingQueue,
                             onRetry = viewModel::retryConflict,
@@ -261,6 +288,12 @@ fun CalendarScreen(
                         }
                     }
 
+                if (state.view == CalendarView.DAY && !state.isLoading && state.rangeError == null &&
+                    state.dayItems.isEmpty() && state.hasCompleteRange) {
+                    item(key = "empty-day") {
+                        EmptyDayAction { viewModel.openCreateEditor(day = state.selectedDay) }
+                    }
+                }
                 item(key = "calendar-pane") {
                     CalendarDiagram(
                         state,
@@ -467,6 +500,25 @@ private fun CalendarDiagram(
 }
 
 @Composable
+internal fun EmptyDayAction(onCreate: () -> Unit) {
+    val palette = MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        color = palette.primaryContainer,
+        contentColor = palette.onPrimaryContainer,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("当天还没有安排", style = MaterialTheme.typography.titleMedium)
+            Text("先选开始时间和时长，再决定这段时间是否允许调整。", style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onCreate, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("新增当天日程")
+            }
+        }
+    }
+}
+
+@Composable
 private fun CalendarGlassBanner(
     icon: ImageVector,
     accent: Color,
@@ -592,6 +644,32 @@ private fun ConflictMutationsBanner(
 ) {
     val semantic = LocalShixuSemanticColors.current
     val palette = MaterialTheme.colorScheme
+    var pendingDiscard by remember { mutableStateOf<Long?>(null) }
+    conflicts.firstOrNull { it.id == pendingDiscard }?.let { mutation ->
+        val title = resolveConflictTitle(mutation, rangeItems) ?: "未命名日程"
+        val impact = when (mutation.opType) {
+            PendingScheduleMutationEntity.OP_CREATE -> "这条新日程及后续离线编辑都将从本机删除，无法恢复。"
+            PendingScheduleMutationEntity.OP_DELETE -> "将取消这次离线删除，并重新获取云端日程。"
+            else -> "将丢弃这次离线修改，并重新获取云端日程。"
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pendingDiscard = null },
+            title = { Text("放弃对「$title」的更改？") },
+            text = { Text(impact) },
+            dismissButton = {
+                TextButton(onClick = { pendingDiscard = null }) { Text("返回检查") }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !isSyncing,
+                    onClick = {
+                        pendingDiscard = null
+                        onDiscard(mutation.id)
+                    },
+                ) { Text("确认放弃", color = palette.error) }
+            },
+        )
+    }
     LiquidGlassSurface(
         modifier =
             Modifier.fillMaxWidth()
@@ -615,7 +693,8 @@ private fun ConflictMutationsBanner(
                     modifier = Modifier.size(19.dp),
                 )
                 Text(
-                    text = "有 ${conflicts.size} 项离线日程同步冲突",
+                    text = if (conflicts.all { it.opType == PendingScheduleMutationEntity.OP_DELETE })
+                        "最近删除 · ${conflicts.size} 项同步冲突" else "有 ${conflicts.size} 项离线日程同步冲突",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = semantic.depleted,
@@ -667,8 +746,8 @@ private fun ConflictMutationsBanner(
                                 Text("保留本地版本")
                             }
                         }
-                        TextButton(onClick = { onDiscard(mutation.id) }, enabled = !isSyncing) {
-                            Text("放弃更改", color = semantic.depleted)
+                        TextButton(onClick = { pendingDiscard = mutation.id }, enabled = !isSyncing) {
+                            Text(if (mutation.opType == PendingScheduleMutationEntity.OP_DELETE) "撤销本机删除" else "放弃更改", color = semantic.depleted)
                         }
                     }
                 }
@@ -822,6 +901,89 @@ private fun ScheduleItemCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RemovalPanel(
+    entries: List<app.shixu.core.data.ScheduleRemoval>, zone: java.time.ZoneId,
+    offline: Boolean, restoring: java.util.UUID?,
+    restore: (app.shixu.core.data.ScheduleRemoval) -> Unit,
+    forget: (app.shixu.core.data.ScheduleRemoval) -> Unit,
+) {
+    var expanded by remember(entries.firstOrNull()?.item?.userId) { mutableStateOf(false) }
+    LiquidGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), strong = true, elevation = 2.dp) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("最近删除 · ${entries.size}", style = MaterialTheme.typography.titleMedium)
+            Text("待同步可离线撤销。已同步保留最近 5 条，30 分钟内可恢复，退出账号后清空。",
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            entries.take(if (expanded) entries.size else 1).forEach { entry ->
+                val item = entry.item
+                val local = entry.pendingId != null
+                val until = java.time.Instant.ofEpochMilli(entry.savedAt + app.shixu.core.data.UNDO_WINDOW_MS)
+                    .atZone(zone).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm"))
+                androidx.compose.material3.HorizontalDivider()
+                Text(item.title, style = MaterialTheme.typography.titleSmall)
+                Text("${item.startAt.atZoneSameInstant(zone).toLocalDate()}  " +
+                    ShixuFormatters.formatTimeRange(item.startAt, item.endAt, zone), style = MaterialTheme.typography.bodyMedium)
+                Text(if (local) "待同步 · 仅本机删除" else "已同步 · $until 前可恢复",
+                    color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { restore(entry) }, enabled = restoring == null && (local || !offline)) {
+                        Text(when {
+                            restoring == item.id -> "核对中…"
+                            local -> "撤销本机删除"
+                            offline -> "联网后恢复"
+                            else -> "恢复日程"
+                        })
+                    }
+                    if (!local) TextButton(enabled = restoring == null, onClick = { forget(entry) }) { Text("移除此记录") }
+                }
+            }
+            if (entries.size > 1) TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "收起记录" else "查看其余 ${entries.size - 1} 条")
+            }
+        }
+    }
+}
+
+@Composable
+internal fun UndoStorageNotice(onDismiss: () -> Unit) {
+    CalendarGlassBanner(
+        icon = Icons.Outlined.WarningAmber,
+        accent = LocalShixuSemanticColors.current.warning,
+        title = "云端已删除，本机未保存撤销记录",
+        message = "这次删除无法从最近删除中撤销。请检查设备存储空间，无需重复删除。",
+        actionLabel = "知道了",
+        onAction = onDismiss,
+    )
+}
+
+@Composable
+internal fun RemovalExpiryEffect(
+    removed: List<app.shixu.core.data.ScheduleRemoval>,
+    nowMillis: () -> Long,
+    prune: suspend () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, removed) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            // Timers may have been suspended or the wall clock adjusted in the background.
+            prune()
+            val synced = removed.filter { it.pendingId == null }
+            if (synced.isNotEmpty()) {
+                val expiry = synced.minOf { it.savedAt } + app.shixu.core.data.UNDO_WINDOW_MS
+                while (true) {
+                    val now = nowMillis()
+                    if (now >= expiry || synced.any { it.savedAt > now }) {
+                        prune()
+                        break
+                    }
+                    kotlinx.coroutines.delay(minOf(30_000L, expiry - now))
                 }
             }
         }

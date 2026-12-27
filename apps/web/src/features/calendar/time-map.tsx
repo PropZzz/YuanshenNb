@@ -152,6 +152,16 @@ export function TimeMap({
     return () => window.clearInterval(timer);
   }, []);
 
+  const upcoming = !ghost && !rescuePreview ? events.find(group => group.day === (selectedDay ?? days[0]))?.events
+    .filter(({ item }) => item.status === "planned" && Date.parse(item.startAt) >= now.getTime())
+    .sort((a, b) => a.startMinute - b.startMinute)[0] : undefined;
+  function locateNext() {
+    if (!upcoming) return;
+    scroll.current?.scrollIntoView?.({block: "center", inline: "nearest"});
+    revealSelectedDay();
+    scrollToOffset(Math.max(0, (upcoming.startMinute / 60 - startHour) * hourHeight - 48));
+  }
+
   const updateOffscreen = useCallback(() => {
     const scroller = scroll.current;
     if (!scroller) return;
@@ -216,16 +226,20 @@ export function TimeMap({
     updateOffscreen();
   }, [days.join(","), options.autoScroll, hourHeight, startHour]);
 
-  useEffect(() => {
-    const node = scroll.current;
-    if (!node || !selectedDay || days.length < 2) return;
-    const reveal = () => {
+  function revealSelectedDay() {
+      const node = scroll.current;
+      if (!node || !selectedDay || days.length < 2) return;
       const target = Array.from(node.querySelectorAll<HTMLButtonElement>('.map-date')).find(button => button.getAttribute('aria-label') === '选择 ' + selectedDay);
       if (!target || node.scrollWidth <= node.clientWidth) return;
       const a = target.getBoundingClientRect(), b = node.getBoundingClientRect();
-      if (a.left < b.left + 48) node.scrollLeft += a.left - b.left - 48;
-      else if (a.right > b.right) node.scrollLeft += a.right - b.right + 8;
-    };
+      const gutter = node.querySelector<HTMLElement>(".map-timezone")?.offsetWidth ?? 0;
+      if (a.left < b.left + gutter) node.scrollLeft += a.left - b.left - gutter;
+      else if (a.right > b.right) node.scrollLeft += a.right - b.right;
+  }
+  useEffect(() => {
+    const node = scroll.current;
+    if (!node || !selectedDay || days.length < 2) return;
+    const reveal = revealSelectedDay;
     const frame = requestAnimationFrame(reveal);
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal);
     observer?.observe(node);
@@ -261,7 +275,7 @@ export function TimeMap({
     return () => observer.disconnect();
   }, [updateOffscreen]);
 
-  const columns = `${options.timeRuler ? 58 : 0}px repeat(${days.length}, minmax(${days.length > 1 ? "110" : "220"}px,1fr))`;
+  const columns = `${options.timeRuler ? 58 : 0}px repeat(${days.length}, minmax(${days.length > 1 ? "var(--week-day-min, 110px)" : "220px"},1fr))`;
   const [slot, setSlot] = useState<{ day: string; minute: number; kind: "pointer" | "keyboard" } | null>(null);
   const [hoveredHour, setHoveredHour] = useState<ApiComponents["HourlyEnergyPoint"] | null>(null);
   const [dragCreate, setDragCreate] = useState<DragCreateState | null>(null);
@@ -520,6 +534,10 @@ export function TimeMap({
 
   return (
     <div className={`surface-card time-map ${rescuePreview ? "is-rescue-staging" : ""}`}>
+      {upcoming && <button type="button" className="map-next-jump" onClick={locateNext}>
+        <strong>下一项 {localTime(upcoming.item.startAt, timezone)}</strong>
+        <span>{upcoming.item.title}</span>定位
+      </button>}
       <div className="time-map-viewport">
         {offscreen.aboveCount > 0 && (
           <button
@@ -532,7 +550,7 @@ export function TimeMap({
           </button>
         )}
         <div className="time-map-scroll" ref={scroll} tabIndex={0} aria-label="日程时间地图" onScroll={updateOffscreen}>
-          <div className="time-map-inner" data-view={days.length === 1 ? "day" : "week"} style={{ minWidth: days.length > 1 ? "780px" : undefined }}>
+          <div className="time-map-inner" data-ruler={options.timeRuler} data-view={days.length === 1 ? "day" : "week"} style={{ minWidth: days.length > 1 ? "var(--week-min, 780px)" : undefined }}>
             <div ref={datesRef} className="time-map-dates" style={{ gridTemplateColumns: columns }}>
             <div className="map-timezone">
               {options.timeRuler && (

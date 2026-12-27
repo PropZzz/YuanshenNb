@@ -213,6 +213,7 @@ type ScheduleItemSnapshot struct {
 	DurationMinutes int              `json:"durationMinutes"`
 	DeadlineAt      *time.Time       `json:"deadlineAt,omitempty"`
 	ReminderMinutes int              `json:"reminderMinutes"`
+	GoalID          string           `json:"goalId,omitempty"`
 	UpdatedAt       time.Time        `json:"updatedAt"`
 }
 
@@ -463,30 +464,37 @@ type UrgentTaskInput struct {
 }
 
 type RescueSolverInput struct {
-	Now             time.Time              `json:"now"`
-	LocalDay        string                 `json:"localDay"` // YYYY-MM-DD
-	BaselineVersion string                 `json:"baselineVersion"`
-	TriggerReason   RescueTriggerReason    `json:"triggerReason"`
-	UrgentTask      *UrgentTaskInput       `json:"urgentTask,omitempty"`
-	Strategies      []RescueStrategy       `json:"strategies,omitempty"` // 为空时默认求解全部 3 套标准策略
-	Profile         EnergyProfileInput     `json:"profile"`
-	PredictedCurve  []HourlyEnergyPoint    `json:"predictedCurve"`
-	WindowSchedules []ScheduleItemSnapshot `json:"windowSchedules"` // 覆盖 [dayStartUTC, dayStartUTC + 48h)
+	Now                time.Time              `json:"now"`
+	LocalDay           string                 `json:"localDay"` // YYYY-MM-DD
+	BaselineVersion    string                 `json:"baselineVersion"`
+	TriggerReason      RescueTriggerReason    `json:"triggerReason"`
+	UrgentTask         *UrgentTaskInput       `json:"urgentTask,omitempty"`
+	Strategies         []RescueStrategy       `json:"strategies,omitempty"` // 为空时默认求解全部 3 套标准策略
+	Profile            EnergyProfileInput     `json:"profile"`
+	PredictedCurve     []HourlyEnergyPoint    `json:"predictedCurve"`
+	WindowSchedules    []ScheduleItemSnapshot `json:"windowSchedules"` // 覆盖 [dayStartUTC, dayStartUTC + 48h)
+	CurrentEnergyScore *int                   `json:"currentEnergyScore,omitempty"`
+	CurrentEnergyTier  *EnergyTier            `json:"currentEnergyTier,omitempty"`
+	ActiveOverload     bool                   `json:"activeOverload,omitempty"`
+	FocusShields       []FocusShieldWindow    `json:"focusShields,omitempty"`
 }
 
 type RescueDiffItem struct {
-	Op            DiffOp           `json:"op"`
-	ItemID        *uuid.UUID       `json:"itemId,omitempty"`
-	Title         string           `json:"title"`
-	Category      ScheduleCategory `json:"category"`
-	CognitiveLoad CognitiveLoad    `json:"cognitiveLoad"`
-	Flexibility   Flexibility      `json:"flexibility"`
-	BeforeStartAt *time.Time       `json:"beforeStartAt,omitempty"`
-	BeforeEndAt   *time.Time       `json:"beforeEndAt,omitempty"`
-	AfterStartAt  time.Time        `json:"afterStartAt"`
-	AfterEndAt    time.Time        `json:"afterEndAt"`
-	ReasonCode    string           `json:"reasonCode"`
-	ReasonLabel   string           `json:"reasonLabel"`
+	Op                DiffOp           `json:"op"`
+	ItemID            *uuid.UUID       `json:"itemId,omitempty"`
+	Title             string           `json:"title"`
+	Category          ScheduleCategory `json:"category"`
+	CognitiveLoad     CognitiveLoad    `json:"cognitiveLoad"`
+	Flexibility       Flexibility      `json:"flexibility"`
+	BeforeStartAt     *time.Time       `json:"beforeStartAt,omitempty"`
+	BeforeEndAt       *time.Time       `json:"beforeEndAt,omitempty"`
+	AfterStartAt      time.Time        `json:"afterStartAt"`
+	AfterEndAt        time.Time        `json:"afterEndAt"`
+	ReasonCode        string           `json:"reasonCode"`
+	ReasonLabel       string           `json:"reasonLabel"`
+	BeforeEnergyScore *int             `json:"beforeEnergyScore,omitempty"`
+	AfterEnergyScore  *int             `json:"afterEnergyScore,omitempty"`
+	AfterEnergyTier   *EnergyTier      `json:"afterEnergyTier,omitempty"`
 }
 
 type RescueOptionPlan struct {
@@ -497,6 +505,10 @@ type RescueOptionPlan struct {
 	DeferredCount    int              `json:"deferredCount"`
 	RecoveryMinutes  int              `json:"recoveryMinutes"`
 	OverdueRiskCount int              `json:"overdueRiskCount"`
+	EnergyMatchScore int              `json:"energyMatchScore"`
+	FatigueRiskLevel string           `json:"fatigueRiskLevel"`
+	Recommended      bool             `json:"recommended"`
+	ExplanationTags  []ExplanationTag `json:"explanationTags"`
 	Summary          string           `json:"summary"`
 	DiffItems        []RescueDiffItem `json:"diffItems"`
 }
@@ -509,6 +521,98 @@ type RescueSolverOutput struct {
 
 type RescueEngine interface {
 	BuildOptions(ctx context.Context, in RescueSolverInput) (RescueSolverOutput, error)
+}
+
+// ── 4. 目标拆解与多日精力自动排程引擎契约（GoalPlannerEngine） ──
+
+type GoalCadenceMode string
+
+const (
+	GoalCadenceDaily   GoalCadenceMode = "daily"
+	GoalCadenceWeeklyN GoalCadenceMode = "weekly_n"
+)
+
+type GoalPreferredPeriod string
+
+const (
+	GoalPeriodAuto      GoalPreferredPeriod = "auto"
+	GoalPeriodMorning   GoalPreferredPeriod = "morning"
+	GoalPeriodAfternoon GoalPreferredPeriod = "afternoon"
+	GoalPeriodEvening   GoalPreferredPeriod = "evening"
+)
+
+type GoalSessionTemplate struct {
+	PhaseTitle      string           `json:"phaseTitle"`
+	StepTitle       string           `json:"stepTitle"`
+	Title           string           `json:"title"`
+	Notes           string           `json:"notes"`
+	DurationMinutes int              `json:"durationMinutes"`
+	CognitiveLoad   CognitiveLoad    `json:"cognitiveLoad"`
+	Category        ScheduleCategory `json:"category"`
+	AttributeTag    string           `json:"attributeTag"`
+	Rationale       string           `json:"rationale"`
+}
+
+type GoalPlanInput struct {
+	Now               time.Time              `json:"now"`
+	StartDay          string                 `json:"startDay"` // YYYY-MM-DD
+	HorizonDays       int                    `json:"horizonDays"`
+	GoalTitle         string                 `json:"goalTitle"`
+	GoalPriority      string                 `json:"goalPriority"`
+	GoalDeadline      *string                `json:"goalDeadline,omitempty"` // YYYY-MM-DD
+	CadenceMode       GoalCadenceMode        `json:"cadenceMode"`
+	TimesPerWeek      int                    `json:"timesPerWeek"`
+	IncludeWeekends   bool                   `json:"includeWeekends"`
+	PreferredPeriod   GoalPreferredPeriod    `json:"preferredPeriod"`
+	Templates         []GoalSessionTemplate  `json:"templates"`
+	Profile           EnergyProfileInput     `json:"profile"`
+	MultiDayCurve     []HourlyEnergyPoint    `json:"multiDayCurve"`
+	ExistingSchedules []ScheduleItemSnapshot `json:"existingSchedules"`
+}
+
+type PlannedGoalSession struct {
+	Index             int              `json:"index"`
+	PhaseTitle        string           `json:"phaseTitle"`
+	StepTitle         string           `json:"stepTitle"`
+	Title             string           `json:"title"`
+	Notes             string           `json:"notes"`
+	DurationMinutes   int              `json:"durationMinutes"`
+	CognitiveLoad     CognitiveLoad    `json:"cognitiveLoad"`
+	Category          ScheduleCategory `json:"category"`
+	AttributeTag      string           `json:"attributeTag"`
+	Rationale         string           `json:"rationale"`
+	Scheduled         bool             `json:"scheduled"`
+	StartAt           *time.Time       `json:"startAt,omitempty"`
+	EndAt             *time.Time       `json:"endAt,omitempty"`
+	LocalDay          string           `json:"localDay"`
+	EnergyScore       *int             `json:"energyScore,omitempty"`
+	EnergyTier        *EnergyTier      `json:"energyTier,omitempty"`
+	MatchScore        int              `json:"matchScore"`
+	ReasonCode        string           `json:"reasonCode"`
+	ReasonLabel       string           `json:"reasonLabel"`
+	UnscheduledReason string           `json:"unscheduledReason,omitempty"`
+}
+
+type GoalPlanMetrics struct {
+	AvgEnergyMatchScore int              `json:"avgEnergyMatchScore"`
+	SpacingScore        int              `json:"spacingScore"`
+	LoadBalanceScore    int              `json:"loadBalanceScore"`
+	ScheduledCount      int              `json:"scheduledCount"`
+	TotalSessions       int              `json:"totalSessions"`
+	TotalMinutes        int              `json:"totalMinutes"`
+	ExplanationTags     []ExplanationTag `json:"explanationTags"`
+}
+
+type GoalPlanOutput struct {
+	StartDay    string               `json:"startDay"`
+	EndDay      string               `json:"endDay"`
+	HorizonDays int                  `json:"horizonDays"`
+	Sessions    []PlannedGoalSession `json:"sessions"`
+	Metrics     GoalPlanMetrics      `json:"metrics"`
+}
+
+type GoalPlannerEngine interface {
+	Plan(ctx context.Context, in GoalPlanInput) (GoalPlanOutput, error)
 }
 
 // ── 本地日期时间窗与确定性乐观锁基线版本号计算（P1 与 P2 共享单一规范实现） ──

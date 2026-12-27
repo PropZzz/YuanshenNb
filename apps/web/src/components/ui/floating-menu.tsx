@@ -70,7 +70,7 @@ function FloatingPanel({ children, className, id, role, label, position, side, t
     initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: side === "bottom" ? -6 : 6 }}
     animate={{ opacity: 1, scale: 1, y: 0 }}
     transition={reduced ? { duration: 0.08 } : { type: "spring", bounce: 0, visualDuration: 0.18 }}
-    exit={{ ...(reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: side === "bottom" ? -4 : 4 }), transition: reduced ? { duration: 0.06 } : { duration: 0.12, ease: [0.4, 0, 1, 1] } }}
+    exit={{ ...(reduced ? { opacity: 0 } : { opacity: 0, scale: 0.97, y: side === "bottom" ? -4 : 4 }), transition: reduced ? { duration: 0.06 } : { duration: 0.14, ease: [0.2, 0, 0, 1] } }}
     onKeyDown={event => { if (focusOnOpen && event.key === "Tab") {
       const items = Array.from(node?.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled),textarea:not(:disabled),[tabindex="0"]') ?? []);
       const boundary = event.shiftKey ? items[0] : items[items.length - 1];

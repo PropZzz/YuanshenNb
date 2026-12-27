@@ -45,6 +45,7 @@ type Service struct {
 	bio       *biometrics.Service
 	team      *workspace.Service
 	planning  *planning.Service
+	decompose *planning.DecomposeService
 	review    *review.Service
 	mu        sync.Mutex
 	buckets   map[uuid.UUID]assistantBucket
@@ -59,7 +60,10 @@ func NewService(pool *pgxpool.Pool, resolver aicapture.ProviderResolver, timeout
 	}
 	energy := engine.NewEnergyEngine()
 	bio := biometrics.NewService(pool, energy)
-	return &Service{pool: pool, resolver: resolver, timeout: timeout, rate: rate, calendar: schedule.NewService(pool), rescue: schedule.NewRescueService(pool, energy, engine.NewRescueEngine(), biometrics.LoadInput), bio: bio, team: workspace.NewService(pool, engine.NewTeamPlannerEngine(), bio), planning: planning.NewService(pool), review: review.NewService(pool), buckets: map[uuid.UUID]assistantBucket{}}
+	planningSvc := planning.NewService(pool)
+	decomposeSvc := planning.NewDecomposeService(pool, planningSvc, energy, engine.NewGoalPlannerEngine(), biometrics.LoadInput, resolver, timeout)
+	rescueSvc := schedule.NewRescueService(pool, energy, engine.NewRescueEngine(), biometrics.LoadInput).WithAdvisor(NewRescueAdvisor(pool, resolver, timeout))
+	return &Service{pool: pool, resolver: resolver, timeout: timeout, rate: rate, calendar: schedule.NewService(pool), rescue: rescueSvc, bio: bio, team: workspace.NewService(pool, engine.NewTeamPlannerEngine(), bio), planning: planningSvc, decompose: decomposeSvc, review: review.NewService(pool), buckets: map[uuid.UUID]assistantBucket{}}
 }
 func (s *Service) allow(user uuid.UUID) bool {
 	s.mu.Lock()

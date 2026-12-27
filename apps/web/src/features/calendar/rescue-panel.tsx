@@ -9,6 +9,7 @@ import {
 
   RefreshCw,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   Undo2,
   X,
@@ -22,15 +23,90 @@ import { DateTimeField } from "@/components/ui/date-time-field";
 import { Drawer } from "@/components/ui/drawer";
 import { ErrorState, InlineError, LoadingState, Notice } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
-import { localDate, localDateTimeToISO, localInput, localTime } from "@/lib/datetime";
+import { localDate, localDateTimeToISO, localInput, localTime, shiftDay } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
 import { strategyLabels, useInvalidateSchedule, useRescueHistory } from "./queries";
+import "@/features/planning/goal-decompose.css";
 
 const descriptions: Record<ApiComponents["RescueStrategy"], string> = {
   protect_deadline: "优先保护截止时间，重排可移动日程。",
   protect_recovery: "保留恢复缓冲，降低连续高负荷。",
   minimize_changes: "尽量保留原有节奏，减少任务位移。",
 };
+
+const fatigueRiskLabels: Record<string, string> = {
+  low: "节奏轻松",
+  moderate: "稍微有点满",
+  high: "容易累，记得歇歇",
+};
+
+const rescueTierLabels: Record<ApiComponents["EnergyTier"], string> = {
+  peak: "精力充沛",
+  steady: "状态平稳",
+  strained: "有点累了",
+  depleted: "该歇歇了",
+};
+
+function RescueAIInsightCard({
+  response,
+  selected,
+  onSelectStrategy,
+}: {
+  response: ApiComponents["RescueOptionsResponse"];
+  selected: ApiComponents["RescueStrategy"];
+  onSelectStrategy: (strategy: ApiComponents["RescueStrategy"]) => void;
+}) {
+  const analysis = response.aiAnalysis;
+  if (!analysis && response.currentEnergyScore === undefined) return null;
+  const recStrategy = analysis?.recommendedStrategy;
+  const recDiffers = recStrategy && recStrategy !== selected && response.options.some(o => o.strategy === recStrategy && o.feasible);
+  return (
+    <section className="rescue-ai-card" aria-label="精力与智能策略诊断">
+      <div className="rescue-ai-head">
+        <strong>
+          <Sparkles size={14} />
+          {analysis?.headline ?? "精力与策略评估"}
+        </strong>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {response.currentEnergyScore !== undefined && response.currentEnergyTier && (
+            <span className="energy-tier-badge" data-tier={response.currentEnergyTier}>
+              当前精力 {response.currentEnergyScore} 分 · {rescueTierLabels[response.currentEnergyTier]}
+            </span>
+          )}
+          {analysis && (
+            <span className="badge badge-info">
+              {analysis.source === "llm"
+                ? (analysis.model ? `AI 建议 · ${analysis.model}` : "AI 建议")
+                : "贴心建议"}
+            </span>
+          )}
+        </div>
+      </div>
+      {(analysis?.energyAssessment || analysis?.reasoning) && (
+        <p>{[analysis?.energyAssessment, analysis?.reasoning].filter(Boolean).join(" ")}</p>
+      )}
+      {analysis && (analysis.taskInsights.length > 0 || analysis.suggestedAdjustments.length > 0) && (
+        <ul className="rescue-ai-insights">
+          {analysis.taskInsights.map((item, idx) => (
+            <li key={`insight-${item.title}-${idx}`}>
+              <strong>{item.title}</strong>：{item.recommendation}
+            </li>
+          ))}
+          {analysis.suggestedAdjustments.map((tip, idx) => (
+            <li key={`tip-${idx}`}>{tip}</li>
+          ))}
+        </ul>
+      )}
+      {recDiffers && recStrategy && (
+        <div>
+          <Button type="button" size="sm" variant="outline" onClick={() => onSelectStrategy(recStrategy)}>
+            采用推荐方案「{strategyLabels[recStrategy]}」
+          </Button>
+        </div>
+      )}
+    </section>
+  );
+}
 
 function secureOperationId() {
   const source = globalThis.crypto;
@@ -48,6 +124,16 @@ function secureOperationId() {
 export interface RescueStagingController {
   activeOption?: ApiComponents["RescueOptionPlan"];
   stagingBar: React.ReactNode;
+}
+
+// A suggested deadline is not a reservation. The server checks work hours and conflicts.
+export function suggestedDeadline(day: string, timezone: string, now: number, minutes: number) {
+  const today = localDate(now, timezone);
+  const date = day > today ? day : today;
+  const earliest = Math.ceil((now + (minutes + 30) * 60_000) / 900_000) * 900_000;
+  const evening = date + "T18:00";
+  if (Date.parse(localDateTimeToISO(evening, timezone)) >= earliest) return evening;
+  return shiftDay(date, 1) + "T18:00";
 }
 
 export function RescuePanel({
@@ -86,8 +172,12 @@ export function RescuePanel({
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [duration, setDuration] = useState(75);
+  const [durationText, setDurationText] = useState("75");
+  const quickMinutes = [30, 45, 75, 90];
   const [load, setLoad] = useState<ApiComponents["CognitiveLoad"]>("high");
-  const [deadline, setDeadline] = useState(`${day}T18:00`);
+  const [manualDeadline, setDeadline] = useState<string>();
+  const [openedAt, setOpenedAt] = useState(Date.now);
+  const deadline = manualDeadline ?? suggestedDeadline(day, timezone, openedAt, duration);
   const [now, setNow] = useState(Date.now());
   const [showDiffList, setShowDiffList] = useState(false);
 
@@ -102,8 +192,10 @@ export function RescuePanel({
         options.reset();
         return;
       }
-      const firstFeasible = data.options.find(opt => opt.feasible)?.strategy ?? data.options[0]?.strategy;
-      if (firstFeasible) setSelected(firstFeasible);
+      const recommended = data.options.find(opt => opt.recommended && opt.feasible)?.strategy
+        ?? data.options.find(opt => opt.feasible)?.strategy
+        ?? data.options[0]?.strategy;
+      if (recommended) setSelected(recommended);
       if (onStageChange) {
         setOpen(false);
       }
@@ -116,8 +208,8 @@ export function RescuePanel({
     onSuccess: async () => {
       await invalidate();
       setUndoId(undefined);
-      setNotice("已原子撤销本次调整，恢复原有日程。");
-      toast.push({ tone: "info", title: "已原子撤销本次救援调整", description: "原有日程已恢复。" });
+      setNotice("已恢复调整前的日程。");
+      toast.push({ tone: "info", title: "已撤销本次调整", description: "原有日程已恢复。" });
     },
   });
 
@@ -147,7 +239,7 @@ export function RescuePanel({
     onSuccess: async result => {
       await invalidate();
       operation.current = null;
-      setNotice("已应用救援方案；可随时一键撤销。");
+      setNotice("已应用救援方案。再次修改日程前可以撤销。");
       setOpen(false);
       options.reset();
       setRequest(undefined);
@@ -191,6 +283,7 @@ export function RescuePanel({
         setTitle(initialUrgentTask.title);
         setNotes(initialUrgentTask.notes ?? "");
         setDuration(initialUrgentTask.durationMinutes);
+        setDurationText(String(initialUrgentTask.durationMinutes));
         setLoad(initialUrgentTask.cognitiveLoad);
         setDeadline(localInput(initialUrgentTask.deadlineAt, timezone));
       }
@@ -200,6 +293,7 @@ export function RescuePanel({
 
   useEffect(() => {
     if (!open) return;
+    setOpenedAt(Date.now());
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
@@ -224,11 +318,13 @@ export function RescuePanel({
 
   let remaining: number | undefined;
   try {
-    remaining = Math.ceil((Date.parse(localDateTimeToISO(deadline, timezone)) - now) / 60_000);
+    remaining = Math.floor((Date.parse(localDateTimeToISO(deadline, timezone)) - now) / 60_000);
   } catch {
     // Validated at submit
   }
 
+  const shortBy = remaining !== undefined && remaining > 0 ? duration - remaining : 0;
+  const shorter = Math.min(480, Math.floor((remaining ?? 0) / 15) * 15);
   function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setValidation(null);
@@ -241,12 +337,18 @@ export function RescuePanel({
         const trimmedTitle = title.trim();
         if (!trimmedTitle) throw new Error("请填写紧急任务名称");
         if (Date.parse(deadlineAt) <= Date.now()) throw new Error("截止时间必须晚于现在");
-        if (!Number.isInteger(duration) || duration < 5 || duration > 1440) {
-          throw new Error("任务时长必须是 5 至 1440 分钟的整数");
+        const parsedDuration = Number(durationText.trim());
+        const effectiveDuration = Number.isInteger(parsedDuration) && parsedDuration >= 15 && parsedDuration <= 480
+          ? parsedDuration
+          : duration;
+        if (!Number.isInteger(parsedDuration) || parsedDuration < 15 || parsedDuration > 480) {
+          throw new Error("请选择 15 至 480 分钟的任务时长");
         }
+        setDuration(effectiveDuration);
+        setDurationText(String(effectiveDuration));
         urgentTask = {
           title: trimmedTitle,
-          durationMinutes: duration,
+          durationMinutes: effectiveDuration,
           cognitiveLoad: load,
           deadlineAt,
           notes,
@@ -282,7 +384,7 @@ export function RescuePanel({
         <section className="rescue-staging-bar surface-card" aria-label="救援方案推演对比">
           <div className="rescue-staging-head">
             <div>
-              <span className="eyebrow">三种日程调整方案对比</span>
+
               <h2>
                 {request?.urgentTask?.title ??
                   (triggerReason === "wearable_fatigue" ? "疲劳恢复与精力保护" : "团队会议后的负荷调整")}
@@ -307,7 +409,8 @@ export function RescuePanel({
             </div>
           </div>
 
-          <p className="notice">先查看调整内容，确认后才会更新日历。</p><div className="rescue-option-grid" role="radiogroup" aria-label="选择安排方案">
+          <p className="notice">先看看调整后的样子，觉得顺手再点确认就行。</p>
+          <div className="rescue-option-grid" role="radiogroup" aria-label="选择安排方案">
             {options.data.options.map((option, index) => (
               <button
                 key={option.strategy}
@@ -321,10 +424,13 @@ export function RescuePanel({
                 }}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="eyebrow">
+                  <span className="rescue-option-meta">
                     方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可安排" : "暂不可安排"}
                   </span>
-                  <span className="text-[11px] font-semibold">改到之后 {option.deferredCount} 项</span>
+                  <div className="flex items-center gap-1.5">
+                    {option.recommended && <span className="rescue-recommended-pill">推荐</span>}
+                    <span className="text-[12px] font-semibold">改到之后 {option.deferredCount} 项</span>
+                  </div>
                 </div>
                 <h3>{strategyLabels[option.strategy]}</h3>
                 <div className="rescue-option-metrics">
@@ -339,10 +445,23 @@ export function RescuePanel({
                     休息时间
                   </span>
                   <span>
+                    <strong>{option.energyMatchScore}<small>分</small></strong>精力匹配
+                  </span>
+                  <span>
                     <strong>{option.overdueRiskCount}</strong>可能延期
                   </span>
                 </div>
                 <p>{option.summary}</p>
+                <div className="rescue-option-tags">
+                  <span className={`badge ${option.fatigueRiskLevel === "high" ? "badge-warning" : option.fatigueRiskLevel === "low" ? "badge-positive" : ""}`}>
+                    {fatigueRiskLabels[option.fatigueRiskLevel] ?? option.fatigueRiskLevel}
+                  </span>
+                  {option.explanationTags.map(tag => (
+                    <span key={tag.code} className={`badge ${tag.tone === "positive" ? "badge-positive" : tag.tone === "warning" ? "badge-warning" : ""}`}>
+                      {tag.label}
+                    </span>
+                  ))}
+                </div>
               </button>
             ))}
           </div>
@@ -377,7 +496,7 @@ export function RescuePanel({
             </span>
             <button
               type="button"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-secondary"
+              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-xs font-semibold text-secondary"
               onClick={() => setShowDiffList(v => !v)}
             >
               {showDiffList ? "收起明细列表" : `展开调整明细 (${current?.diffItems.length ?? 0})`}
@@ -385,7 +504,9 @@ export function RescuePanel({
             </button>
           </div>
 
-          <div className="rescue-preview-column">{current && <RescueFlow plan={current} timezone={timezone} energy={energy} />}
+          <div className="rescue-preview-column">
+            <RescueAIInsightCard response={options.data} selected={selected} onSelectStrategy={strategy => { setSelected(strategy); apply.reset(); }} />
+            {current && <RescueFlow plan={current} timezone={timezone} energy={energy} />}
           {showDiffList && current && (
             <div className="rescue-diff">
               {current.diffItems.length === 0 ? (
@@ -398,6 +519,11 @@ export function RescuePanel({
                       {diff.beforeStartAt ? localTime(diff.beforeStartAt, timezone) : "新增"}
                       <ArrowRight size={12} />
                       {localTime(diff.afterStartAt, timezone)}–{localTime(diff.afterEndAt, timezone)}
+                      {diff.beforeEnergyScore !== undefined && diff.afterEnergyScore !== undefined
+                        ? ` · 精力 ${diff.beforeEnergyScore}→${diff.afterEnergyScore}分`
+                        : diff.afterEnergyScore !== undefined
+                          ? ` · 精力 ${diff.afterEnergyScore}分`
+                          : ""}
                     </span>
                     <small>{diff.reasonLabel}</small>
                   </div>
@@ -418,12 +544,12 @@ export function RescuePanel({
                 <ShieldCheck size={20} />
               </span>
               <div>
-                <h2>日程救援</h2>
+                <h2>调整方案预览</h2>
               </div>
             </div>
             <div className="rescue-explanation">
               <ShieldCheck size={15} />
-              <p>固定会议和专注安排会保留。确认后可撤销本次调整。</p>
+              <p>先比较休息时间和截止风险。确认后才会调整，固定安排会保留。</p>
             </div>
             <details className="copy-details"><summary>查看三种调整方式</summary><div className="rescue-strategies">
               {Object.entries(strategyLabels).map(([key, label], index) => (
@@ -437,14 +563,14 @@ export function RescuePanel({
               ))}
             </div></details>
             <Button variant="secondary" className="w-full" onClick={() => setOpen(true)}>
-              <Sparkles size={15} /> 计算并比较救援方案
+              <SlidersHorizontal size={15} /> 计算并比较救援方案
             </Button>
 
           </section>
 
           <section className="surface-card p-5">
             <h3 className="card-title flex items-center gap-2">
-              <History size={16} /> 最近的救援快照
+              <History size={16} /> 调整记录与撤销
             </h3>
             {notice && (
               <div className="mt-3">
@@ -481,6 +607,7 @@ export function RescuePanel({
 
       {/* Rescue Input & Optional Drawer Preview */}
       <Drawer
+        fitContent={!options.data}
         open={open}
         onOpenChange={value => {
           if (!value) closeDrawer();
@@ -506,16 +633,13 @@ export function RescuePanel({
 
             {triggerReason === "urgent_task" ? (
               <>
-                <span className="calendar-urgent-badge">
-                  <i />
-                  插入紧急任务
-                </span>
                 <div className="rescue-request-grid">
                   <section className="calendar-field-group">
-                    <h3>任务信息</h3>
+
                     <label className="field">
                       紧急任务
                       <textarea
+                        autoFocus
                         name="title"
                         required
                         maxLength={200}
@@ -525,43 +649,24 @@ export function RescuePanel({
                           resetPreview();
                         }}
                         placeholder="输入紧急任务名称…"
-                        rows={2}
+                        rows={1}
                       />
                     </label>
-                    <label className="field">
-                      补充说明（可选）
-                      <textarea
-                        name="notes"
-                        rows={2}
-                        value={notes}
-                        onChange={event => {
-                          setNotes(event.target.value);
-                          resetPreview();
-                        }}
-                        placeholder="需要保留的背景、准备事项或交付要求"
-                      />
-                    </label>
+
                   </section>
 
                   <section className="calendar-field-group">
-                    <h3>预计用时</h3>
-                    <label className="field">
-                      需要时长
-                      <Select variant="soft" name="duration" value={String(duration)} onValueChange={value => {
-                          setDuration(Number(value));
-                          resetPreview();
-                        }} options={[...new Set([15, 30, 45, 60, 75, 90, 120, 180, 240, duration])].sort((a, b) => a - b).map(minutes => (
-                          ({ value: String(minutes), label: `${minutes} 分钟` })
-                        ))} />
-                    </label>
+
+                    <span className="duration-heading">需要时长</span>
                     <div className="calendar-pills">
-                      {[30, 45, 75, 90].map(minutes => (
+                      {quickMinutes.map(minutes => (
                         <button
                           type="button"
                           key={minutes}
-                          aria-pressed={duration === minutes}
+                          aria-pressed={duration === minutes && durationText.trim() === String(minutes)}
                           onClick={() => {
                             setDuration(minutes);
+                            setDurationText(String(minutes));
                             resetPreview();
                           }}
                         >
@@ -569,16 +674,91 @@ export function RescuePanel({
                         </button>
                       ))}
                     </div>
+                    <div className="rescue-custom-duration">
+                      <label htmlFor="rescue-custom-duration-input">自定义时长</label>
+                      <div className="rescue-custom-duration-input">
+                        <input
+                          id="rescue-custom-duration-input"
+                          type="number"
+                          name="duration"
+                          min={15}
+                          max={480}
+                          step={5}
+                          inputMode="numeric"
+                          aria-label="需要时长"
+                          data-value={String(duration)}
+                          value={durationText}
+                          onChange={event => {
+                            const raw = event.target.value;
+                            setDurationText(raw);
+                            const n = Number(raw.trim());
+                            if (Number.isInteger(n) && n >= 15 && n <= 480) {
+                              setDuration(n);
+                            }
+                            resetPreview();
+                          }}
+                          onBlur={() => {
+                            const n = Number(durationText.trim());
+                            const clamped = Number.isFinite(n)
+                              ? Math.max(15, Math.min(480, Math.round(n)))
+                              : duration;
+                            setDuration(clamped);
+                            setDurationText(String(clamped));
+                          }}
+                        />
+                        <span>分钟</span>
+                      </div>
+                      <small>15–480 分钟</small>
+                    </div>
                   </section>
 
+
+
                   <section className="calendar-field-group">
+                    <h3>
+                      <span className="calendar-urgent-countdown" data-safe={remaining !== undefined && remaining >= duration}>
+                        {remaining === undefined
+                          ? "待选择"
+                          : remaining <= 0
+                            ? "时间已过"
+                            : remaining < 60 ? `还剩 ${remaining} 分钟` : `还剩 ${Math.floor(remaining / 60)} 小时 ${remaining % 60} 分钟`}
+                      </span>
+                    </h3>
+                    <DateTimeField
+                      timezone={timezone}
+                      name="deadline"
+                      label="最晚完成时间"
+                      type="datetime-local"
+                      required
+                      value={deadline}
+                      onChange={value => {
+                        setDeadline(value);
+                        resetPreview();
+                      }}
+                    />
+                    {remaining !== undefined && (remaining <= 0 || shortBy > 0) && (
+                      <div className="rescue-deadline-warning" role="status">
+                        <p>{remaining <= 0 ? "截止时间已过，请重新选择。" :
+                          "任务需要 " + duration + " 分钟，距截止还剩 " + remaining + " 分钟，差 " + shortBy + " 分钟。"}</p>
+                        {shorter >= 15 && <Button type="button" variant="outline" onClick={() => { setDuration(shorter); setDurationText(String(shorter)); resetPreview(); }}>改为 {shorter} 分钟</Button>}
+                        <Button type="button" variant="outline" onClick={() => {
+                          const time = Math.ceil((Date.now() + (duration + 30) * 60_000) / 900_000) * 900_000;
+                          setDeadline(localInput(new Date(time).toISOString(), timezone));
+                          resetPreview();
+                        }}>延后截止时间</Button>
+                      </div>
+                    )}
+                  </section>
+                  <details className="rescue-more">
+                    <summary>更多选项 · {load === "high" ? "较费脑" : load === "low" ? "轻松" : "适中"}{notes.trim() && " · 已填说明"}</summary>
+                    <section className="calendar-field-group">
                     <h3>费脑程度</h3>
                     <div className="calendar-pills" role="group" aria-label="紧急任务认知负荷">
                       {(
                         [
-                          ["low", "轻量任务"],
-                          ["medium", "中等负荷"],
-                          ["high", "高负荷"],
+                          ["low", "轻松"],
+                          ["medium", "适中"],
+                          ["high", "较费脑"],
                         ] as const
                       ).map(([value, label]) => (
                         <button
@@ -596,31 +776,20 @@ export function RescuePanel({
                     </div>
                     <input name="load" type="hidden" value={load} />
                   </section>
-
-                  <section className="calendar-field-group">
-                    <h3>
-                      截止时间{" "}
-                      <span className="calendar-urgent-countdown">
-                        {remaining === undefined
-                          ? "待选择"
-                          : remaining <= 0
-                            ? "时间已过"
-                            : `仅剩 ${Math.floor(remaining / 60)} 小时 ${remaining % 60} 分钟`}
-                      </span>
-                    </h3>
-                    <DateTimeField
-                      timezone={timezone}
-                      name="deadline"
-                      label="最晚完成时间"
-                      type="datetime-local"
-                      required
-                      value={deadline}
-                      onChange={value => {
-                        setDeadline(value);
-                        resetPreview();
-                      }}
-                    />
-                  </section>
+                    <label className="field">
+                      补充说明（可选）
+                      <textarea
+                        name="notes"
+                        rows={2}
+                        value={notes}
+                        onChange={event => {
+                          setNotes(event.target.value);
+                          resetPreview();
+                        }}
+                        placeholder="需要保留的背景、准备事项或交付要求"
+                      />
+                    </label>
+                  </details>
                 </div>
               </>
             ) : (
@@ -644,13 +813,14 @@ export function RescuePanel({
         {options.data && (
           <section className="calendar-rescue-comparison">
             <header>
-              <span className="eyebrow">日程救援</span>
+
               <h2>选择一种安排</h2>
               <p>
                 {request?.urgentTask?.title ??
                   (triggerReason === "wearable_fatigue" ? "疲劳恢复与精力保护" : "会议后的负荷调整")}
               </p>
             </header>
+            <RescueAIInsightCard response={options.data} selected={selected} onSelectStrategy={strategy => { setSelected(strategy); apply.reset(); }} />
             <div className="rescue-option-grid">
               {options.data.options.map((option, index) => (
                 <button
@@ -664,9 +834,12 @@ export function RescuePanel({
                     apply.reset();
                   }}
                 >
-                  <span className="eyebrow">
-                    方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可安排" : "暂不可安排"}
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="rescue-option-meta">
+                      方案 {String.fromCharCode(65 + index)} · {option.feasible ? "可安排" : "暂不可安排"}
+                    </span>
+                    {option.recommended && <span className="rescue-recommended-pill">推荐</span>}
+                  </div>
                   <h3>{strategyLabels[option.strategy]}</h3>
                   <div className="rescue-option-metrics">
                     <span>
@@ -680,10 +853,27 @@ export function RescuePanel({
                       休息时间
                     </span>
                     <span>
+                      <strong>
+                        {option.energyMatchScore}
+                        <small>分</small>
+                      </strong>
+                      精力匹配
+                    </span>
+                    <span>
                       <strong>{option.overdueRiskCount}</strong>可能延期
                     </span>
                   </div>
                   <p>{option.summary}</p>
+                  <div className="rescue-option-tags">
+                    <span className={`badge ${option.fatigueRiskLevel === "high" ? "badge-warning" : option.fatigueRiskLevel === "low" ? "badge-positive" : ""}`}>
+                      {fatigueRiskLabels[option.fatigueRiskLevel] ?? option.fatigueRiskLevel}
+                    </span>
+                    {option.explanationTags.map(tag => (
+                      <span key={tag.code} className={`badge ${tag.tone === "positive" ? "badge-positive" : tag.tone === "warning" ? "badge-warning" : ""}`}>
+                        {tag.label}
+                      </span>
+                    ))}
+                  </div>
                 </button>
               ))}
             </div>
@@ -701,6 +891,11 @@ export function RescuePanel({
                         {diff.beforeStartAt ? localTime(diff.beforeStartAt, timezone) : "新增"}
                         <ArrowRight size={12} />
                         {localTime(diff.afterStartAt, timezone)}–{localTime(diff.afterEndAt, timezone)}
+                        {diff.beforeEnergyScore !== undefined && diff.afterEnergyScore !== undefined
+                          ? ` · 精力 ${diff.beforeEnergyScore}→${diff.afterEnergyScore}分`
+                          : diff.afterEnergyScore !== undefined
+                            ? ` · 精力 ${diff.afterEnergyScore}分`
+                            : ""}
                       </span>
                       <small>{diff.reasonLabel}</small>
                     </div>

@@ -24,7 +24,7 @@ async function enter(path = "/login") {
   window.history.replaceState({}, "", path); render(<App />); const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "以游客身份预览" }));
   await waitFor(() => expect(useAuthStore.getState().status).toBe("guest"));
-  await screen.findByText("显示示例日程和精力数据，更改不会保存。", {}, { timeout: 5_000 });
+  await screen.findByText("示例日程和精力数据只读，随手记仅存本机。", {}, { timeout: 5_000 });
   return user;
 }
 
@@ -46,7 +46,7 @@ it("exports local profile samples and audits the guest session without fetch or 
 
 it("enters focus from the glass login card with no fetch or WebSocket and keeps all navigation", async () => {
   await enter(); expect(window.location.pathname).toBe("/focus");
-  expect(await screen.findByText("显示示例日程和精力数据，更改不会保存。")).toBeTruthy(); expect(await screen.findByRole("heading", { name: "演示 · 深度专注" })).toBeTruthy();
+  expect(await screen.findByText("示例日程和精力数据只读，随手记仅存本机。")).toBeTruthy(); expect(await screen.findByRole("heading", { name: "演示 · 深度专注" })).toBeTruthy();
   expect(screen.getByText("游客")).toBeTruthy();
   expect(screen.getByRole("button", { name: "登录或注册" })).toBeTruthy(); expect(screen.getByRole("button", { name: "退出预览" })).toBeTruthy();
   expect(screen.getByRole("navigation", { name: "主导航" }).querySelectorAll("a")).toHaveLength(9);
@@ -77,7 +77,7 @@ it("renders energy, calendar and all three team privacy projections through the 
 
 it("browses review periods and replay trends through the local guest boundary without fetch or WebSocket", async () => {
   const user = await enter("/review");
-  expect(await screen.findByRole("heading", { name: "复盘" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "智能复盘" })).toBeTruthy();
   expect(await screen.findByText("平均精力")).toBeTruthy();
   expect(await screen.findByRole("heading", { name: "周期精力走势" })).toBeTruthy();
   expect((await screen.findAllByText(/回放测试/)).length).toBeGreaterThan(0);
@@ -140,7 +140,7 @@ it("opens a dismissible real-account modal and clears guest identity, storage an
   await user.type(within(dialog).getByLabelText("邮箱地址"), realUser.email); await user.type(within(dialog).getByLabelText("密码", { exact: true }), "Valid-Password-1");
   await user.click(within(dialog).getByRole("button", { name: "登录并进入工作台" }));
   await waitFor(() => expect(useAuthStore.getState().user?.id).toBe("actual-user"));
-  expect(sessionStorage.getItem("shixu:guest-preview")).toBeNull(); expect(screen.queryByText("显示示例日程和精力数据，更改不会保存。")).toBeNull();
+  expect(sessionStorage.getItem("shixu:guest-preview")).toBeNull(); expect(screen.queryByText("示例日程和精力数据只读，随手记仅存本机。")).toBeNull();
   await waitFor(() => expect(screen.queryByText("演示 · 深度专注")).toBeNull());
   expect(await screen.findByRole("link", { name: /去安排第一段专注/ })).toBeTruthy();
   expect(fetcher.mock.calls.some(([request]) => (request as Request).headers.get("Authorization") === "Bearer actual-token")).toBe(true);
@@ -148,7 +148,7 @@ it("opens a dismissible real-account modal and clears guest identity, storage an
 
 it("restores a guest reload without refresh and lets Esc dismiss direct auth routes", async () => {
   sessionStorage.setItem("shixu:guest-preview", "1"); useAuthStore.setState({ status: "unknown", user: null }); window.history.replaceState({}, "", "/focus"); render(<App />);
-  expect(await screen.findByText("显示示例日程和精力数据，更改不会保存。")).toBeTruthy(); expect(fetcher).not.toHaveBeenCalled();
+  expect(await screen.findByText("示例日程和精力数据只读，随手记仅存本机。")).toBeTruthy(); expect(fetcher).not.toHaveBeenCalled();
   act(() => { window.history.pushState({ usr: { from: "/calendar?view=week" } }, "", "/register"); window.dispatchEvent(new PopStateEvent("popstate")); });
   await screen.findByRole("dialog", { name: "登录正式账号" }); await userEvent.setup().keyboard("{Escape}");
   await waitFor(() => expect(window.location.pathname).toBe("/calendar")); expect(window.location.search).toBe("?view=week"); expect(useAuthStore.getState().status).toBe("guest");
@@ -179,5 +179,27 @@ it("preserves a safe deep link when entering guest preview and exits to a clean 
   await user.click(screen.getByRole("button", { name: "退出预览" }));
   expect(await screen.findByRole("button", { name: "以游客身份预览" })).toBeTruthy(); expect(window.location.pathname).toBe("/login");
   expect(useAuthStore.getState()).toMatchObject({ status: "unauthenticated", user: null, accessToken: null }); expect(sessionStorage.getItem("shixu:guest-preview")).toBeNull();
-  expect(screen.queryByText("显示示例日程和精力数据，更改不会保存。")).toBeNull(); expect(fetcher).not.toHaveBeenCalled();
+  expect(screen.queryByText("示例日程和精力数据只读，随手记仅存本机。")).toBeNull(); expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("keeps a guest calendar draft through account sign-in without submitting it", async () => {
+  const user = await enter("/calendar?new=1");
+  const field = await screen.findByLabelText("日程标题");
+  await user.type(field, "校对周报");
+  await user.click(screen.getByRole("button", { name: "登录后保存" }));
+  const dialog = await screen.findByRole("dialog", { name: "登录正式账号" });
+  const account = { id: "draft-owner", displayName: "日程测试", email: "draft@example.com", timezone: "Asia/Shanghai", themeMode: "light" };
+  fetcher.mockImplementation(async (request: Request) => {
+    const path = new URL(request.url).pathname;
+    const result = path.endsWith("/auth/login") ? { user: account, accessToken: "fixture" }
+      : path.endsWith("/schedule/items") ? { items: [], baselineLocalDay: "2026-11-30", baselineVersion: "current" }
+      : path.endsWith("/rescue/history") ? { snapshots: [] } : {};
+    return new Response(JSON.stringify(result), { status: path.endsWith("/energy/today") ? 503 : 200, headers: { "Content-Type": "application/json" } });
+  });
+  await user.type(within(dialog).getByLabelText("邮箱地址"), account.email);
+  await user.type(within(dialog).getByLabelText("密码", { exact: true }), "Valid-Password-1");
+  await user.click(within(dialog).getByRole("button", { name: "登录并进入工作台" }));
+  await screen.findByText(/已恢复预览时填写的草稿/);
+  expect((screen.getByLabelText("日程标题") as HTMLTextAreaElement).value).toBe("校对周报");
+  expect(fetcher.mock.calls.some(([request]) => request.method === "POST" && request.url.endsWith("/schedule/items"))).toBe(false);
 });

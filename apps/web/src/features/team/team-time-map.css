@@ -1,8 +1,16 @@
 @layer components {
   .team-time-map { min-width: 0; padding: 0 22px 20px; }
+  .team-map-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 14px; margin-bottom: 12px; }
+  .team-map-mode-switch, .team-avail-range-switch { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--rc-line); background: var(--rc-surface-container-low); }
+  .team-map-mode-switch > button, .team-avail-range-switch > button { min-height: 30px; padding: 4px 12px; border-radius: 7px; font-size: 12px; font-weight: 500; color: var(--rc-on-surface-variant); white-space: nowrap; transition: background-color 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out; }
+  .team-map-mode-switch > button:hover, .team-avail-range-switch > button:hover { color: var(--rc-on-surface); }
+  .team-map-mode-switch > button.is-active, .team-avail-range-switch > button.is-active { background: var(--rc-surface-container-lowest); color: var(--rc-primary); font-weight: 600; box-shadow: 0 1px 2px rgba(13, 59, 59, 0.08), inset 0 0 0 1px color-mix(in srgb, var(--rc-primary) 12%, transparent); }
+  .team-map-mode-switch > button:active:not(:disabled), .team-avail-range-switch > button:active:not(:disabled), .team-avail-bar-btn:active:not(:disabled) { transform: scale(0.96); }
+  .team-map-mode-switch > button:focus-visible, .team-avail-range-switch > button:focus-visible, .team-avail-bar-btn:focus-visible { outline: 2px solid var(--rc-primary); outline-offset: 2px; }
+
   .team-map-legend { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 15px; color: var(--rc-on-surface-variant); font-size: 12px; }
   .team-map-legend > span { display: inline-flex; align-items: center; gap: 5px; }
-  .team-map-legend i { width: 9px; height: 9px; border-radius: 3px; }
+  .team-map-legend i { width: 10px; height: 10px; border-radius: 3px; }
   .team-map-legend .busy { background: var(--rc-secondary-fixed); border: 1px solid var(--rc-secondary); }
   .team-map-legend .focus_shield { background: var(--rc-primary-container); border: 1px solid var(--rc-primary); }
   .team-map-legend .soft_busy { background: var(--rc-surface-container-highest); border: 1px solid var(--rc-outline); }
@@ -10,7 +18,7 @@
   html.dark .team-map-legend .focus_shield { background: var(--rc-primary); border-color: var(--rc-primary); }
   html.dark .team-map-legend .soft_busy { background: var(--rc-outline); border-color: var(--rc-outline); }
   html.dark .team-map-slot.busy { background: color-mix(in srgb, var(--rc-energy-steady) 16%, var(--rc-surface-container-lowest)); border-color: var(--rc-energy-steady); color: var(--rc-on-surface); }
-  .team-map-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 8px; border: 1px solid var(--rc-line); }
+  .team-map-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 8px; border: 1px solid var(--rc-outline-variant); }
   .team-map-table { table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px; }
   .team-map-table th, .team-map-table td { padding: 0; text-align: left; font-weight: 400; border-bottom: 1px solid var(--rc-line); }
   .team-map-table tbody tr:last-child > * { border-bottom: 0; }
@@ -20,8 +28,8 @@
   .team-map-axis { height: 60px; position: relative; color: var(--rc-on-surface-variant); }
   .team-map-axis > time, .team-map-axis-btn { position: absolute; bottom: 8px; transform: translateX(-50%); font-variant-numeric: tabular-nums; }
   .team-map-axis > time.first, .team-map-axis-btn.first { transform: none; padding-left: 4px; }
-  .team-map-axis > time.last, .team-map-axis-btn.last { transform: translateX(-100%); padding-right: 4px; }
-  .team-map-axis-btn { padding: 4px 6px; border-radius: 6px; color: var(--rc-on-surface-variant); transition: background-color 140ms ease, color 140ms ease; }
+  .team-map-axis > time.last, .team-map-axis-btn.last { transform: translateX(-100%); padding-right: 8px; }
+  .team-map-axis-btn { min-height: 44px; padding: 4px 6px; border-radius: 6px; color: var(--rc-on-surface-variant); transition: background-color 140ms ease, color 140ms ease; }
   .team-map-axis-btn:hover, .team-map-axis-btn:focus-visible { background: var(--rc-primary-fixed); color: var(--rc-primary); font-weight: 600; }
   .team-map-legend-hint { margin-left: auto; color: var(--rc-outline); }
   .team-map-track { position: relative; min-height: 54px; background-image: linear-gradient(to right, var(--rc-line) 1px, transparent 1px); }
@@ -38,6 +46,81 @@
   .team-map-no-slots { position: sticky; left: 148px; display: inline-block; padding: 19px 12px; color: var(--rc-on-surface-variant); }
   .team-map-note { margin-top: 13px; font-size: 12px; color: var(--rc-on-surface-variant); line-height: 1.8; }
   .team-map-empty { padding: 0 22px 24px; font-size: 12px; color: var(--rc-on-surface-variant); }
+
+  /* Availability headcount view */
+  .team-avail-view { min-width: 0; display: grid; gap: 12px; }
+  .team-avail-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; font-size: 12px; color: var(--rc-on-surface-variant); }
+  .team-avail-legend { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .team-avail-legend > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .team-avail-legend i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .team-avail-legend i.tier-all { background: var(--rc-primary); }
+  .team-avail-legend i.tier-high { background: color-mix(in srgb, var(--rc-primary) 52%, var(--rc-surface-container-highest)); }
+  .team-avail-legend i.tier-low { background: #d97706; }
+  .team-avail-legend i.tier-none { background: var(--rc-outline-variant); border: 1px solid var(--rc-outline); }
+  html.dark .team-avail-legend i.tier-all { background: #2dd4bf; }
+  html.dark .team-avail-legend i.tier-high { background: color-mix(in srgb, #2dd4bf 55%, var(--rc-surface-container-highest)); }
+  html.dark .team-avail-legend i.tier-low { background: #f59e0b; }
+  html.dark .team-avail-legend i.tier-none { background: #3f4f52; border-color: #64787c; }
+
+  .team-avail-summary { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: var(--rc-on-surface-variant); font-size: 12px; }
+  .team-avail-summary strong { color: var(--rc-on-surface); font-weight: 600; }
+
+  .team-avail-scroll { overflow-x: auto; overscroll-behavior-x: contain; border-radius: 10px; border: 1px solid var(--rc-outline-variant); background: var(--rc-surface-container-lowest); padding: 14px 14px 10px; }
+  .team-avail-chart { display: flex; align-items: stretch; justify-content: space-between; gap: 6px; width: 100%; min-width: max-content; }
+  .team-avail-hour { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .team-avail-hour-bars { display: flex; align-items: flex-end; gap: 2px; height: 118px; padding-bottom: 4px; border-bottom: 1px solid var(--rc-line); }
+  .team-avail-bar-btn { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; width: 22px; height: 100%; padding: 5px 1px 2px; border-radius: 6px; cursor: pointer; transition: background-color 140ms ease-out, box-shadow 140ms ease-out, transform 140ms ease-out; }
+  .team-avail-bar-btn:hover { background: color-mix(in srgb, var(--rc-primary) 7%, transparent); }
+  .team-avail-bar-btn.is-selected { background: color-mix(in srgb, var(--rc-primary) 12%, transparent); box-shadow: inset 0 0 0 1.5px var(--rc-primary); }
+  .team-avail-count { font-size: 12px; line-height: 1; font-weight: 600; color: var(--rc-on-surface-variant); }
+  .team-avail-bar-btn.tier-all .team-avail-count { color: var(--rc-primary); }
+  .team-avail-bar-btn.tier-none .team-avail-count { color: var(--rc-outline); }
+  .team-avail-track { display: flex; align-items: flex-end; width: 14px; height: 84px; border-radius: 4px; background: var(--rc-surface-container-low); overflow: hidden; }
+  .team-avail-fill { display: block; width: 100%; height: 100%; border-radius: 4px 4px 0 0; transform-origin: bottom; transition: transform 220ms var(--rc-ease); }
+  .team-avail-bar-btn.tier-all .team-avail-fill { background: var(--rc-primary); }
+  .team-avail-bar-btn.tier-high .team-avail-fill { background: color-mix(in srgb, var(--rc-primary) 58%, var(--rc-surface-container-highest)); }
+  .team-avail-bar-btn.tier-low .team-avail-fill { background: #d97706; }
+  .team-avail-bar-btn.tier-none .team-avail-fill { background: var(--rc-outline-variant); }
+  html.dark .team-avail-bar-btn.tier-all .team-avail-count { color: #5eead4; }
+  html.dark .team-avail-bar-btn.tier-all .team-avail-fill { background: #2dd4bf; }
+  html.dark .team-avail-bar-btn.tier-high .team-avail-fill { background: color-mix(in srgb, #2dd4bf 58%, var(--rc-surface-container-highest)); }
+  html.dark .team-avail-bar-btn.tier-low .team-avail-fill { background: #f59e0b; }
+  html.dark .team-avail-bar-btn.tier-none .team-avail-fill { background: #46585c; }
+  .team-avail-hour-label { font-size: 12px; color: var(--rc-on-surface-variant); line-height: 1.2; white-space: nowrap; }
+
+  .team-avail-detail { display: grid; gap: 12px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--rc-line); background: var(--rc-surface-container-low); }
+  .team-avail-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .team-avail-detail-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .team-avail-detail-title > strong { font-size: 14px; font-weight: 600; color: var(--rc-on-surface); }
+  .team-avail-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid transparent; }
+  .team-avail-badge.tier-all { background: color-mix(in srgb, var(--rc-primary) 12%, transparent); color: var(--rc-primary); border-color: color-mix(in srgb, var(--rc-primary) 24%, transparent); }
+  .team-avail-badge.tier-high { background: color-mix(in srgb, var(--rc-primary) 7%, transparent); color: var(--rc-on-surface); border-color: var(--rc-line); }
+  .team-avail-badge.tier-low { background: color-mix(in srgb, #d97706 12%, transparent); color: #92400e; border-color: color-mix(in srgb, #d97706 28%, transparent); }
+  .team-avail-badge.tier-none { background: var(--rc-surface-container-highest); color: var(--rc-on-surface-variant); border-color: var(--rc-outline-variant); }
+  html.dark .team-avail-badge.tier-all { color: #5eead4; background: color-mix(in srgb, #2dd4bf 16%, transparent); border-color: color-mix(in srgb, #2dd4bf 32%, transparent); }
+  html.dark .team-avail-badge.tier-low { color: #fde68a; background: color-mix(in srgb, #f59e0b 18%, transparent); border-color: color-mix(in srgb, #f59e0b 35%, transparent); }
+
+  .team-avail-groups { display: grid; gap: 8px; }
+  .team-avail-group { display: flex; align-items: baseline; gap: 8px 10px; flex-wrap: wrap; }
+  .team-avail-group-label { min-width: 96px; font-size: 12px; color: var(--rc-on-surface-variant); flex: none; }
+  .team-avail-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+  .team-avail-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 12px; background: var(--rc-surface-container-lowest); border: 1px solid var(--rc-line); color: var(--rc-on-surface); }
+  .team-avail-chip i { width: 7px; height: 7px; border-radius: 999px; flex: none; }
+  .group-free .team-avail-chip i { background: var(--rc-primary); }
+  .group-soft .team-avail-chip i { background: var(--rc-outline); }
+  .group-shield .team-avail-chip i { background: var(--rc-primary-container); }
+  .group-busy .team-avail-chip i { background: #d97706; }
+  html.dark .group-free .team-avail-chip i { background: #2dd4bf; }
+  html.dark .group-busy .team-avail-chip i { background: #f59e0b; }
 }
 @container (max-width: 58px) { .team-map-slot svg, .team-map-slot time { display: none; } }
-@media (max-width: 779px) { .team-time-map { padding: 0 16px 18px; } }
+@media (max-width: 779px) {
+  .team-time-map { padding: 0 16px 18px; }
+  .team-map-mode-switch > button, .team-avail-range-switch > button { min-height: 36px; padding-inline: 10px; }
+  .team-avail-detail { padding: 12px; }
+  .team-avail-group { flex-direction: column; gap: 5px; }
+  .team-avail-group-label { min-width: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .team-map-mode-switch > button, .team-avail-range-switch > button, .team-avail-bar-btn, .team-avail-fill { transition: none; transform: none; }
+}

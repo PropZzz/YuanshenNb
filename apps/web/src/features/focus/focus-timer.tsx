@@ -28,7 +28,7 @@ export const FocusTimer = memo(function FocusTimer(props: Timing & { total: numb
     return () => unregisterFocusTimerMount();
   }, []);
   useEffect(() => {
-    originalTitle.current = document.title || "时序智配 · Temporal Intelligence Scheduler";
+    originalTitle.current = document.title || "时序智配";
     return () => { document.title = originalTitle.current; };
   }, []);
   useEffect(() => {

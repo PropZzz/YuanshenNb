@@ -151,7 +151,7 @@ internal fun ReviewCompletionCard(schedule: ReviewScheduleSummary) {
 internal fun ReviewEnergyCard(energy: ReviewEnergySummary, window: ReviewWindow) {
     ReviewCard("精力趋势") {
         if (energy.daily.isEmpty()) {
-            ReviewNote("这段时间还没有精力记录。")
+            ReviewNote("这段时间还没有精力记录。到「精力」页查看数据来源或刷新记录。")
         } else {
             Row(
                 Modifier.fillMaxWidth(),
@@ -403,7 +403,7 @@ internal fun ReviewScheduleCard(schedule: ReviewScheduleSummary) {
 internal fun ReviewRescueCard(rescue: ReviewRescueSummary) {
     ReviewCard("救援记录") {
         if (rescue.totalCount == 0L) {
-            ReviewNote("本周期暂无救援记录。")
+            ReviewNote("本周期没有调整记录。遇到临时任务时，可在日历中预览救援方案。")
         } else {
             ReviewNote(
                 "共 ${rescue.totalCount} 次 · 生效 ${rescue.appliedCount} 次 · 撤销 ${rescue.revertedCount} 次"

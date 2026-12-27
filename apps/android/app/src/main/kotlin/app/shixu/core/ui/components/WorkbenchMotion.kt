@@ -96,7 +96,7 @@ internal fun <T> WorkbenchSegments(
     BoxWithConstraints(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
+            .heightIn(min = 48.dp)
             .clip(shape)
             .background(track)
             .border(0.75.dp, glass.hairline, shape)
@@ -153,7 +153,7 @@ internal fun <T> WorkbenchSegments(
                 Box(
                     modifier =
                         Modifier.weight(1f)
-                            .heightIn(min = 46.dp)
+                            .heightIn(min = 48.dp)
                             .liquidPressScale(
                                 enabled = !selected,
                                 interactionSource = interactionSource,

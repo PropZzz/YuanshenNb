@@ -136,3 +136,12 @@ export function initThemeListener(): () => void {
   mediaQuery.addListener(onChange);
   return () => mediaQuery.removeListener(onChange);
 }
+
+// Run even when the calendar bundle was never opened after a reload.
+export const calendarUndoKey = "shixu:calendar-undo:v1";
+useAuthStore.subscribe((next, prev) => {
+  if (next.status === "guest" || next.status === "unauthenticated" ||
+      (prev.status === "authenticated" && next.sessionEpoch !== prev.sessionEpoch)) {
+    try { sessionStorage.removeItem(calendarUndoKey); } catch { /* Tab storage may be unavailable. */ }
+  }
+});

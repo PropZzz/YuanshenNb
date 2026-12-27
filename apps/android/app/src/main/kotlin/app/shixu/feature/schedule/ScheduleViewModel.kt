@@ -10,6 +10,7 @@ import app.shixu.core.data.ScheduleFlushResult
 import app.shixu.core.data.ScheduleRepository
 import app.shixu.core.data.ScheduleWriteResult
 import app.shixu.core.database.PendingScheduleMutationEntity
+import app.shixu.core.data.ScheduleRemoval
 import app.shixu.core.network.ApiResult
 import app.shixu.core.network.ConnectivityObserver
 import app.shixu.core.network.ErrorMessageMapper
@@ -17,7 +18,9 @@ import app.shixu.core.network.ShixuWebSocketManager
 import app.shixu.core.network.WsEvent
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.CreateScheduleItemRequest
+import app.shixu.core.network.generated.models.EnergyTier
 import app.shixu.core.network.generated.models.EnergyTodayResponse
+import app.shixu.core.network.generated.models.RescueAIAnalysisDTO
 import app.shixu.core.network.generated.models.ErrorCode
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.RescueOptionPlan
@@ -88,6 +91,10 @@ data class RescueSheetState(
     val urgentCognitiveLoad: CognitiveLoad = CognitiveLoad.high,
     val urgentDeadlineMinuteOfDay: Int = 20 * 60,
     val urgentDeadlineDayOffset: Int = 0,
+    val includeAiAnalysis: Boolean = true,
+    val currentEnergyScore: Int? = null,
+    val currentEnergyTier: EnergyTier? = null,
+    val aiAnalysis: RescueAIAnalysisDTO? = null,
     val isPreviewLoading: Boolean = false,
     val isApplying: Boolean = false,
     val previewBaselineVersion: String? = null,
@@ -171,6 +178,9 @@ class ScheduleViewModel @Inject constructor(
 
     private val selectionFlow = MutableStateFlow(Selection(view = preferredDayView()))
     private val showEnergyOverlayFlow = MutableStateFlow(display.showEnergy)
+    private val restoring = MutableStateFlow<UUID?>(null)
+    val restoringItem = restoring.asStateFlow()
+
     private val feedbackFlow = MutableStateFlow<CalendarFeedback?>(null)
     private val editorFlow = MutableStateFlow<ScheduleEditorState?>(null)
     private val rescueFlow = MutableStateFlow(RescueSheetState())
@@ -183,6 +193,19 @@ class ScheduleViewModel @Inject constructor(
     private val userIdFlow = authRepository.sessionState
         .map { (it as? AppSessionState.Authenticated)?.user?.id }
         .distinctUntilChanged()
+
+    val recentlyRemoved = userIdFlow.flatMapLatest { owner ->
+        if (owner == null) flowOf(emptyList()) else scheduleRepository.observeRemovals(owner)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), emptyList())
+
+    val undoStorageWarning = scheduleRepository.undoStorageWarning
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), false)
+
+    fun dismissUndoStorageWarning() = scheduleRepository.dismissUndoStorageWarning()
+
+    suspend fun pruneRemovals() = scheduleRepository.forgetRemoval()
+
+    fun undoClockMillis() = clock().toEpochMilli()
 
     private val cachedRecordsFlow = userIdFlow.flatMapLatest { userId ->
         if (userId == null) flowOf(emptyList()) else scheduleRepository.observeCachedRecordsForUser(userId)
@@ -303,6 +326,7 @@ class ScheduleViewModel @Inject constructor(
                     selectionFlow.value = Selection(view = preferredDayView())
                     feedbackFlow.value = null
                     editorFlow.value = null
+                    restoring.value = null
                     widgetSelection.value = null
                     rescueFlow.value = RescueSheetState()
                 }
@@ -741,13 +765,15 @@ class ScheduleViewModel @Inject constructor(
             when (val res = scheduleRepository.deleteItemOfflineFirst(existing)) {
                 is ScheduleWriteResult.Synced -> {
                     editorFlow.value = null
-                    feedbackFlow.value = CalendarFeedback("已取消日程并同步")
+                    if (owns(existing)) {
+                        feedbackFlow.value = CalendarFeedback("删除已同步")
+                    }
                     energyRepository.fetchTodayEnergy()
                 }
 
                 is ScheduleWriteResult.QueuedOffline -> {
                     editorFlow.value = null
-                    feedbackFlow.value = CalendarFeedback("已本地取消，联网后自动同步")
+                    feedbackFlow.value = CalendarFeedback(if (res.localItem == null) "已撤回尚未上传的新日程" else "删除待同步，可在最近删除中撤销")
                 }
 
                 is ScheduleWriteResult.HttpFailure -> {
@@ -757,6 +783,76 @@ class ScheduleViewModel @Inject constructor(
                 is ScheduleWriteResult.UnexpectedFailure -> {
                     editorFlow.update { it?.copy(isSaving = false, errorMessage = res.message) }
                 }
+            }
+        }
+    }
+
+    private fun owns(item: ScheduleItemDTO) =
+        (authRepository.sessionState.value as? AppSessionState.Authenticated)?.user?.id == item.userId
+
+    fun forgetRemoval(entry: ScheduleRemoval) {
+        if (owns(entry.item) && entry.pendingId == null) viewModelScope.launch { scheduleRepository.forgetRemoval(entry) }
+    }
+
+    fun restoreRemoval(entry: ScheduleRemoval) {
+        val item = entry.item
+        if (!owns(item) || entry !in recentlyRemoved.value || !restoring.compareAndSet(null, item.id)) return
+        viewModelScope.launch {
+            try {
+                if (entry.pendingId != null) {
+                    val restored = scheduleRepository.undoQueuedRemoval(entry)
+                    if (owns(item)) feedbackFlow.value = if (restored) CalendarFeedback("已撤销本机删除")
+                        else CalendarFeedback("同步状态已变化，请核对最近删除记录后重试。", true)
+                    return@launch
+                }
+                if (!scheduleRepository.hasReceipt(entry)) {
+                    feedbackFlow.value = CalendarFeedback("记录已过期或失效，未更改日程。", true)
+                    pruneRemovals()
+                    return@launch
+                }
+                val result = scheduleRepository.listCalendarItems(
+                    item.startAt, item.startAt.plusMinutes(1), includeCancelled = true,
+                )
+                if (!owns(item) || !scheduleRepository.hasReceipt(entry)) {
+                    if (owns(item)) feedbackFlow.value = CalendarFeedback("撤销期限已过，未更改日程。", true)
+                    pruneRemovals()
+                    return@launch
+                }
+                if (result !is ApiResult.Success) {
+                    feedbackFlow.value = CalendarFeedback("暂时无法核对云端日程。联网后可再次撤销删除。", true)
+                    return@launch
+                }
+                val current = result.data.items.firstOrNull { it.id == item.id }
+                if (current != null && owns(current) && current.meetingProposalId == null && current.status != ScheduleStatus.cancelled) {
+                    forgetRemoval(entry)
+                    feedbackFlow.value = CalendarFeedback("日程已在其他设备恢复，正在刷新")
+                    refresh()
+                    return@launch
+                }
+                if (current == null || !canRestoreRemoval(item, current)) {
+                    feedbackFlow.value = CalendarFeedback("原日程已变化，未覆盖云端内容。请刷新日历核对。", true)
+                    return@launch
+                }
+                val saved = scheduleRepository.updateItem(
+                    item.id, UpdateScheduleItemRequest(status = item.status),
+                    expectedUpdatedAt = current.updatedAt, requireConflictFree = true,
+                )
+                if (!owns(item)) return@launch
+                when (saved) {
+                    is ApiResult.Success -> {
+                        forgetRemoval(entry)
+                        feedbackFlow.value = CalendarFeedback("已恢复「${item.title}」及原来的完成状态")
+                        refresh()
+                    }
+                    is ApiResult.HttpError -> feedbackFlow.value = CalendarFeedback(
+                        ErrorMessageMapper.messageFor(saved) + "。请核对原时段后重试。", true,
+                    )
+                    is ApiResult.NetworkError -> feedbackFlow.value = CalendarFeedback(
+                        "恢复结果尚未确认。联网后再次撤销会先核对云端状态。", true,
+                    )
+                }
+            } finally {
+                restoring.compareAndSet(item.id, null)
             }
         }
     }
@@ -834,16 +930,26 @@ class ScheduleViewModel @Inject constructor(
 
         viewModelScope.launch {
             rescueFlow.update { it.copy(isPreviewLoading = true, errorMessage = null, successMessage = null) }
-            when (val res = scheduleRepository.previewRescueOptions(day, state.triggerReason, urgentTask)) {
+            when (val res = scheduleRepository.previewRescueOptions(
+                day = day,
+                triggerReason = state.triggerReason,
+                urgentTask = urgentTask,
+                includeAiAnalysis = if (state.includeAiAnalysis) null else false,
+            )) {
                 is ApiResult.Success -> {
                     val options = res.data.options
-                    val chosen = options.firstOrNull { it.strategy == state.selectedStrategy }?.strategy
+                    val chosen = options.firstOrNull { it.recommended && it.feasible }?.strategy
+                        ?: options.firstOrNull { it.feasible }?.strategy
+                        ?: options.firstOrNull { it.strategy == state.selectedStrategy }?.strategy
                         ?: options.firstOrNull()?.strategy
                         ?: RescueStrategy.protect_recovery
                     rescueFlow.update {
                         it.copy(
                             isPreviewLoading = false,
                             previewBaselineVersion = res.data.baselineVersion,
+                            currentEnergyScore = res.data.currentEnergyScore?.toInt(),
+                            currentEnergyTier = res.data.currentEnergyTier,
+                            aiAnalysis = res.data.aiAnalysis,
                             options = options,
                             selectedStrategy = chosen,
                         )
@@ -1010,3 +1116,11 @@ class ScheduleViewModel @Inject constructor(
         )
     }
 }
+
+// Only the status is restored. A calendar refresh may normalize the UTC offset.
+internal fun canRestoreRemoval(before: ScheduleItemDTO, current: ScheduleItemDTO): Boolean =
+    before.userId == current.userId && before.id == current.id &&
+        before.meetingProposalId == null && current.meetingProposalId == null &&
+        before.status != ScheduleStatus.cancelled && current.status == ScheduleStatus.cancelled &&
+        before.title == current.title && before.startAt.isEqual(current.startAt) &&
+        before.endAt.isEqual(current.endAt) && current.updatedAt.isEqual(before.updatedAt)

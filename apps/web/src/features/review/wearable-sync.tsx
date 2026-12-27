@@ -38,8 +38,8 @@ export function IndependentAppSync({ embedded = false }: { embedded?: boolean })
         <div><dt>最近测试导入</dt><dd>{wearable.latestReplaySeedAt ? <time dateTime={wearable.latestReplaySeedAt}>{exactTime(wearable.latestReplaySeedAt, data.timezone)}</time> : "尚无测试记录"}</dd></div>
         <div><dt>网页连接</dt><dd>{guest ? "游客预览 · 未连接" : connectionLabels[connection]}</dd></div>
       </dl>
-      <p className="wearable-sync-period">记录日期 {data.from} ~ {data.to}（含首尾日）· {data.timezone}，同步时间以最近一次为准。</p>
+      <p className="wearable-sync-period">{data.from} 至 {data.to} · {data.timezone}</p>
     </> : <p className="wearable-sync-period">尚未返回穿戴同步摘要，请刷新重试。</p>}
-    <p className="wearable-sync-boundary">同步时间表示最近收到穿戴数据的时间，网页连接状态仅供检查使用，均不代表设备当前在线。</p>
+    <p className="wearable-sync-boundary">最近同步时间和网页连接状态均不代表设备当前在线。</p>
   </section>;
 }

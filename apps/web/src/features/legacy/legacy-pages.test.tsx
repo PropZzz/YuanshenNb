@@ -87,7 +87,10 @@ describe("restored microtask workspace", () => {
   it("opens the breakdown entry from a route and saves only manually entered steps", async () => {
     vi.stubGlobal("crypto", {});
     mount(<MicrotasksPage />, "/microtask-entry"); const user = userEvent.setup(), drawer = screen.getByRole("dialog");
-    expect(within(drawer).getByText(/请手动填写或导入步骤/)).toBeTruthy();
+    const save = within(drawer).getByRole("button", { name: "保存微任务" }) as HTMLButtonElement;
+    expect(save.closest(".dialog-footer")).toBeTruthy();
+    expect(save.form).toBe(within(drawer).getByLabelText("步骤 1 标题").closest("form"));
+    expect(within(drawer).getByLabelText(/导入多行清单/)).toBeTruthy();
     await user.type(within(drawer).getByLabelText("原始任务或清单"), "完成接口核验");
     await user.type(within(drawer).getByLabelText("步骤 1 标题"), "核验失败返回");
     await user.click(within(drawer).getByRole("button", { name: "添加步骤" }));
@@ -117,13 +120,11 @@ describe("restored microtask workspace", () => {
 });
 
 describe("local goals and data", () => {
-  it("focuses on manual goals and calendar guidance without the unavailable decomposition drawer", () => {
+  it("focuses on manual goals and calendar guidance when no goals exist for decomposition", () => {
     mount(<GoalsPage />, "/goals?panel=decompose");
     expect(screen.getByRole("button", { name: "新建目标" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "打开智能日历" }).getAttribute("href")).toBe("/calendar");
     expect(screen.getByText(/步骤确定后，前往日历选择时间/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: "打开智能日历" }).getAttribute("href")).toBe("/calendar");
-    expect(screen.queryByRole("button", { name: /一键自动拆解|开始自动拆解|查看接入说明/ })).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("saves user-defined goals without an invented algorithm or sample milestones", async () => {
@@ -261,8 +262,16 @@ describe("service and reserved capabilities", () => {
   it("supports batch delete confirmation for cloud microtasks", async () => {
     planning.tasks.push({ id: "cloud-delete", userId: "local-user", title: "待删微任务", description: "", durationMinutes: 10, cognitiveLoad: "low", priority: "P2", tags: [], completed: false, completedAt: null, archived: false, goalId: null, createdAt: "2026-12-04T00:00:00Z", updatedAt: "2026-12-04T00:00:00Z" });
     mount(<MicrotasksPage />); const user = userEvent.setup();
+    await screen.findByText("待删微任务");
+    expect(screen.queryByRole("checkbox", { name: "选择微任务：待删微任务" })).toBeNull();
+    await user.click(await screen.findByRole("button", {name: "批量选择"}));
+    expect(screen.queryByRole("button", {name: "完成微任务：待删微任务"})).toBeNull();
     await user.click(await screen.findByRole("checkbox", { name: "选择微任务：待删微任务" }));
-    await user.click(screen.getByRole("button", { name: "批量删除" })); expect(planning.writes).toHaveLength(0);
+    await user.type(screen.getByLabelText("搜索微任务"), "不匹配");
+    expect(screen.getByText(/其中 1 项已被筛选隐藏/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "批量删除" }));
+    expect(screen.getByText("将删除以下任务，删除后无法恢复")).toBeTruthy();
+    expect(screen.getByText("待删微任务")).toBeTruthy(); expect(planning.writes).toHaveLength(0);
     await user.click(screen.getByRole("button", { name: "确认删除" }));
     await waitFor(() => expect(screen.queryByText("待删微任务")).toBeNull());
     expect(planning.tasks).toHaveLength(0); expect(planning.writes[0]).toMatchObject({ method: "DELETE", path: "/api/v1/microtasks/cloud-delete" });

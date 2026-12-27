@@ -26,7 +26,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 @Composable
-internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse: (Long) -> Unit) {
+internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onRefresh: () -> Unit, onUse: (Long) -> Unit) {
     val glass = LocalShixuGlassTokens.current
     val now by
         produceState(Instant.now()) {
@@ -86,9 +86,16 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
                     color = glass.heroOnSurfaceMuted,
                     style = MaterialTheme.typography.labelSmall,
                 )
+            } else if (state.availability.isEmpty()) {
+                Text("还没有空闲时间数据", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "联网刷新成员状态后再测算，或先选择参会成员。",
+                    color = glass.heroOnSurfaceMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             } else {
                 Text(
-                    "${if(state.availability.isEmpty()) "—" else free.toString()} / ${state.activeWorkspace?.memberCount?.toString() ?: "—"} 人",
+                    "$free / ${state.activeWorkspace?.memberCount?.toString() ?: "—"} 人",
                     style =
                         TabularNumeralStyle.copy(
                             fontSize = 38.sp,
@@ -97,8 +104,7 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
                         ),
                 )
                 Text(
-                    if (state.availability.isEmpty()) "暂无成员忙闲数据，联网后刷新团队状态"
-                    else "成员当前空闲 · 测算时自动避开专注保护盾",
+                    "成员当前空闲 · 排会会避开专注保护时段",
                     color = glass.heroOnSurfaceMuted,
                     style = MaterialTheme.typography.labelMedium,
                 )
@@ -141,8 +147,21 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
                             }
                         }
                 }
+                val needsRefresh = best == null && state.availability.isEmpty()
+                if (needsRefresh) {
+                    androidx.compose.material3.TextButton(onClick = onOpenWizard) {
+                        Text("选择参会成员", color = glass.heroOnSurface)
+                    }
+                }
                 Button(
-                    onClick = { if (best == null) onOpenWizard() else onUse(best.rank) },
+                    onClick = {
+                        when {
+                            needsRefresh -> onRefresh()
+                            best == null -> onOpenWizard()
+                            else -> onUse(best.rank)
+                        }
+                    },
+                    enabled = !needsRefresh || !state.isLoading,
                     modifier = Modifier.fillMaxWidth(),
                     shape = CircleShape,
                     colors =
@@ -152,7 +171,7 @@ internal fun TeamWindowHero(state: TeamUiState, onOpenWizard: () -> Unit, onUse:
                         ),
                 ) {
                     Text(
-                        if (best == null) "测算最佳窗口" else "选用此时段",
+                        if (needsRefresh) (if (state.isLoading) "正在刷新…" else "刷新团队状态") else if (best == null) "测算最佳窗口" else "选用此时段",
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1,
                         softWrap = false,
@@ -175,7 +194,7 @@ private fun MemberIntersectionTimeline(
     val day = recommendation?.startAt?.atZoneSameInstant(zone)?.toLocalDate() ?: today
     if (day < today || day > today.plusDays(1)) {
         Text(
-            "推荐日期超出当前忙闲快照，请在排会中核验",
+            "还没有这一天的空闲数据，请在排会前刷新。",
             style = MaterialTheme.typography.labelSmall,
             color = glass.heroOnSurfaceMuted,
         )

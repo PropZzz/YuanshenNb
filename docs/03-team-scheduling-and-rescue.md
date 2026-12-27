@@ -118,19 +118,16 @@ $$\text{Score}(s) = W_{\text{energy}} \cdot F_{\text{energy}}(s) + W_{\text{shie
 
 为彻底杜绝客户端伪造或篡改 `afterItems[]` 进而覆盖用户的 `hard_locked` / `meeting` 日程，个人救援引擎采用**服务端确定性无状态重算协议**：
 
-1. **`options` 预览阶段（纯函数计算，零数据库副作用）**：
-   - 客户端请求 `POST /api/v1/schedule/rescue/options`，提交 `{ day, triggerReason, urgentTask? }`。
-   - 服务端拉取该用户在 `[dayStartUTC, dayStartUTC + 48h)` 内的有效日程，计算 `baselineVersion`（算法见 `docs/01` 4.2.2）。
-   - 调用 `RescueEngine.BuildOptions` 针对三套策略确定性求解。每个方案（`RescueOption`）输出：
-     - `strategy`：`'protect_deadline' | 'protect_recovery' | 'minimize_changes'`
-     - `optionHash`：由 `(baselineVersion, strategy, triggerReason, diffItems)` 计算的确定性 SHA-256 前 16 位 hex 摘要
-     - 对比汇总指标：`feasible`（布尔值，无逾期且满足全部硬约束时为 `true`）、`movedCount`、`deferredCount`、`recoveryMinutes`、`overdueRiskCount`、`summary`
-     - `diffItems`：结构化变更明细数组，每项包含：
-       - `op`：**`'create' | 'move' | 'defer' | 'unchanged'`**（`create` 为新建的紧急任务或自动插入的 `recovery` 恢复缓冲；`move` 为同日内平移；`defer` 为顺延至次日工作窗；`unchanged` 为保持原位）
-       - `itemId?`（新建项为空，既有项为原 UUID）、`title`、`category`、`cognitiveLoad`、`flexibility`
-       - `beforeStartAt?` / `beforeEndAt?`、`afterStartAt` / `afterEndAt`
-       - `reasonCode` 与 `reasonLabel`（如 `reasonCode: "RESCUE_AVOID_FATIGUE"`、`reasonLabel: "避开穿戴疲劳低谷并插入 20m 恢复缓冲"`）
-2. **`apply` 采纳阶段（服务端事务内重算校验，拒绝客户端直传 `afterItems[]`）**：
+1. **`options` 预览阶段（纯函数计算 + 可选大模型诊断，零数据库副作用）**：
+   - 客户端请求 `POST /api/v1/schedule/rescue/options`，提交 `{ day, triggerReason, urgentTask?, includeAiAnalysis? }`（`includeAiAnalysis` 默认 `true`）。
+   - 服务端拉取该用户在 `[dayStartUTC, dayStartUTC + 48h)` 内的有效日程，计算 `baselineVersion`（算法见 `docs/01` 4.2.2），并合并 **Day 1 + Day 2 完整 48 小时精力曲线**、当前实时精力分/档位、过载预警状态与专注保护盾。
+   - 调用 `RescueEngine.BuildOptions` 针对三套策略执行**精力感知多目标求解**（综合 `energyAffinity` 认知负荷×精力匹配、连续高负荷惩罚 `continuousHeavyMinutes`、反碎片化紧凑度 `compactnessScore`、既有未冲突任务稳定性保护、智能恢复缓冲插入与截止期安全性）：
+     - `protect_deadline`：保留未冲突且不延期的弹性日程，优先用精力最优的按期窗口安置紧急任务；若固定专注盾导致紧急任务无法按期完成，才允许协商平移弹性 `focus_shield`（标记 `RESCUE_SHIFT_FOCUS_SHIELD`），绝不移动 `hard_locked`/`meeting`/`in_progress`/`completed`/过往日程。
+     - `protect_recovery`：高负荷任务严格避开 `strained`/`depleted` 窗口；主动将被疲劳区间覆盖的弹性高负荷日程迁移至后续平稳/高峰窗；仅在高负荷后或连续中/高负荷 ≥ 90m 且缺乏足够间隔时插入智能恢复缓冲，避免机械刷屏。
+     - `minimize_changes`：保持 `(movedCount, deferredCount, totalShift)` 词典序主目标不变，并在同代价下以**精力匹配度最大化**作为平局裁决（例如零位移存在多个时段时优先选精力高峰而非午后低谷）。
+   - 每个方案（`RescueOption`）额外输出：`energyMatchScore`（0–100）、`fatigueRiskLevel`（`'low' | 'moderate' | 'high'`）、`recommended`（服务端动态标记综合最优可行方案）、`explanationTags`（结构化解释标签）；每条 `diffItem` 携带 `beforeEnergyScore`、`afterEnergyScore` 与 `afterEnergyTier`。
+   - **大模型策略诊断层（`aiAnalysis`）**：`options` 阶段可通过可选 `RescueAdvisor` 调用用户/系统配置的大模型，基于**已求解的三套确定性方案与当前真实精力快照**生成策略推荐理由、任务建议与调参提示；未配置大模型、请求超时/失败或 `includeAiAnalysis=false` 时自动回退 `source: "algorithm_only"` 的诚实算法诊断。**`optionHash` 仅哈希确定性排程变更，严禁纳入大模型文案**。
+2. **`apply` 采纳阶段（服务端事务内确定性重算校验，绝不调用大模型）**：
    - 客户端请求 `POST /api/v1/schedule/rescue/apply` 时，**只需提交输入参数与所选策略**：
      ```json
      {
@@ -155,3 +152,25 @@ $$\text{Score}(s) = W_{\text{energy}} \cdot F_{\text{energy}}(s) + W_{\text{shie
 3. **`undo` 撤销阶段（带还原冲突检测的原子回滚）**：
    - 客户端调用 `POST /api/v1/schedule/rescue/undo` 提交 `{ snapshotId }`。
    - 服务端在单事务内锁住该用户 `users` 行与 `rescue_snapshots` 行，校验 `status = 'applied'`，并检验 `before_items` 待还原的时间窗是否与快照应用后新产生的 `hard_locked` 或 `meeting` 冲突（冲突返 `409 SNAPSHOT_RESTORE_CONFLICT`）；无冲突则原子恢复 `before_items` 并置 `status = 'reverted', reverted_at = NOW()`。
+
+---
+
+## 4. 目标智能拆解与多日精力自动排程（Goal Decomposition & Auto-Scheduling）
+
+> **对应后端模块**：`services/server/internal/engine/goal_planner.go`、`services/server/internal/planning/decompose.go`  
+> **接口契约**：`POST /api/v1/goals/{id}/decompose/preview`、`POST /api/v1/goals/{id}/decompose/commit`
+
+### 4.1 混合协同架构
+1. **科学拆解层（大模型优先 + 规则回退）**：
+   - 用户选择推进频率（`daily` 每天推进 / `weekly_n` 每周 N 次）、单次时长（15–180 分钟）、排期周期（3–28 天）、偏好时段（`auto` / `morning` / `afternoon` / `evening`）与是否包含周末。
+   - 开启 `useAi` 且已配置大模型时，调用 `aicapture.CompleteJSON` 按渐进阶段与高低认知负荷交替原则拆解出 `milestones`、`scientificPrinciples` 与 `sessions[]`（标记 `source = "llm_hybrid"`）；未配置、超时或格式校验未通过时，自动回退为四阶段科学规则算法（`基础奠基 → 核心攻坚 → 实践深化 → 复盘巩固`，标记 `source = "algorithm_fallback"` 与诚实的 `fallbackReason`）。
+2. **多日精力自动排程引擎（`GoalPlannerEngine.Plan`）**：
+   - 纯 Go 确定性计算，跨 `[startDay, min(startDay + horizonDays - 1, goal.deadline)]` 读取既有日程与逐日精力曲线（Day 1 使用真实 14 日穿戴与心境数据，后续天数基于昼夜节律基线与既有负荷预测）。
+   - **选日阶段**：对 `weekly_n` 模式按 7 天周桶搜索最优日期子集，综合**间隔重复距离**（惩罚 `K <= 4` 时的连续两天扎堆）、**当日既有负荷余量**与**高峰精力匹配**。
+   - **选槽阶段**：以 15 分钟步长在无冲突工作窗内按综合分（45% 认知负荷×精力匹配、20% 恢复缓冲余量、15% 反碎片化紧凑度、10% 偏好时段、10% 专注盾协调）选取最优落位；若无空闲槽则诚实标为未排期并说明原因。
+3. **单事务全链路联动（`commit`）**：
+   - 用户预览勾选确认后，服务端在单一 PostgreSQL 事务中按用户锁原子执行：
+     - **更新目标步骤**：合并新里程碑并保留既有已完成步骤状态；
+     - **生成关联微任务**：批量写入 `microtasks`（绑定 `goal_id`）；
+     - **自动排入智能日历**：冲突校验后写入 `schedule_items`（`presentation.goalId` 绑定目标，`flexibility = 'flexible'`），天然联动**专注计时**、**复盘统计**（按 `goal_id` 聚合专注时长）与**日程救援**。
+   - 提交后定向推送 `planning.updated` 与 `schedule.updated` / `energy.updated` 实时事件刷新多端视图。
