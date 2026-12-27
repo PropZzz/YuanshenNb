@@ -146,3 +146,38 @@ it('closes the topmost filter before collapsing tools and returns focus to the t
   expect(toggle).toHaveFocus();
   expect(writes()).toHaveLength(0);
 });
+
+it('周视图聚合重叠项，键盘可逐项打开，首尾相接的下一项仍独立', async () => {
+  const user = userEvent.setup(), edit = vi.fn();
+  const next = {...item, id:'next', title:'衔接任务', startAt:item.endAt, endAt:'2027-01-31T03:00:00Z'};
+  const rows = Array.from({length:4}, (_,i) => ({...item,id:'event-'+i,title:'任务'+i}));
+  render(<TimeMap days={['2027-01-31','2027-02-01']} items={[...rows,next,{...item,id:'gone',status:'cancelled'}]}
+    timezone="Asia/Shanghai" showEnergy={false} onEdit={edit} onCreate={vi.fn()} onMoveOrResize={vi.fn()}/>);
+  const group = screen.getByRole('button',{name:/4 项重叠日程/});
+  expect(screen.getByRole('button',{name:/衔接任务/})).toBeTruthy();
+  group.focus();
+  await user.keyboard('{Enter}');
+  for (const row of rows) expect(screen.getByRole('button',{name:new RegExp(row.title)})).toBeTruthy();
+  await user.keyboard('{Escape}');
+  await waitFor(()=>expect(group).toHaveFocus());
+  await user.click(group);
+  await user.click(screen.getByRole('button',{name:/任务2/}));
+  expect(edit).toHaveBeenCalledWith(rows[2]);
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  await user.click(group);
+  await user.click(screen.getByText('并排调整时间'));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.getByRole('button',{name:/任务2 09:00/})).toBeTruthy();
+  await user.click(screen.getByText('合并重叠日程'));
+  expect(screen.getByRole('button',{name:/4 项重叠日程/})).toBeTruthy();
+});
+
+it('重叠按钮与相邻短安排共享触控区域时，仍能看到每一项且不误报冲突数', async () => {
+  const early = {...item,endAt:'2027-01-31T01:10:00Z',durationMinutes:10};
+  const next = {...early,id:'next',title:'紧接的短安排',startAt:early.endAt,endAt:'2027-01-31T01:20:00Z'};
+  render(<TimeMap days={['2027-01-31','2027-02-01']} items={[early,{...early,id:'parallel'},next]}
+    timezone="Asia/Shanghai" showEnergy={false} onEdit={vi.fn()} onCreate={vi.fn()}/>);
+  expect(screen.queryByRole('button',{name:/3 项重叠日程/})).toBeNull();
+  await userEvent.setup().click(screen.getByRole('button',{name:/3 项时段安排/}));
+  expect(screen.getByRole('button',{name:/紧接的短安排/})).toBeTruthy();
+});

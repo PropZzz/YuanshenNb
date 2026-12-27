@@ -148,21 +148,11 @@
     overscroll-behavior: contain;
     border-radius: 16px;
     padding: 26px 26px 22px;
-    background: color-mix(in srgb, var(--rc-surface-container-lowest) 96%, transparent);
+    background: var(--rc-porcelain);
     color: var(--rc-on-surface);
-    border: 1px solid var(--rc-outline-variant);
-    box-shadow: 0 20px 56px -16px rgba(10, 38, 38, 0.24);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
+    border: 1px solid var(--rc-detail-rule);
+    box-shadow: var(--rc-menu-shadow);
     outline: none;
-  }
-
-  html.dark .auth-glass-card {
-    background: color-mix(in srgb, var(--rc-surface-container-lowest) 96%, transparent);
-    border: 1px solid var(--rc-outline-variant);
-    box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.72);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
   }
 
   .auth-brand {
@@ -309,16 +299,11 @@
 
   .auth-glass-card .field input {
     min-height: 46px;
-    border-radius: 8px;
-    background: var(--rc-surface-container-lowest);
+    border-radius: 12px;
+    background: var(--rc-detail-inset);
     border: 1px solid var(--rc-outline-variant);
-    font-size: 15px;
+    font-size: 16px;
     color: var(--rc-on-surface);
-  }
-
-  html.dark .auth-glass-card .field input {
-    background: var(--rc-surface-container-low);
-    border-color: var(--rc-outline-variant);
   }
 
   .auth-footer {

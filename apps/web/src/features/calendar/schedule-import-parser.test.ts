@@ -32,3 +32,26 @@ it("marks loaded and in-file duplicates separately from overlap warnings",()=>{
 it.each(["RECURRENCE-ID:20261120T010000Z","EXDATE:20261127T010000Z"])("never imports an unexpanded ICS recurrence exception: %s",rule=>{
  const [row]=parseIcsImport(`BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nSUMMARY:有重复例外的课程\r\nDTSTART:20261120T010000Z\r\nDTEND:20261120T020000Z\r\n${rule}\r\nEND:VEVENT\r\nEND:VCALENDAR`,"Asia/Shanghai");expect(row.payload).toBeUndefined();expect(row.error).toContain("重复规则");
 });
+
+it("导入回拨日的两条同名安排时按实际瞬间区分，缺少偏移时要求核对", () => {
+ const rows = markImportDuplicates(parseJsonImport(JSON.stringify([
+   {title:"值班",startAt:"2026-11-01T01:15:00-04:00",endAt:"2026-11-01T01:45:00-04:00"},
+   {title:"值班",startAt:"2026-11-01T01:15:00-05:00",endAt:"2026-11-01T01:45:00-05:00"},
+   {title:"值班",date:"2026-11-01",start:"01:15",end:"01:45"},
+ ]),"America/New_York"));
+ expect(rows[0].payload?.startAt).toBe("2026-11-01T05:15:00.000Z");
+ expect(rows[1].payload?.startAt).toBe("2026-11-01T06:15:00.000Z");
+ expect(rows[1].duplicate).toBe(false);
+ expect(rows[2].payload).toBeUndefined();
+ expect(rows[2].error).toContain("偏移");
+});
+
+it("ICS 柏林重复钟点选第一次，保留秒，UTC 可指定第二次", () => {
+ const events = [";TZID=Europe/Berlin:20261025T021517", ":20261025T011517Z"];
+ const rows = parseIcsImport(events.map(time => `BEGIN:VEVENT\nSUMMARY:值班\nDTSTART${time}\nDURATION:PT30M\nEND:VEVENT`).join("\n"), "Asia/Shanghai");
+ expect(rows.map(row=>row.payload?.startAt)).toEqual(["2026-10-25T00:15:17.000Z","2026-10-25T01:15:17.000Z"]);
+});
+it.each([["P1D","17"],["PT24H","16"]])("ICS 跨回拨日 %s 按日历日或经过时长计算",(duration,hour)=>{
+ const [row] = parseIcsImport(`BEGIN:VEVENT\nSUMMARY:值班\nDTSTART;TZID=America/New_York:20261031T120000\nDURATION:${duration}\nEND:VEVENT`,"Asia/Shanghai");
+ expect(row.payload?.endAt).toBe(`2026-11-01T${hour}:00:00.000Z`);
+});

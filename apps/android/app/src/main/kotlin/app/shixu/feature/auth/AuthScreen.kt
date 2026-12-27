@@ -1,5 +1,7 @@
 package app.shixu.feature.auth
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -219,8 +221,9 @@ internal fun AuthContent(
                             isError = state.emailError != null,
                             supportingText = state.emailError?.let { err -> { Text(err) } },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
+                            shape = SecondaryFieldShape,
+                            colors = secondaryFieldColors(),
                         )
 
                         if (state.isRegisterMode || state.resetting) {
@@ -233,7 +236,6 @@ internal fun AuthContent(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
                                 trailingIcon = {
                                     androidx.compose.material3.TextButton(
                                         onClick = onSendCode,
@@ -249,6 +251,8 @@ internal fun AuthContent(
                                 },
                                 supportingText = if (state.sentTo == state.email.trim())
                                     ({ Text(if (state.resetting) "若邮箱已注册，请在 5 分钟内输入重置验证码" else "验证码已发送，5 分钟内有效，请查看收件箱或垃圾邮件") }) else null,
+                                shape = SecondaryFieldShape,
+                                colors = secondaryFieldColors(),
                             )
                         }
                         AnimatedVisibility(
@@ -268,8 +272,9 @@ internal fun AuthContent(
                                 isError = state.displayNameError != null,
                                 supportingText =
                                     state.displayNameError?.let { err -> { Text(err) } },
-                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = SecondaryFieldShape,
+                                colors = secondaryFieldColors(),
                             )
                         }
 
@@ -311,8 +316,9 @@ internal fun AuthContent(
                                     )
                                 }
                             },
-                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
+                            shape = SecondaryFieldShape,
+                            colors = secondaryFieldColors(),
                         )
 
                         if (state.resetting) {
@@ -322,7 +328,9 @@ internal fun AuthContent(
                                 enabled = !state.isSubmitting,
                                 visualTransformation = PasswordVisualTransformation(),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(),
+                                 modifier = Modifier.fillMaxWidth(),
+                                shape = SecondaryFieldShape,
+                                colors = secondaryFieldColors(),
                             )
                         }
                         if (!state.errorMessage.isNullOrBlank()) {

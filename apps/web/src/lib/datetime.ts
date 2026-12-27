@@ -1,5 +1,7 @@
+let lastFormatter: { zone: string; format: Intl.DateTimeFormat } | undefined;
 const dateParts = (value: string | number | Date, timeZone: string) => {
-  const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(value));
+  if (lastFormatter?.zone !== timeZone) lastFormatter = { zone: timeZone, format: new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) };
+  const parts = lastFormatter.format.formatToParts(new Date(value));
   return Object.fromEntries(parts.map(part => [part.type, part.value]));
 };
 export function localDate(value: string | number | Date = new Date(), timeZone = "Asia/Shanghai"): string {

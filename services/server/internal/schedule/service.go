@@ -333,9 +333,37 @@ func ToEngine(items []api.ScheduleItemDTO) []engine.ScheduleItemSnapshot {
 	}
 	return out
 }
+
+// ListWithBaseline keeps the visible items and the 48-hour rescue version on
+// one database snapshot, even when a concurrent edit commits between reads.
+func (s *Service) ListWithBaseline(ctx context.Context, user uuid.UUID, from, to time.Time, cancelled bool) (api.ScheduleItemListResponse, error) {
+	var out api.ScheduleItemListResponse
+	opts := pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}
+	err := pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
+		items, err := List(ctx, tx, user, from, to, cancelled)
+		if err != nil {
+			return err
+		}
+		day, version, err := baseline(ctx, tx, user, from)
+		if err != nil {
+			return err
+		}
+		out = api.ScheduleItemListResponse{Items: items, BaselineLocalDay: day, BaselineVersion: version}
+		return nil
+	})
+	if err != nil {
+		return api.ScheduleItemListResponse{}, err
+	}
+	return out, nil
+}
+
 func (s *Service) Baseline(ctx context.Context, user uuid.UUID, at time.Time) (string, string, error) {
+	return baseline(ctx, s.pool, user, at)
+}
+
+func baseline(ctx context.Context, q Querier, user uuid.UUID, at time.Time) (string, string, error) {
 	var zone string
-	if err := s.pool.QueryRow(ctx, "SELECT timezone FROM users WHERE id=$1", user).Scan(&zone); err != nil {
+	if err := q.QueryRow(ctx, "SELECT timezone FROM users WHERE id=$1", user).Scan(&zone); err != nil {
 		return "", "", err
 	}
 	loc, err := time.LoadLocation(zone)
@@ -347,6 +375,6 @@ func (s *Service) Baseline(ctx context.Context, user uuid.UUID, at time.Time) (s
 	if err != nil {
 		return "", "", err
 	}
-	items, err := s.List(ctx, user, from, to, false)
+	items, err := List(ctx, q, user, from, to, false)
 	return day, engine.ComputeBaselineVersion(day, ToEngine(items)), err
 }

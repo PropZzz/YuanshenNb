@@ -253,28 +253,23 @@ internal fun FocusHeroCard(
                                 tint = muted,
                             )
                         }
-                        GlacierDropdownMenu(taskMenu, { taskMenu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("自由专注") },
-                                onClick = {
-                                    onSelectTask(null)
+                        GlacierDropdownMenu(taskMenu, { taskMenu = false }, modifier = Modifier.widthIn(min = 232.dp)) {
+                            app.shixu.core.ui.components.SecondaryChoice("自由专注", "不关联日程", boundTask == null) {
+                                onSelectTask(null)
+                                taskMenu = false
+                            }
+                            todayItems.filter {
+                                it.status != ScheduleStatus.cancelled && it.status != ScheduleStatus.completed
+                            }.forEach { task ->
+                                app.shixu.core.ui.components.SecondaryChoice(
+                                    task.title, ShixuFormatters.formatTimeRange(task.startAt, task.endAt, zoneId) +
+                                        " · " + ShixuFormatters.cognitiveLoadLabel(task.cognitiveLoad),
+                                    boundTask?.id == task.id,
+                                ) {
+                                    onSelectTask(task.id)
                                     taskMenu = false
-                                },
-                            )
-                            todayItems
-                                .filter {
-                                    it.status != ScheduleStatus.cancelled &&
-                                        it.status != ScheduleStatus.completed
                                 }
-                                .forEach { task ->
-                                    DropdownMenuItem(
-                                        text = { Text(task.title) },
-                                        onClick = {
-                                            onSelectTask(task.id)
-                                            taskMenu = false
-                                        },
-                                    )
-                                }
+                            }
                         }
                     }
                     boundTask?.let {

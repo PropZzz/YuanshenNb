@@ -6,7 +6,7 @@ export type SectionTimes=Record<string,{start:string;end:string}>;
 import { courseHeaderScore, courseSectionTime, recognizedCourseRows } from "./schedule-course-recognition";
 export { courseTableSettings } from "./schedule-course-recognition";
 export function parseCourseWeeks(expression:string):number[]{
- const text=expression.replace(/[－—~至]/g,"-").replace(/[（(]/g,"[").replace(/[）)]/g,"]").replace(/[、，]/g,",").replace(/周/g,"").replace(/第/g,"").replace(/\s/g,"");
+ const text=expression.replace(/[－—~至]/g,"-").replace(/[（(]/g,"[").replace(/[）)]/g,"]").replace(/[、，]/g,",").replace(/\[\s*周\s*\]/g,"").replace(/周/g,"").replace(/第/g,"").replace(/\s/g,"");
  if(!text)throw new Error("请填写课程周次");const weeks=new Set<number>();
  for(const token of text.split(",")){const match=token.match(/^(\d{1,2})(?:-(\d{1,2}))?(?:\[(单|双|奇数|偶数|单周|双周)\])?$/);if(!match)throw new Error("周次格式示例：1-16、1,3,5 或 1-16[单周]");const start=Number(match[1]),end=Number(match[2]??start),odd=/^(?:单|奇)/.test(match[3]??""),even=/^(?:双|偶)/.test(match[3]??"");if(start<1||end<start||end>60)throw new Error("课程周次范围应为 1 至 60");for(let week=start;week<=end;week++)if((!odd||week%2===1)&&(!even||week%2===0))weeks.add(week);}
  if(!weeks.size)throw new Error("此周次表达式没有实际授课周");return [...weeks].sort((a,b)=>a-b);

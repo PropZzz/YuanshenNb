@@ -652,7 +652,7 @@ private fun ConflictMutationsBanner(
             PendingScheduleMutationEntity.OP_DELETE -> "将取消这次离线删除，并重新获取云端日程。"
             else -> "将丢弃这次离线修改，并重新获取云端日程。"
         }
-        androidx.compose.material3.AlertDialog(
+        app.shixu.core.ui.components.GlacierAlertDialog(
             onDismissRequest = { pendingDiscard = null },
             title = { Text("放弃对「$title」的更改？") },
             text = { Text(impact) },
@@ -822,7 +822,7 @@ private fun ScheduleItemCard(
             ?: ShixuFormatters.categoryLabel(item.category)
 
     Box {
-        if (actions) androidx.compose.material3.DropdownMenu(expanded = true, onDismissRequest = { actions = false }) {
+        if (actions) app.shixu.core.ui.components.GlacierDropdownMenu(expanded = true, onDismissRequest = { actions = false }) {
             androidx.compose.material3.DropdownMenuItem(text = { Text("查看详情") }, onClick = { actions = false; onClick() })
             if (live && onFocus != null) androidx.compose.material3.DropdownMenuItem(text = { Text("专注") },
                 onClick = { actions = false; onFocus() })

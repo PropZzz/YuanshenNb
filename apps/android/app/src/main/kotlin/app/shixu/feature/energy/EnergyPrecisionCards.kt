@@ -180,18 +180,35 @@ internal fun EnergyScoreHero(
     if (explain) {
         val baseline = energy.diagnostics.baselineReadyDays
         val timestamp = energy.computedAt.atZoneSameInstant(zoneId)
+        val colors = app.shixu.core.ui.theme.LocalSecondaryPalette.current
         AlertDialog(
+            containerColor = colors.porcelain,
             onDismissRequest = { explain = false },
-            title = { Text("精力 ${energy.score} 分 · $tier") },
+            title = {
+                app.shixu.core.ui.components.DetailBand(colors.inset, colors.accent) {
+                    Text("精力 ${energy.score} 分 · $tier", style = MaterialTheme.typography.headlineSmall)
+                    Text("${spec.label} · ${timestamp.format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))}",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
             text = {
                 Column(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Text("${spec.label} · ${timestamp.format(java.time.format.DateTimeFormatter.ofPattern("MM-dd HH:mm"))}")
                     Text("分数如何理解", style = MaterialTheme.typography.titleSmall)
-                    Text("0–34 建议恢复，35–54 适合轻量任务，55–79 可按计划推进，80–100 适合深入思考。")
-                    Text("恢复贡献 %+.1f 分".format(energy.drivers.autonomicDeltaScore), style = MaterialTheme.typography.titleSmall)
+                    val bands = listOf(0..34 to "优先恢复", 35..54 to "安排轻量任务",
+                        55..79 to "按计划推进", 80..100 to "安排深入思考")
+                    Column {
+                        bands.forEach { (range, advice) ->
+                            val active = energy.score.toInt() in range
+                            Text("${range.first}–${range.last}   $advice" + if (active) " · 当前" else "",
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                style = if (active) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                                color = if (active) colors.accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Text("恢复贡献 %+.1f 分".format(energy.drivers.autonomicDeltaScore), color = colors.accent, style = MaterialTheme.typography.titleSmall)
                     Text(if (baseline > 0)
                         "已有 $baseline 天基线数据。模型结合可用的静息心率、心率变异性与个人基线，估算恢复状态对本次分数的影响。正值表示加分，负值表示减分，并非与昨天的差值。"
                     else "个人基线仍在积累。当前的恢复贡献是模型估计值，不表示与昨天的差值。")

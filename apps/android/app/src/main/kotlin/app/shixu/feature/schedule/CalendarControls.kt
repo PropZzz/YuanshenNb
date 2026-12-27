@@ -339,7 +339,7 @@ internal fun ScheduleDetailSheet(
     onEdit: () -> Unit,
     onAdjustWithAI: (() -> Unit)? = null,
 ) {
-    val glass = LocalShixuGlassTokens.current
+    val colors = app.shixu.core.ui.theme.LocalSecondaryPalette.current
     val semantic = LocalShixuSemanticColors.current
     val palette = MaterialTheme.colorScheme
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -348,7 +348,7 @@ internal fun ScheduleDetailSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = glass.sheetBackground,
+        containerColor = colors.porcelain,
     ) {
         Column(
             modifier =
@@ -359,10 +359,19 @@ internal fun ScheduleDetailSheet(
         ) {
             GlacierSheetHeader(
                 title = item.title,
-                subtitle =
-                    "${ShixuFormatters.formatDateTime(item.startAt, zone)} – ${ShixuFormatters.formatDateTime(item.endAt, zone)} · ${item.durationMinutes} 分钟",
                 onDismiss = onDismiss,
             )
+            val start = item.startAt.atZoneSameInstant(zone)
+            val end = item.endAt.atZoneSameInstant(zone)
+            val date = java.time.format.DateTimeFormatter.ofPattern("yyyy 年 M 月 d 日")
+            val dates = if (start.toLocalDate() == end.toLocalDate()) start.format(date)
+                else start.format(date) + " 至 " + end.format(date)
+            app.shixu.core.ui.components.DetailBand(colors.inset, colors.accent) {
+                Text(dates, style = MaterialTheme.typography.labelLarge)
+                Text(ShixuFormatters.formatTimeRange(item.startAt, item.endAt, zone),
+                    style = MaterialTheme.typography.headlineMedium)
+                Text("${item.durationMinutes} 分钟 · ${zone.id}", style = MaterialTheme.typography.bodyMedium)
+            }
 
             when (syncState) {
                 CachedScheduleItemEntity.SYNC_STATE_PENDING_CREATE,
@@ -381,78 +390,71 @@ internal fun ScheduleDetailSheet(
                     )
             }
 
-            LiquidGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailMetaCell(
-                            label = "类别",
-                            value = ShixuFormatters.categoryLabel(item.category),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailMetaCell(
-                            label = "状态",
-                            value = ShixuFormatters.scheduleStatusLabel(item.status),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    HairlineDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailMetaCell(
-                            label = "投入强度",
-                            value = ShixuFormatters.cognitiveLoadLabel(item.cognitiveLoad),
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailMetaCell(
-                            label = "调整方式",
-                            value = ShixuFormatters.flexibilityLabel(item.flexibility),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    HairlineDivider()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        DetailMetaCell(
-                            label = "开始前提醒",
-                            value =
-                                if (item.reminderMinutes > 0L) "提前 ${item.reminderMinutes} 分钟"
-                                else "不提醒",
-                            modifier = Modifier.weight(1f),
-                        )
-                        DetailMetaCell(
-                            label = "标签",
-                            value =
-                                item.presentation?.attributeTag?.appearance?.label
-                                    ?: if (item.meetingProposalId != null) "团队会议" else "无",
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    item.presentation
-                        ?.goalTitle
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { goal ->
-                            HairlineDivider()
-                            DetailMetaCell(label = "关联目标", value = goal)
-                        }
-                    if (item.notes.isNotBlank()) {
+                    DetailMetaCell(
+                        label = "类别",
+                        value = ShixuFormatters.categoryLabel(item.category),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailMetaCell(
+                        label = "状态",
+                        value = ShixuFormatters.scheduleStatusLabel(item.status),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                HairlineDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DetailMetaCell(
+                        label = "投入强度",
+                        value = ShixuFormatters.cognitiveLoadLabel(item.cognitiveLoad),
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailMetaCell(
+                        label = "调整方式",
+                        value = ShixuFormatters.flexibilityLabel(item.flexibility),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                HairlineDivider()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    DetailMetaCell(
+                        label = "开始前提醒",
+                        value =
+                            if (item.reminderMinutes > 0L) "提前 ${item.reminderMinutes} 分钟"
+                            else "不提醒",
+                        modifier = Modifier.weight(1f),
+                    )
+                    DetailMetaCell(
+                        label = "标签",
+                        value =
+                            item.presentation?.attributeTag?.appearance?.label
+                                ?: if (item.meetingProposalId != null) "团队会议" else "无",
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                item.presentation
+                    ?.goalTitle
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { goal ->
                         HairlineDivider()
-                        DetailMetaCell(label = "备注", value = item.notes)
+                        DetailMetaCell(label = "关联目标", value = goal)
                     }
+                if (item.notes.isNotBlank()) {
+                    HairlineDivider()
+                    DetailMetaCell(label = "备注", value = item.notes)
                 }
             }
 

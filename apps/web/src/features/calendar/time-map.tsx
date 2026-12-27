@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { ArrowRight, ChevronDown, LockKeyhole, ShieldCheck } from "@/components/ui/reference-icons";
 import type { ApiComponents } from "@/api/client";
-import { displayDay, localDate, localDateTimeToISO, localTime, minuteLabel } from "@/lib/datetime";
+import { displayDay, localDate, localTime, minuteLabel } from "@/lib/datetime";
 import { tierLabels } from "@/features/energy/queries";
-import { layoutDayEvents, projectDayInterval } from "./calendar-layout";
+import { Dialog } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { dragInterval, layoutDayEvents, overlapGroups, projectDayInterval } from "./calendar-layout";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
 import { useAuthStore } from "@/stores/auth-store";
 import { AssistantGhostLayer } from "./assistant-ghost-layer";
@@ -19,15 +21,6 @@ function minuteOfDay(iso: string, timezone: string): number {
   return Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 }
 
-function isoFromDayMinute(day: string, minute: number, timezone: string): string {
-  const clamped = Math.max(0, Math.min(1440, minute));
-  if (clamped === 1440) {
-    const startMs = Date.parse(localDateTimeToISO(`${day}T00:00`, timezone));
-    return new Date(startMs + 86_400_000).toISOString();
-  }
-  return localDateTimeToISO(`${day}T${minuteLabel(clamped)}`, timezone);
-}
-
 interface DragCreateState {
   pointerId: number;
   day: string;
@@ -40,6 +33,8 @@ interface DragMoveState {
   pointerId: number;
   kind: "move" | "resize";
   item: Item;
+  interval?: ReturnType<typeof dragInterval>;
+  error?: string;
   originDay: string;
   originStartMinute: number;
   originEndMinute: number;
@@ -100,9 +95,38 @@ export function TimeMap({
   const today = localDate(now, timezone);
   const nowMinutes = Number(localTime(now, timezone).slice(0, 2)) * 60 + Number(localTime(now, timezone).slice(3));
 
-  const events = days.map(day => ({ day, events: layoutDayEvents(items, day, timezone) }));
-  const allEvents = events.flatMap(day => day.events);
   const hourHeight = options.hourHeight;
+  const events = days.map(day => {
+    const entries = layoutDayEvents(items, day, timezone);
+    const groups = rescuePreview ? [] : overlapGroups(entries, hourHeight).filter(group =>
+      days.length > 1 || group.entries.length >= 3 ||
+      group.entries.every(entry => entry.item.title === group.entries[0].item.title));
+    return { day, events: entries, groups };
+  });
+  const allEvents = events.flatMap(day => day.events);
+  const [picker, setPicker] = useState<{ day: string; id: string } | null>(null);
+  const [expandedWeek, setExpandedWeek] = useState<string>();
+  const weekKey = days.join(",");
+  const canGroup = events.some(entry => entry.groups.length);
+  const expanded = canGroup && expandedWeek === weekKey;
+  const grouped = canGroup && !expanded;
+  const chosenDay = picker && grouped ? events.find(entry => entry.day === picker.day) : undefined;
+  const chosenGroup = chosenDay?.groups.find(group =>
+    group.entries.some(event => event.item.id === picker?.id));
+  useEffect(() => { if (!chosenGroup && picker) setPicker(null); }, [chosenGroup, picker]);
+  const expandedTarget = useRef<{ day:string; id:string } | null>(null);
+  useEffect(() => {
+    if (!expanded || !expandedTarget.current) return;
+    const { day, id } = expandedTarget.current;
+    const node = scroll.current;
+    const column = dayColumnRefs.current.get(day);
+    if (!node || !column) return;
+    const gutter = node.querySelector<HTMLElement>(".map-timezone")?.offsetWidth ?? 0;
+    node.scrollLeft += column.getBoundingClientRect().left - node.getBoundingClientRect().left - gutter;
+    const target = Array.from(column.querySelectorAll<HTMLButtonElement>("[data-item-id]")).find(btn => btn.dataset.itemId === id);
+    target?.focus({preventScroll:true});
+    expandedTarget.current = null;
+  }, [expanded]);
   const ghost = useAssistantBridgeStore(state => state.ghostPreview);
   const ghostHours = (ghost?.items ?? []).flatMap(item => days.flatMap(day => {
     const position = projectDayInterval(item, day, timezone);
@@ -275,7 +299,12 @@ export function TimeMap({
     return () => observer.disconnect();
   }, [updateOffscreen]);
 
-  const columns = `${options.timeRuler ? 58 : 0}px repeat(${days.length}, minmax(${days.length > 1 ? "var(--week-day-min, 110px)" : "220px"},1fr))`;
+  const tracks = events.map(({ events: entries }) => {
+    const lanes = expanded ? entries.reduce((max, event) => Math.max(max, event.columns), 1) : 1;
+    const width = lanes > 1 ? lanes * 112 + "px" : days.length > 1 ? "var(--week-day-min, 110px)" : "220px";
+    return `minmax(${width},1fr)`;
+  });
+  const columns = `${options.timeRuler ? 58 : 0}px ${tracks.join(" ")}`;
   const [slot, setSlot] = useState<{ day: string; minute: number; kind: "pointer" | "keyboard" } | null>(null);
   const [hoveredHour, setHoveredHour] = useState<ApiComponents["HourlyEnergyPoint"] | null>(null);
   const [dragCreate, setDragCreate] = useState<DragCreateState | null>(null);
@@ -283,6 +312,12 @@ export function TimeMap({
   const [dragMove, setDragMove] = useState<DragMoveState | null>(null);
   const dragMoveRef = useRef<DragMoveState | null>(null);
   const suppressNextClick = useRef(false);
+  const [dragError, setDragError] = useState<string>();
+  function suppressDragClick() {
+    suppressNextClick.current = true;
+    // A cancelled touch or resize may not produce a synthetic click.
+    window.setTimeout(() => { suppressNextClick.current = false; }, 0);
+  }
   const help = useId();
   const pointerHint=slot?.kind==='pointer'&&!dragCreate?.moved&&!dragMove?.moved&&!rescuePreview&&slot.minute>=startHour*60&&slot.minute<endHour*60?slot:null;
   const pointerHintTop=pointerHint?Math.max(10,Math.min((endHour-startHour)*hourHeight-10,(pointerHint.minute/60-startHour)*hourHeight)):0;
@@ -399,10 +434,10 @@ export function TimeMap({
     dragCreateRef.current = null;
     setDragCreate(null);
     if (active.moved) {
-      suppressNextClick.current = true;
+      suppressDragClick();
       const startM = Math.min(active.anchorMinute, active.currentMinute);
       const endM = Math.min(endHour * 60, Math.max(startM + 15, Math.max(active.anchorMinute, active.currentMinute)));
-      onCreate(day, minuteLabel(startM), minuteLabel(Math.min(1435, endM)));
+      onCreate(day, minuteLabel(startM), minuteLabel(endM));
     }
   }
 
@@ -416,7 +451,9 @@ export function TimeMap({
     kind: "move" | "resize",
   ) {
     if (rescuePreview || !onMoveOrResize || item.meetingProposalId || (event.button !== undefined && event.button !== 0)) return;
+    if (dragMoveRef.current || event.isPrimary === false) return;
     event.stopPropagation();
+    setDragError(undefined);
     const pointerId = event.pointerId ?? 1;
     const clientX = Number.isFinite(event.clientX) ? event.clientX : 0;
     const clientY = Number.isFinite(event.clientY) ? event.clientY : 0;
@@ -434,7 +471,7 @@ export function TimeMap({
       originDay: day,
       originStartMinute: startMinute,
       originEndMinute: endMinute,
-      durationMinutes: Math.max(15, endMinute - startMinute),
+      durationMinutes: endMinute - startMinute,
       pointerOffsetMinute: Math.max(0, pointerMin - startMinute),
       startX: clientX,
       startY: clientY,
@@ -443,6 +480,19 @@ export function TimeMap({
       targetEndMinute: endMinute,
       moved: false,
     };
+    dragMoveRef.current = next;
+    setDragMove(next);
+  }
+
+  function previewDrag(next: DragMoveState) {
+    try {
+      next.interval = dragInterval(next.item, next.originDay, next.targetDay,
+        next.kind === "move" ? next.targetStartMinute : next.targetEndMinute, timezone, next.kind);
+      next.error = undefined;
+    } catch (error) {
+      next.interval = undefined;
+      next.error = error instanceof Error ? error.message : "未能调整时间，请在日程详情中重试。";
+    }
     dragMoveRef.current = next;
     setDragMove(next);
   }
@@ -475,8 +525,7 @@ export function TimeMap({
         targetStartMinute: snappedStart,
         targetEndMinute: snappedStart + active.durationMinutes,
       };
-      dragMoveRef.current = updated;
-      setDragMove(updated);
+      previewDrag(updated);
     } else {
       const pointerMin = minuteFromClientY(col, clientY, 15);
       const nextEnd = Math.max(active.originStartMinute + 15, Math.min(endHour * 60, pointerMin));
@@ -485,9 +534,14 @@ export function TimeMap({
         moved: true,
         targetEndMinute: nextEnd,
       };
-      dragMoveRef.current = updated;
-      setDragMove(updated);
+      previewDrag(updated);
     }
+  }
+
+  function cancelDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (dragMoveRef.current?.pointerId !== event.pointerId) return;
+    dragMoveRef.current = null;
+    setDragMove(null);
   }
 
   function handleEventPointerUp(event: ReactPointerEvent<HTMLElement>) {
@@ -498,16 +552,14 @@ export function TimeMap({
     setDragMove(null);
     if (!active.moved) return;
 
-    suppressNextClick.current = true;
+    suppressDragClick();
     const changed =
       active.targetDay !== active.originDay ||
       active.targetStartMinute !== active.originStartMinute ||
       active.targetEndMinute !== active.originEndMinute;
-    if (changed && onMoveOrResize) {
-      const nextStartAt = isoFromDayMinute(active.targetDay, active.targetStartMinute, timezone);
-      const nextEndAt = isoFromDayMinute(active.targetDay, active.targetEndMinute, timezone);
-      onMoveOrResize(active.item, nextStartAt, nextEndAt);
-    }
+    if (!changed) return;
+    if (active.error) setDragError(active.error);
+    else if (active.interval) onMoveOrResize?.(active.item, active.interval.startAt, active.interval.endAt);
   }
 
   // Group Rescue diffItems by day for Visual Ghost-Timeline
@@ -534,10 +586,34 @@ export function TimeMap({
 
   return (
     <div className={`surface-card time-map ${rescuePreview ? "is-rescue-staging" : ""}`}>
+      {dragError && <div className="inline-error" role="alert">{dragError}</div>}
       {upcoming && <button type="button" className="map-next-jump" onClick={locateNext}>
         <strong>下一项 {localTime(upcoming.item.startAt, timezone)}</strong>
         <span>{upcoming.item.title}</span>定位
       </button>}
+      {expanded && <div className="week-expanded">
+        <span>已并排显示，可拖动调整时间</span>
+        <Button variant="outline" onClick={() => setExpandedWeek(undefined)}>合并重叠日程</Button>
+      </div>}
+      <Dialog open={!!chosenGroup} onOpenChange={open => { if (!open) setPicker(null); }}
+        title={chosenGroup?.dense ? "时段内的日程" : "重叠日程"} description={chosenDay ? displayDay(chosenDay.day, { month:"long", day:"numeric", weekday:"short" }) + " · 选择一项查看详情" : ""}
+        footer={onMoveOrResize && <Button variant="outline" onClick={() => { expandedTarget.current = picker; setExpandedWeek(weekKey); setPicker(null); }}>并排调整时间</Button>}>
+        <div className="week-overlap-list">
+          {chosenGroup?.entries.map(({item}, index) => {
+            const startDate = localDate(item.startAt, timezone), endDate = localDate(item.endAt, timezone);
+            const overnight = startDate !== endDate;
+            const { location } = readScheduleNotes(item.notes);
+            return <button type="button" key={item.id} onClick={() => { setPicker(null); onEdit(item); }}>
+              <span className="overlap-order">{index + 1}</span>
+              <span className="overlap-description"><strong>{item.title}</strong>
+                <small>{overnight && startDate.slice(5) + " "}{localTime(item.startAt, timezone)} – {overnight && endDate.slice(5) + " "}{localTime(item.endAt, timezone)} · {item.durationMinutes} 分钟</small>
+                {(location || item.meetingProposalId || item.status !== "planned") &&
+                  <small>{[location, item.meetingProposalId && "团队会议", item.status === "completed" ? "已完成" : item.status === "in_progress" && "进行中"].filter(Boolean).join(" · ")}</small>}
+              </span><ArrowRight size={16} aria-hidden="true"/>
+            </button>;
+          })}
+        </div>
+      </Dialog>
       <div className="time-map-viewport">
         {offscreen.aboveCount > 0 && (
           <button
@@ -620,7 +696,9 @@ export function TimeMap({
               <div aria-hidden="true" />
             )}
 
-            {events.map(({ day, events: dayEvents }) => {
+            {events.map(({ day, events: dayEvents, groups }) => {
+              const hidden = new Set(grouped ? groups.flatMap(group => group.entries) : []);
+              const preview = dragMove?.interval && projectDayInterval(dragMove.interval, day, timezone);
               const dayDiffs = diffByDay.get(day);
               return (
                 <div
@@ -778,7 +856,22 @@ export function TimeMap({
                     </div>
                   )}
 
+                  {grouped && groups.map(({start, end, entries, dense}) => {
+                    const first = entries[0].item;
+                    const highlighted = entries.find(event => event.item.id === highlightedItemId)?.item;
+                    const height = Math.max(44, (end - start) * hourHeight / 60 - 3);
+                    return <button type="button" key={"group:" + first.id}
+                      className={"week-overlap" + (highlighted ? " assistant-item-highlight" : "")}
+                      aria-haspopup="dialog" aria-label={`${day} ${minuteLabel(start)} 至 ${minuteLabel(end)}，${entries.length} 项${dense ? "时段安排" : "重叠日程"}`}
+                      style={{ top: (start / 60 - startHour) * hourHeight, height }}
+                      onClick={() => setPicker({ day, id:first.id })}>
+                      <strong>{entries.length} 项{dense ? "安排" : "重叠"} <ChevronDown size={14} aria-hidden="true"/></strong>
+                      <span>{minuteLabel(start)}–{minuteLabel(end)}</span>
+                      {height >= 66 && <span>{(highlighted ?? first).title}</span>}
+                    </button>;
+                  })}
                   {dayEvents.map(event => {
+                    if (hidden.has(event)) return null;
                     const isDraggedOut = dragMove?.moved && dragMove.item.id === event.item.id;
                     const isRescueReplaced = movedOrDeferredIds.has(event.item.id);
                     const notes=readScheduleNotes(event.item.notes).notes;
@@ -816,7 +909,8 @@ export function TimeMap({
                           }
                           onPointerMove={handleEventPointerMove}
                           onPointerUp={handleEventPointerUp}
-                          onPointerCancel={() => { dragMoveRef.current = null; setDragMove(null); }}
+                          onPointerCancel={cancelDrag}
+                          onLostPointerCapture={cancelDrag}
                           onKeyDown={keyEvent => {
                             if (rescuePreview || (keyEvent.key !== "Delete" && keyEvent.key !== "Backspace")) return;
                             keyEvent.preventDefault();
@@ -849,7 +943,7 @@ export function TimeMap({
                           <ScheduleMeta item={event.item} options={options} />
                           {notes && <span className="event-detail">{notes}</span>}
                         </button>
-                        {!event.item.meetingProposalId && onMoveOrResize && !rescuePreview && (
+                        {!event.item.meetingProposalId && onMoveOrResize && !rescuePreview && (event.endMinute < 1440 || localTime(event.item.endAt, timezone) === "00:00") && (
                           <div
                             role="presentation"
                             data-resize-handle
@@ -867,28 +961,29 @@ export function TimeMap({
                             }
                             onPointerMove={handleEventPointerMove}
                             onPointerUp={handleEventPointerUp}
-                            onPointerCancel={() => { dragMoveRef.current = null; setDragMove(null); }}
+                            onPointerCancel={cancelDrag}
+                            onLostPointerCapture={cancelDrag}
                           />
                         )}
                       </div>
                     );
                   })}
 
-                  {dragMove?.moved && dragMove.targetDay === day && (
+                  {dragMove?.moved && preview && (
                     <div
                       className="map-drag-move-preview"
                       aria-hidden="true"
                       style={{
-                        top: (dragMove.targetStartMinute / 60 - startHour) * hourHeight,
+                        top: (preview.startMinute / 60 - startHour) * hourHeight,
                         height: Math.max(
                           24,
-                          ((dragMove.targetEndMinute - dragMove.targetStartMinute) / 60) * hourHeight - 3,
+                          ((preview.endMinute - preview.startMinute) / 60) * hourHeight - 3,
                         ),
                       }}
                     >
                       <strong>{dragMove.item.title}</strong>
                       <span>
-                        {minuteLabel(dragMove.targetStartMinute)}–{minuteLabel(dragMove.targetEndMinute)}
+                        {minuteLabel(preview.startMinute)}–{minuteLabel(preview.endMinute)}
                       </span>
                     </div>
                   )}

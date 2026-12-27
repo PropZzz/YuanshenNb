@@ -1,6 +1,8 @@
 package app.shixu.feature.assistant
 
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -48,7 +50,7 @@ import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.GlacierSheetHeader
 import app.shixu.core.ui.components.HairlineDivider
 import app.shixu.core.ui.components.LiquidGlassOrb
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.liquidPressScale
 import app.shixu.core.ui.theme.LocalShixuGlassTokens
 import app.shixu.feature.capture.phoneAudioMime
@@ -330,10 +332,8 @@ fun AssistantSheetContent(
             }
             if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             state.uiContext?.let { uiCtx ->
-                LiquidGlassSurface(
+                SecondaryPanel(
                     shape = CircleShape,
-                    strong = false,
-                    elevation = 1.dp,
                     modifier =
                         Modifier.heightIn(min = 44.dp)
                             .clip(CircleShape)
@@ -434,10 +434,8 @@ fun AssistantSheetContent(
                                 message.actionProposals.filter { state.isBatchSafe(message, it) }
                             val batch = state.batch?.takeIf { it.messageId == message.id }
                             if (safe.size >= 2 || batch != null) {
-                                LiquidGlassSurface(
+                                SecondaryPanel(
                                     shape = RoundedCornerShape(14.dp),
-                                    strong = false,
-                                    elevation = 1.dp,
                                     containerColor = colors.secondaryContainer.copy(alpha = 0.72f),
                                 ) {
                                     Column(
@@ -598,7 +596,6 @@ fun AssistantSheetContent(
                 state.text,
                 viewModel::setText,
                 enabled = !busy,
-                shape = RoundedCornerShape(28.dp),
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 1,
                 maxLines = 4,
@@ -656,6 +653,8 @@ fun AssistantSheetContent(
                 },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { viewModel.send() }),
+                shape = SecondaryFieldShape,
+                colors = secondaryFieldColors(),
             )
             if (state.preferences?.voiceAutoSend == true)
                 Text(
@@ -676,7 +675,8 @@ fun AssistantSheetContent(
                     label = { Text("对话标题") },
                     supportingText = { Text("1–100 字") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = SecondaryFieldShape,
+                    colors = secondaryFieldColors(),
                 )
             },
             confirmButton = {
@@ -720,11 +720,9 @@ private fun AssistantStreamingContent(state: AssistantState, motion: Boolean) {
         AssistantThinking(motion)
         return
     }
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        strong = false,
-        elevation = 2.dp,
+        shape = RoundedCornerShape(16.dp),
     ) {
         Column(
             Modifier.fillMaxWidth().padding(13.dp),

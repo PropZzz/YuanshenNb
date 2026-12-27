@@ -1,5 +1,7 @@
 package app.shixu.feature.capture
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -54,7 +56,7 @@ import app.shixu.core.network.generated.models.ScheduleCategory
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.GlacierSheetHeader
 import app.shixu.core.ui.components.HairlineDivider
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.liquidPressScale
 import app.shixu.core.ui.theme.LocalShixuGlassTokens
@@ -128,8 +130,9 @@ fun QuickCaptureSheetContent(
                 label = { Text(if (state.cards.isEmpty()) "想安排什么？" else "继续补充说明") },
                 placeholder = { Text("如：明天下午三点与王老师开会一小时") },
                 minLines = 2,
-                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth(),
+                shape = SecondaryFieldShape,
+                colors = secondaryFieldColors(),
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -222,7 +225,7 @@ private fun QuickCaptureCardItem(
         runCatching { OffsetDateTime.parse(card.end) }.getOrDefault(card.draft.endAt)
     }
 
-    LiquidGlassSurface(shape = RoundedCornerShape(20.dp), strong = false, elevation = 2.dp) {
+    SecondaryPanel(shape = RoundedCornerShape(16.dp),) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(card.selected, { selected -> onUpdateCard { it.copy(selected = selected) } }, enabled = editable)
@@ -240,8 +243,9 @@ private fun QuickCaptureCardItem(
                 label = { Text("标题") },
                 enabled = editable,
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
+                shape = SecondaryFieldShape,
+                colors = secondaryFieldColors(),
             )
             CaptureTimeRow(
                 label = "开始时间",
@@ -387,7 +391,7 @@ private fun CaptureTimeRow(
     val interactionSource = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier = Modifier
             .fillMaxWidth()
             .liquidPressScale(enabled = enabled, interactionSource = interactionSource, pressedScale = 0.985f)
@@ -400,8 +404,6 @@ private fun CaptureTimeRow(
                 onClick = onClick,
             ),
         shape = shape,
-        strong = false,
-        elevation = 1.dp,
     ) {
         Row(
             modifier = Modifier

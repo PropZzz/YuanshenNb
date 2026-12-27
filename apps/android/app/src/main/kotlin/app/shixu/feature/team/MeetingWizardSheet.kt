@@ -1,5 +1,7 @@
 package app.shixu.feature.team
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,7 +47,7 @@ import app.shixu.core.network.generated.models.WorkspaceMemberDTO
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.GlacierSheetHeader
 import app.shixu.core.ui.components.HairlineDivider
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
 import app.shixu.core.ui.components.liquidPressScale
@@ -98,11 +100,9 @@ fun MeetingWizardSheet(
                 onDismiss = onDismiss,
             )
 
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -113,8 +113,9 @@ fun MeetingWizardSheet(
                         onValueChange = { txt -> onUpdateWizard { it.copy(title = txt, errorMessage = null) } },
                         label = { Text("会议主题") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = SecondaryFieldShape,
+                        colors = secondaryFieldColors(),
                     )
 
                     Text("会议强度与时长", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
@@ -157,11 +158,9 @@ fun MeetingWizardSheet(
                 }
             }
 
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
@@ -297,7 +296,7 @@ private fun GoldenWindowCard(
     val interactionSource = remember { MutableInteractionSource() }
     val shape = RoundedCornerShape(20.dp)
 
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier = Modifier
             .fillMaxWidth()
             .liquidPressScale(interactionSource = interactionSource, pressedScale = 0.985f)
@@ -311,9 +310,7 @@ private fun GoldenWindowCard(
                 onClick = onSelect,
             ),
         shape = shape,
-        strong = selected,
-        prismEdge = selected,
-        elevation = if (selected) 5.dp else 2.dp,
+        selected = selected,
     ) {
         Column(
             modifier = Modifier.padding(14.dp),

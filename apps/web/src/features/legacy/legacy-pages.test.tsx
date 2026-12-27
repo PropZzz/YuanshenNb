@@ -276,3 +276,48 @@ describe("service and reserved capabilities", () => {
     await waitFor(() => expect(screen.queryByText("待删微任务")).toBeNull());
     expect(planning.tasks).toHaveLength(0); expect(planning.writes[0]).toMatchObject({ method: "DELETE", path: "/api/v1/microtasks/cloud-delete" });
   });});
+
+it("目标读取失败不将截止日与总数显示为零，重试后显示真实空状态", async () => {
+  const original = globalThis.fetch;
+  let fail = true;
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) =>
+    fail && new URL(request.url).pathname.endsWith("/goals") ? json({}, 503) : original(request)));
+  mount(<GoalsPage />);
+  const retry = await screen.findByRole("button", { name: "重试加载目标" });
+  expect(screen.queryByText("当前没有已到期的活跃目标")).toBeNull();
+  expect(screen.queryByText("0 个目标")).toBeNull();
+  fail = false;
+  fireEvent.click(retry);
+  expect(await screen.findByText("当前没有已到期的活跃目标")).toBeTruthy();
+});
+
+it("复盘首批无本周记录时按游标补读，失败可重试，重复项只显示一次", async () => {
+  const original = globalThis.fetch;
+  let day = "";
+  let attempts = 0;
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/review/summary")) {
+      day = url.searchParams.get("from")!;
+      const summary = emptyReviewSummary(day, url.searchParams.get("to")!);
+      summary.rescue.totalCount = 1;
+      return json(summary);
+    }
+    if (url.pathname.endsWith("/rescue/history")) {
+      if (!url.searchParams.has("cursor")) return json({ snapshots: [{ id: "old", localDay: "2000-01-01" }], nextCursor: "page+2" });
+      expect(url.searchParams.get("cursor")).toBe("page+2");
+      if (++attempts === 1) return json({}, 503);
+      const record = { id: "one", localDay: day, appliedAt: day + "T06:00:00Z", status: "applied", strategy: "minimize_changes", triggerReason: "urgent_task", afterItems: [] };
+      return json({ snapshots: [record, record] });
+    }
+    return original(request);
+  }));
+  mount(<ReviewPage />);
+  await screen.findByText(/本周期已载入 0 \/ 1 条/);
+  expect(screen.queryByText("暂无救援记录")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "加载更早记录" }));
+  fireEvent.click(await screen.findByRole("button", { name: "重试加载更早记录" }));
+  expect(await screen.findAllByRole("button", { name: "查看调整" })).toHaveLength(1);
+  expect(screen.getByText(/本周期已载入 1 \/ 1 条/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "加载更早记录" })).toBeNull();
+});

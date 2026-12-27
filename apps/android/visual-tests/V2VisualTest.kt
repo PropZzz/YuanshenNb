@@ -61,6 +61,10 @@ class V2VisualTest {
         } else {
             compose.runOnIdle { scene = next }
         }
+        captureScreen(name)
+    }
+
+    private fun captureScreen(name: String) {
         compose.waitForIdle()
         compose.runOnIdle {
             val view = compose.activity.window.decorView
@@ -70,6 +74,77 @@ class V2VisualTest {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         }
+    }
+
+    @Test fun startupLight() = startupSequence(false)
+    @Test fun startupDark() = startupSequence(true)
+
+    private fun startupSequence(dark: Boolean) {
+        val mode = if (dark) "dark" else "light"
+        var loading by mutableStateOf(true)
+        render("startup-$mode", dark) {
+            StartupTransition(loading) { Text("已就绪") }
+        }
+        compose.onNodeWithContentDescription("时序").assertExists()
+        compose.onNodeWithText("正在打开时序").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(700)
+        compose.onNodeWithText("正在打开时序").assertExists()
+        captureScreen("startup-slow-$mode")
+        compose.runOnIdle { loading = false }
+        compose.onNodeWithText("已就绪").assertExists()
+        compose.onNodeWithContentDescription("时序").assertDoesNotExist()
+    }
+
+    @Test fun startupExtraMotion() = checkFirstFrame(true)
+    @Test fun startupExtraReduced() = checkFirstFrame(false)
+
+    private fun checkFirstFrame(motion: Boolean) {
+        // Set the animator policy inside the Robolectric VM only.
+        val scale = if (motion) 1f else 0f
+        val setter = android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        setter.invoke(null, scale)
+        check(android.animation.ValueAnimator.areAnimatorsEnabled() == motion)
+        Settings.Global.putFloat(compose.activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, scale)
+        var loading by mutableStateOf(true)
+        var destinationComposed = false
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            ShixuTheme(false) {
+                StartupTransition(loading) {
+                    SideEffect { destinationComposed = true }
+                    AuthContent(AuthUiState(), null, {}, {}, {}, {}, {}, {})
+                }
+            }
+        }
+        compose.mainClock.advanceTimeBy(48)
+        compose.onNodeWithContentDescription("时序").assertExists()
+        compose.runOnIdle {
+            loading = false
+            androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+        }
+        compose.mainClock.advanceTimeBy(48)
+        compose.runOnIdle { check(destinationComposed) { "Destination was delayed" } }
+        compose.onNodeWithText("正在打开时序").assertDoesNotExist()
+        if (motion) {
+            compose.onNodeWithContentDescription("时序").assertExists()
+            compose.mainClock.advanceTimeBy(32)
+            captureScreen("startup-transition")
+            compose.mainClock.advanceTimeBy(160)
+        }
+        compose.onNodeWithContentDescription("时序").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(700)
+        compose.onNodeWithText("正在打开时序").assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("登录账号").assertExists()
+    }
+
+    @Test fun startupWarm() {
+        render("startup-ready") {
+            StartupTransition(false) { AuthContent(AuthUiState(), null, {}, {}, {}, {}, {}, {}) }
+        }
+        compose.onNodeWithContentDescription("时序").assertDoesNotExist()
+        compose.onNodeWithText("正在打开时序").assertDoesNotExist()
+        compose.onNodeWithText("登录账号").assertExists()
     }
 
     @Test
@@ -219,6 +294,53 @@ class V2VisualTest {
     // Deterministic fixtures live only in this temporary visual test, never in production UI.
     private val zone = ZoneId.of("Asia/Shanghai")
     private val at = OffsetDateTime.parse("2026-12-11T10:00:00+08:00")
+
+    private fun captureOverlay(name: String, dark: Boolean) {
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val views = android.view.inspector.WindowInspector.getGlobalWindowViews()
+            val view = views.last { it.width > 0 && it.height > 0 && it !== compose.activity.window.decorView }
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(android.graphics.Canvas(bitmap))
+            File(out, name + (if (dark) "-dark.png" else "-light.png")).outputStream().use {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+    }
+
+    @Test fun specimenSchedule() {
+        val item = task()
+        for (dark in listOf(false, true)) {
+            render("schedule-host", dark) { ScheduleDetailSheet(item, zone, null, false, true, {}, {}) }
+            compose.onNodeWithText(item.title).assertExists()
+            captureOverlay("schedule-detail", dark)
+        }
+    }
+
+    @Test fun specimenEnergy() {
+        for (dark in listOf(false, true)) {
+            render("energy-host", dark) { EnergyScoreHero(energy(), false, zone, {}) }
+            compose.onNodeWithText("查看分数依据与更新时间").performClick()
+            compose.onNodeWithText("返回精力页").assertExists()
+            captureOverlay("energy-detail", dark)
+            compose.onNodeWithText("返回精力页").performClick()
+        }
+    }
+
+    @Test fun specimenTasks() {
+        val item = task()
+        val tasks = listOf(item, task().copy(title = "校对调研提纲"), task().copy(title = "整理协作记录"))
+        for (dark in listOf(false, true)) {
+            var chosen: UUID? = null
+            render("tasks-host", dark) {
+                FocusHeroCard(FocusTimerState(), null, item, tasks, zone, {}, {}, { chosen = it }, {})
+            }
+            compose.onNodeWithText(item.title).performClick()
+            captureOverlay("task-menu", dark)
+            compose.onNodeWithText(tasks.last().title).performClick()
+            check(chosen == tasks.last().id)
+        }
+    }
 
     private fun task() =
         ScheduleItemDTO(

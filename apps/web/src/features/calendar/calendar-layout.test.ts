@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ApiComponents } from "@/api/client";
-import { layoutDayEvents } from "./calendar-layout";
+import { dragInterval, layoutDayEvents } from "./calendar-layout";
 import { localDate, localDateTimeToISO, localTime, shiftDay, weekDays } from "@/lib/datetime";
 
 function item(id: string, startAt: string, endAt: string): ApiComponents["ScheduleItemDTO"] {
@@ -36,4 +36,37 @@ describe("calendar physical-time projection", () => {
     expect(result[0].startMinute).toBe(0);
     expect(result[0].endMinute).toBe(30);
   });
+});
+
+describe("拖动时间边界", () => {
+  const zone = "America/New_York";
+  it.each([["2026-03-08","2026-03-09T04:00:00.000Z"],["2026-11-01","2026-11-02T05:00:00.000Z"]])(
+    "按本地次日零点结束，适用 23/25 小时日 %s", (day, endAt) => {
+      const row = item("a", day+"T13:00:00Z", day+"T14:00:00Z");
+      expect(dragInterval(row,day,day,1440,zone,"resize")).toEqual({startAt:row.startAt,endAt});
+    });
+  it("跨夏令时空档平移保持真实时长，落在不存在的本地时间则拒绝", () => {
+    const row = item("a","2026-03-08T05:00:00Z","2026-03-08T06:00:00Z");
+    const move = (m:number) => dragInterval(row,"2026-03-08","2026-03-08",m,zone,"move");
+    expect(move(90)).toEqual({startAt:"2026-03-08T06:30:00.000Z",endAt:"2026-03-08T07:30:00.000Z"});
+    expect(()=>move(150)).toThrow(/夏令时/);
+  });
+  it("回拨时同一钟点的正时长安排仍能打开", () => {
+    const row = item("a","2026-11-01T05:30:00Z","2026-11-01T06:30:00Z");
+    expect(layoutDayEvents([row],"2026-11-01",zone)).toMatchObject([{startMinute:90,endMinute:150}]);
+  });
+  it("拖动续段保持原时长，调整末端保持前一天的起点", () => {
+    const row = item("night","2027-01-30T15:30:00Z","2027-01-30T16:30:00Z");
+    const adjust = (kind:"move"|"resize") => dragInterval(row,"2027-01-31","2027-01-31",60,"Asia/Shanghai",kind);
+    expect(adjust("move")).toEqual({startAt:"2027-01-30T16:30:00.000Z",endAt:"2027-01-30T17:30:00.000Z"});
+    expect(adjust("resize")).toEqual({startAt:row.startAt,endAt:"2027-01-30T17:00:00.000Z"});
+  });
+});
+
+it("拖动和调整结束时沿用回拨第二个钟点的原偏移", () => {
+  const row = item("fold","2026-11-01T06:10:00Z","2026-11-01T06:40:00Z");
+  const target = (minute:number,kind:"move"|"resize") =>
+    dragInterval(row,"2026-11-01","2026-11-01",minute,"America/New_York",kind);
+  expect(target(75,"move")).toEqual({startAt:"2026-11-01T06:15:00.000Z",endAt:"2026-11-01T06:45:00.000Z"});
+  expect(target(105,"resize").endAt).toBe("2026-11-01T06:45:00.000Z");
 });

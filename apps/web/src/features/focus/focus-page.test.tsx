@@ -28,6 +28,38 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); useAuthStore.getState().clearSession(); vi.useRealTimers(); });
 
+describe("日历数据可用性", () => {
+  it("加载与失败时不显示虚假的空日程，重试成功后恢复安排", async () => {
+    const original = globalThis.fetch;
+    let fail = true;
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) =>
+      fail && request.url.includes("/schedule/items")
+        ? new Response(null, { status: 503 }) : original(request)));
+    mount();
+    expect(screen.getAllByText("正在读取日历安排…")).toHaveLength(2);
+    const retry = await screen.findByRole("button", { name: "重试读取日历" });
+    expect(screen.getByText("服务暂时不可用，请稍后重试")).toBeTruthy();
+    expect(screen.queryByText("今天还没有安排。")).toBeNull();
+    expect(screen.queryByText(/暂时没有更多待办/)).toBeNull();
+    expect(screen.getAllByText(/日历读取失败/)).toHaveLength(2);
+    fail = false;
+    fireEvent.click(retry);
+    await screen.findAllByText("真实专注任务");
+    expect(screen.queryByText(/日历读取失败/)).toBeNull();
+  });
+
+  it("后台刷新失败时保留已有安排并标注来源", async () => {
+    mount();
+    await screen.findAllByText("真实专注任务");
+    const original = globalThis.fetch;
+    vi.stubGlobal("fetch", vi.fn(async (request: Request) =>
+      request.url.includes("/schedule/items") ? new Response(null, { status: 503 }) : original(request)));
+    await act(async () => { await caches.at(-1)!.refetchQueries(); });
+    expect(await screen.findAllByText(/显示上次读取的安排/)).toHaveLength(2);
+    expect(screen.getAllByText("真实专注任务").length).toBeGreaterThan(0);
+  });
+});
+
 describe("focus screen wake lock", () => {
   const wakeDescriptor = Object.getOwnPropertyDescriptor(navigator, "wakeLock");
   const visibilityDescriptor = Object.getOwnPropertyDescriptor(document, "visibilityState");
