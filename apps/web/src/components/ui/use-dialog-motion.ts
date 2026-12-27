@@ -67,7 +67,7 @@ export function useDialogMotion({ open, drawer, edge, onOpenChange, onAfterClose
     const opacity = Number(getComputedStyle(drawer ? scrim : panel).opacity);
     const remaining = open ? 1 - opacity : opacity;
     const duration = settled && open ? 360 : Math.max(80, (drawer ? open ? 300 : 220 : open ? 180 : 160) * remaining);
-    let easing = settled && open ? 'linear' : open ? 'cubic-bezier(.22,1,.36,1)' : 'cubic-bezier(.4,0,1,1)';
+    let easing = settled && open ? 'linear' : 'cubic-bezier(.22,1,.36,1)';
     if (settled && !open && drawer && vertical) {
       const slope = settled.velocity * duration / Math.max(1, settled.height - settled.offset);
       easing = `cubic-bezier(.25,${Math.max(-.2, Math.min(1, slope * .25))},.7,1)`;

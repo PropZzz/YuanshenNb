@@ -416,9 +416,9 @@ func TestOpenAPIExportInvariants(t *testing.T) {
 		}
 	}
 	// 接口总数显式锁定：任何增删都必须在此处同步更新，
-	// 以免新路由未经契约评审就上线。76 = 原有 74 + 密码重置两个接口。
-	if opCount != 76 {
-		t.Fatalf("expected 76 REST operations, got %d", opCount)
+	// 以免新路由未经契约评审就上线。78 = 原有 76 + 目标智能拆解 preview/commit 两个接口。
+	if opCount != 78 {
+		t.Fatalf("expected 78 REST operations, got %d", opCount)
 	}
 
 	for _, enumSchema := range []string{"CognitiveLoad", "EnergyTier", "ErrorCode", "PrivacyLevel", "WsEventType"} {

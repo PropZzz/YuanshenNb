@@ -144,7 +144,7 @@ export function DateTimeField({
             style={{ ...position, zIndex: 81, transformOrigin, pointerEvents: "auto" }}
             initial={reduced ? { opacity: 0 } : { opacity: 0, scale: .96, y: side === "bottom" ? -6 : 6 }} animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={reduced ? { duration: .08 } : { type: "spring", bounce: 0, visualDuration: .18 }}
-            exit={{ ...(reduced ? { opacity: 0 } : { opacity: 0, scale: .97, y: side === "bottom" ? -4 : 4 }), transition: { duration: reduced ? .06 : .12 } }}>
+            exit={{ ...(reduced ? { opacity: 0 } : { opacity: 0, scale: .97, y: side === "bottom" ? -4 : 4 }), transition: { duration: reduced ? .06 : .14, ease: "easeOut" } }}>
             {visiblePicker === "date" ? (
               <>
                 <header>

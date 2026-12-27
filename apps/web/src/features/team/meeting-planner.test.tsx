@@ -29,7 +29,7 @@ it("identifies member selection and reversed search-time errors without sending 
 
 it.each([
   ["会议时长", "30", { durationMinutes: 30, cognitiveLoad: "medium" }],
-  ["会议费脑程度", "high", { durationMinutes: 60, cognitiveLoad: "high" }],
+  ["会议脑力负荷", "high", { durationMinutes: 60, cognitiveLoad: "high" }],
 ] as const)("invalidates old recommendations when %s changes and submits the new FormData", async (label, value, expected) => {
   const bodies: unknown[] = [];
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {

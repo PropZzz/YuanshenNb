@@ -1,4 +1,6 @@
-import { useId, useMemo, useState, type FormEvent } from "react";
+import { useRemoveSchedule } from "./recent-removals";
+import { AuthModal } from "@/features/auth/auth-page";
+import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   AlarmClock,
@@ -8,12 +10,11 @@ import {
   Clock3,
   FileUp,
   ShieldCheck,
-  Sparkles,
   Tag,
   Trash2,
 } from "@/components/ui/reference-icons";
 import { apiClient, type ApiComponents } from "@/api/client";
-import { assertSuccess, unwrap } from "@/api/unwrap";
+import { unwrap } from "@/api/unwrap";
 import { Button } from "@/components/ui/button";
 import { DateTimeField } from "@/components/ui/date-time-field";
 import { Drawer } from "@/components/ui/drawer";
@@ -25,6 +26,27 @@ import { categoryLabels, createScheduleItem, loadLabels, useInvalidateSchedule }
 import { scheduleAttributes } from "./schedule-presentation";
 
 type Item = ApiComponents["ScheduleItemDTO"];
+
+// The query provider remounts on sign-in. Transfer only the open guest draft,
+// to the authenticated user, without writing its contents to the URL or storage.
+type Draft = {
+  title: string; start: string; end: string; notes: string; deadline: string;
+  category: Item["category"]; load: Item["cognitiveLoad"]; protection: Item["flexibility"];
+  reminder: number; attribute: string; allowOverlap: boolean;
+};
+let handoff: { userId: string; path: string; draft: Draft } | undefined;
+
+export function nextStart(day: string, zone: string, minutes: number, busy: Item[], now: number) {
+  const morning = Date.parse(localDateTimeToISO(day + "T09:00", zone));
+  const step = 15 * 60_000;
+  const today = localInput(new Date(now).toISOString(), zone).slice(0, 10);
+  let start = day === today ? Math.max(morning, Math.ceil(now / step) * step) : morning;
+  for (const item of [...busy].sort((a, b) => Date.parse(a.startAt) - Date.parse(b.startAt))) {
+    if (Date.parse(item.startAt) >= start + minutes * 60_000) break;
+    if (Date.parse(item.endAt) > start) start = Math.ceil(Date.parse(item.endAt) / step) * step;
+  }
+  return localInput(new Date(start).toISOString(), zone);
+}
 
 function findSuggestedWindow(
   energy: ApiComponents["EnergyTodayResponse"] | undefined,
@@ -66,7 +88,8 @@ export function ScheduleEditor({
   item,
   energy,
   onImport,
-  initialTime = "09:00",
+  initialTime,
+  busyItems = [],
   initialEndTime,
   initialTitle = "",
   initialDuration,
@@ -80,6 +103,7 @@ export function ScheduleEditor({
   energy?: ApiComponents["EnergyTodayResponse"];
   onImport?: () => void;
   initialTime?: string;
+  busyItems?: Item[];
   initialEndTime?: string;
   initialTitle?: string;
   initialDuration?: number;
@@ -87,16 +111,26 @@ export function ScheduleEditor({
   initialCategory?: Item["category"];
 }) {
   const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
+  const guest = useAuthStore(s => s.status === "guest");
+  const userId = useAuthStore(s => s.user?.id);
+  const [login, setLogin] = useState<"login" | "register" | null>(null);
+  const [draft] = useState(() => !item && handoff && handoff.userId === userId &&
+    handoff.path === location.href ? handoff.draft : undefined);
+  useEffect(() => {
+    if (draft && handoff?.draft === draft) handoff = undefined;
+  }, [draft]);
   const invalidate = useInvalidateSchedule();
   const choiceName = useId();
-  const [attribute, setAttribute] = useState(item?.presentation?.attributeTag ?? "");
+  const [attribute, setAttribute] = useState(draft?.attribute ?? item?.presentation?.attributeTag ?? "");
 
-  const safeTime = /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(initialTime) ? initialTime : "09:00";
-  const initialStart = item ? localInput(item.startAt, timezone) : `${day}T${safeTime}`;
+  const safeTime = initialTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(initialTime) ? initialTime : "09:00";
   const defaultMinutes =
     initialDuration && Number.isInteger(initialDuration) && initialDuration >= 5 && initialDuration <= 1440
       ? initialDuration
       : 60;
+  const [initialStart] = useState(() => item ? localInput(item.startAt, timezone)
+    : initialTime || initialEndTime ? `${day}T${safeTime}`
+    : nextStart(day, timezone, defaultMinutes, busyItems, Date.now()));
   const computedInitialEnd = item
     ? localInput(item.endAt, timezone)
     : initialEndTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(initialEndTime)
@@ -106,22 +140,22 @@ export function ScheduleEditor({
           timezone,
         );
 
-  const [start, setStart] = useState(initialStart);
-  const [end, setEnd] = useState(computedInitialEnd);
-  const [title, setTitle] = useState(item?.title ?? initialTitle);
-  const [notes, setNotes] = useState(item?.notes ?? initialNotes);
-  const [deadline, setDeadline] = useState(item?.deadlineAt ? localInput(item.deadlineAt, timezone) : "");
-  const [allowOverlap, setAllowOverlap] = useState(false);
-  const [category, setCategory] = useState<Item["category"]>(item?.category ?? initialCategory ?? "deep_work");
-  const [load, setLoad] = useState<Item["cognitiveLoad"]>(item?.cognitiveLoad ?? "medium");
-  const [protection, setProtection] = useState<Item["flexibility"]>(item?.flexibility ?? "flexible");
-  const [reminder, setReminder] = useState(item?.reminderMinutes ?? 30);
+  const [start, setStart] = useState(draft?.start ?? initialStart);
+  const [end, setEnd] = useState(draft?.end ?? computedInitialEnd);
+  const [title, setTitle] = useState(draft?.title ?? item?.title ?? initialTitle);
+  const [notes, setNotes] = useState(draft?.notes ?? item?.notes ?? initialNotes);
+  const [deadline, setDeadline] = useState(draft?.deadline ?? (item?.deadlineAt ? localInput(item.deadlineAt, timezone) : ""));
+  const [allowOverlap, setAllowOverlap] = useState(draft?.allowOverlap ?? false);
+  const [category, setCategory] = useState<Item["category"]>(draft?.category ?? item?.category ?? initialCategory ?? "deep_work");
+  const [load, setLoad] = useState<Item["cognitiveLoad"]>(draft?.load ?? item?.cognitiveLoad ?? "medium");
+  const [protection, setProtection] = useState<Item["flexibility"]>(draft?.protection ?? item?.flexibility ?? "flexible");
+  const [reminder, setReminder] = useState(draft?.reminder ?? item?.reminderMinutes ?? 30);
   const [validation, setValidation] = useState<unknown>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const snapshot = JSON.stringify({ start, end, title, notes, deadline, allowOverlap, category, load, protection, reminder, attribute });
-  const [original] = useState(snapshot);
+  const [original] = useState(draft ? "" : snapshot);
   function requestClose() {
     if (pending) return;
     if (snapshot !== original) setConfirmDiscard(true);
@@ -145,18 +179,7 @@ export function ScheduleEditor({
     },
   });
 
-  const remove = useMutation({
-    mutationFn: async () => {
-      if (item) {
-        assertSuccess(await apiClient.DELETE("/api/v1/schedule/items/{id}", { params: { path: { id: item.id } } }));
-      }
-    },
-    onSuccess: async () => {
-      await invalidate();
-      onClose();
-    },
-  });
-
+  const remove = useRemoveSchedule(item, onClose);
   const complete = useMutation({
     mutationFn: async () => {
       if (item) {
@@ -232,6 +255,7 @@ export function ScheduleEditor({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (guest) { setLogin("login"); return; }
     setValidation(null);
     const form = new FormData(event.currentTarget);
     let field = "startAt";
@@ -268,7 +292,9 @@ export function ScheduleEditor({
         presentation,
       });
     } catch (error) {
+      const formNode = event.currentTarget;
       setInvalid({ [field]: true });
+      requestAnimationFrame(() => formNode.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
       setValidation(error);
     }
   }
@@ -280,15 +306,18 @@ export function ScheduleEditor({
         if (!value) requestClose();
       }}
       title={item ? "编辑日程" : "新增日程"}
-      footer={<div className="calendar-drawer-actions">
-          <Button form={choiceName + "-form"} type="submit" pending={pending}>
+      footer={<div className="editor-commit">
+        {guest && <p>当前为只读预览。{item ? "示例日程无法修改。" : "登录后保留此草稿，确认后再保存。"}</p>}
+        <InlineError error={validation ?? save.error ?? remove.error ?? complete.error} />
+        <div className="calendar-drawer-actions">
+          <Button form={choiceName + "-form"} type={guest ? "button" : "submit"} onClick={guest ? () => setLogin("login") : undefined} pending={pending}>
             <CalendarDays size={16} />
-            {item ? "保存修改" : "保存日程"}
+            {guest ? (item ? "登录正式账号" : "登录后保存") : item ? "保存修改" : "保存日程"}
           </Button>
           <Button variant="ghost" onClick={requestClose} disabled={pending}>
             取消
           </Button>
-          {item && (
+          {item && !guest && (
             <div className="calendar-editor-secondary">
               <Button
                 variant={confirmDelete ? "danger" : "ghost"}
@@ -305,13 +334,16 @@ export function ScheduleEditor({
               </Button>
             </div>
           )}
-        </div>}
+        </div></div>}
       className="calendar-drawer schedule-editor-drawer"
     >
       <form id={choiceName + "-form"} onSubmit={submit} className="calendar-drawer-stack schedule-editor-form"
         onInvalidCapture={event => { const field = event.target as HTMLInputElement; if (field.name) setInvalid(previous => ({ ...previous, [field.name]: true })); }}
         onChangeCapture={event => { const field = event.target; if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) && field.name) clearInvalid(field.name); }}>
         <fieldset disabled={pending} className="calendar-drawer-stack">
+          {draft && <Notice>已恢复预览时填写的草稿。请核对日期和时间，再保存到当前账号。</Notice>}
+          {!item && !draft && !initialTime && start === initialStart && start.slice(0, 10) !== day &&
+            <Notice>所选日期剩余时间不足，已将开始时间移至 {start.slice(0, 10)}，可自行调整。</Notice>}
           {onImport && !item && (
             <button type="button" className="calendar-import-shortcut" onClick={onImport}>
               <FileUp size={16} />
@@ -420,13 +452,25 @@ export function ScheduleEditor({
               ))}
             </div>
             </details><h3>任务类型（单选）</h3>
-            <div className="calendar-category-chips calendar-persisted-categories" role="group" aria-label="日程类型">
+            <div className="calendar-category-chips calendar-persisted-categories" role="radiogroup" aria-label="日程类型">
               {Object.entries(categoryLabels).map(([value, label]) => (
                 <button
                   type="button"
                   key={value}
                   data-category={value}
-                  aria-pressed={category === value}
+                  role="radio"
+                  aria-checked={category === value}
+                  tabIndex={category === value ? 0 : -1}
+                  onKeyDown={event => {
+                    const keys = ["ArrowLeft", "ArrowUp", "ArrowRight", "ArrowDown", "Home", "End"];
+                    if (!keys.includes(event.key)) return;
+                    event.preventDefault();
+                    const group = Array.from(event.currentTarget.parentElement!.querySelectorAll("button"));
+                    const next = event.key === "Home" ? 0 : event.key === "End" ? group.length - 1 :
+                      (group.indexOf(event.currentTarget) + (keys.indexOf(event.key) < 2 ? -1 : 1) + group.length) % group.length;
+                    group[next].focus();
+                    group[next].click();
+                  }}
                   onClick={() => {
                     setCategory(value as Item["category"]);
                     if (scheduleAttributes.find(tag => tag.id === attribute)?.category !== value) {
@@ -441,7 +485,7 @@ export function ScheduleEditor({
             <input type="hidden" name="category" value={category} />
           </section>
 
-          <details className="schedule-advanced-options" open={Boolean(validation) || save.isError || Boolean(invalid.deadlineAt)}><summary>更多安排选项<span>{loadLabels[load]} · {protection === "hard_locked" ? "时间固定" : protection === "focus_shield" ? "专注保护" : "允许调整时间"} · {reminder ? `提前 ${reminder} 分钟提醒` : "不提醒"}{deadline ? " · 有截止时间" : ""}</span></summary>
+          <details className="schedule-advanced-options" open={Boolean(invalid.deadlineAt) || undefined}><summary>更多安排选项<span>{loadLabels[load]} · {protection === "hard_locked" ? "时间固定" : protection === "focus_shield" ? "专注保护" : "允许调整时间"} · {reminder ? `提前 ${reminder} 分钟提醒` : "不提醒"}{deadline ? " · 有截止时间" : ""}</span></summary>
           <section className="calendar-field-group calendar-load-assessment">
             <div className="calendar-load-heading">
               <h3>用脑强度</h3>
@@ -495,7 +539,7 @@ export function ScheduleEditor({
                           setEnd(lowEnergyAdvice.suggestion!.end);
                         }}
                       >
-                        <Sparkles size={12} /> 采用建议时段
+                        <Clock3 size={12} /> 采用建议时段
                       </button>
                     )}
                   </div>
@@ -580,10 +624,20 @@ export function ScheduleEditor({
           </details>
         </fieldset>
 
-        <InlineError error={validation ?? save.error ?? remove.error ?? complete.error} />
-        {confirmDelete && <Notice>删除后，此日程会从你的时间地图中移除。团队会议请在团队页取消或拒绝。</Notice>}
+        {confirmDelete && <Notice>删除后 30 分钟内可在此标签页撤销，最多保留 5 条。团队会议请在团队页取消或拒绝。</Notice>}
 
       </form>
-    </Drawer><Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard} title="放弃未保存的修改？" description="关闭后，本次修改将不会保存。你也可以返回继续编辑。"><div className="form-actions"><Button variant="outline" onClick={() => setConfirmDiscard(false)}>继续编辑</Button><Button variant="danger" onClick={() => { setConfirmDiscard(false); onClose(); }}>放弃修改</Button></div></Dialog></>
+    </Drawer>
+    {login && <AuthModal open mode={login} blocking={false} onModeChange={setLogin}
+      onClose={() => setLogin(null)}
+      beforeSessionChange={id => {
+        if (item) return;
+        const transfer = { userId: id, path: location.href, draft: {
+          title, start, end, notes, deadline, category, load, protection, reminder, attribute, allowOverlap,
+        } };
+        handoff = transfer;
+        window.setTimeout(() => { if (handoff === transfer) handoff = undefined; }, 15000);
+      }} />}
+    <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard} title="放弃未保存的修改？" description="关闭后，本次修改将不会保存。你也可以返回继续编辑。"><div className="form-actions"><Button variant="outline" onClick={() => setConfirmDiscard(false)}>继续编辑</Button><Button variant="danger" onClick={() => { setConfirmDiscard(false); onClose(); }}>放弃修改</Button></div></Dialog></>
   );
 }

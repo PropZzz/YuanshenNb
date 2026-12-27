@@ -32,6 +32,9 @@ import app.shixu.core.network.generated.models.UrgentTaskDTO
 import app.shixu.core.network.safeApiCall
 import app.shixu.core.network.safeUnitApiCall
 import app.shixu.core.notifications.ScheduleAlarmScheduler
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -96,6 +99,7 @@ class ScheduleRepository internal constructor(
     private val cancelAllAlarms: () -> Unit,
     private val scheduleOnlineSync: () -> Unit,
     private val cancelOnlineSync: () -> Unit,
+    private val transaction: suspend (suspend () -> Unit) -> Unit = { it() },
 ) {
     @Inject
     constructor(
@@ -103,6 +107,7 @@ class ScheduleRepository internal constructor(
         cachedScheduleDao: CachedScheduleDao,
         pendingMutationDao: PendingScheduleMutationDao,
         syncPreferencesStore: SyncPreferencesStore,
+        database: app.shixu.core.database.ShixuDatabase,
         alarmScheduler: ScheduleAlarmScheduler,
         syncScheduler: ScheduleSyncScheduler,
         authRepository: AuthRepository,
@@ -120,6 +125,7 @@ class ScheduleRepository internal constructor(
         cancelAllAlarms = { alarmScheduler.cancelAll() },
         scheduleOnlineSync = { syncScheduler.scheduleSyncWhenOnline() },
         cancelOnlineSync = { syncScheduler.cancelAll() },
+        transaction = { block -> database.withTransaction { block() } },
     )
 
     private val createdVersions = linkedMapOf<UUID, String>()
@@ -591,8 +597,119 @@ class ScheduleRepository internal constructor(
         return ScheduleWriteResult.QueuedOffline(updatedDto)
     }
 
+    // A committed cloud deletion must never be retried just because DataStore failed.
+    private val unsavedUndo = MutableStateFlow<Pair<UUID, Long>?>(null)
+    val undoStorageWarning: Flow<Boolean> = combine(
+        unsavedUndo, authRepository.sessionState, authRepository.sessionEpoch,
+    ) { issue, state, epoch ->
+        issue != null && issue.second == epoch && (state as? AppSessionState.Authenticated)?.user?.id == issue.first
+    }
+
+    fun dismissUndoStorageWarning() {
+        val current = sessionKey() ?: return
+        unsavedUndo.compareAndSet(current, null)
+    }
+
+    fun observeRemovals(owner: UUID): Flow<List<ScheduleRemoval>> = combine(
+        syncPreferencesStore.scheduleUndo, observePendingMutationCount(owner),
+    ) { saved, _ ->
+        val pending = dbMutationMutex.withLock {
+            pendingMutationDao.getPendingForUser(owner.toString()).mapNotNull { op ->
+                if (op.opType != PendingScheduleMutationEntity.OP_DELETE) return@mapNotNull null
+                val cached = cachedScheduleDao.getById(op.localItemId) ?: return@mapNotNull null
+                if (cached.userId != owner.toString() || cached.meetingProposalId != null) return@mapNotNull null
+                ScheduleRemoval(cached.toDto(), op.createdAtEpochMs, op.id)
+            }
+        }
+        (pending.asReversed() + readRemovals(saved, owner, clock().toEpochMilli())).distinctBy { it.item.id }
+    }
+
+    suspend fun forgetRemoval(entry: ScheduleRemoval? = null) {
+        val session = sessionKey() ?: return
+        try {
+            syncPreferencesStore.editScheduleUndo { raw ->
+                if (session != sessionKey()) raw
+                else encodeRemovals(readRemovals(raw, session.first, clock().toEpochMilli()).filterNot { it == entry })
+            }
+        } catch (_: java.io.IOException) { /* Storage failure cannot roll back a server write. */ }
+    }
+
+    suspend fun hasReceipt(entry: ScheduleRemoval): Boolean {
+        val session = sessionKey() ?: return false
+        val raw = syncPreferencesStore.scheduleUndo.first()
+        return session == sessionKey() && entry in readRemovals(raw, session.first, clock().toEpochMilli())
+    }
+
+    suspend fun undoQueuedRemoval(entry: ScheduleRemoval): Boolean {
+        val session = sessionKey() ?: return false
+        val id = entry.pendingId ?: return false
+        val key = entry.item.id.toString()
+        val owner = session.first.toString()
+        val restored = dbMutationMutex.withLock {
+            if (inFlightMutationId == id || sessionKey() != session) return@withLock false
+            val op = pendingMutationDao.getAllForItem(owner, key).singleOrNull() ?: return@withLock false
+            val cached = cachedScheduleDao.getById(key) ?: return@withLock false
+            if (op.id != id || op.createdAtEpochMs != entry.savedAt || op.userId != owner ||
+                op.opType != PendingScheduleMutationEntity.OP_DELETE || op.status != PendingScheduleMutationEntity.STATUS_PENDING ||
+                cached.userId != owner || cached.meetingProposalId != null || cached.toDto() != entry.item ||
+                cached.syncState != CachedScheduleItemEntity.SYNC_STATE_PENDING_DELETE || sessionKey() != session
+            ) return@withLock false
+            // Restore a coalesced edit instead of claiming its local changes have already synced.
+            val previous = op.payloadJson?.let { decodeUpdatePayload(it) ?: return@withLock false }
+            transaction {
+                if (previous == null) pendingMutationDao.deleteById(id)
+                else pendingMutationDao.update(op.copy(opType = PendingScheduleMutationEntity.OP_UPDATE, retryCount = 0, lastError = null))
+                cachedScheduleDao.upsert(cached.copy(syncState = if (previous == null)
+                    CachedScheduleItemEntity.SYNC_STATE_SYNCED else CachedScheduleItemEntity.SYNC_STATE_PENDING_UPDATE))
+            }
+            true
+        }
+        if (restored && sessionKey() == session) {
+            reconcileUserAlarms(session.first)
+            scheduleOnlineSync()
+        }
+        return restored
+    }
+
+    private suspend fun cancelWithReceipt(
+        before: ScheduleItemDTO, version: String, session: Pair<UUID, Long>,
+    ): ApiResult<Unit> {
+        if (sessionKey() != session || before.userId != session.first || before.meetingProposalId != null)
+            return sessionChanged()
+        val result = safeApiCall {
+            scheduleApi.updateScheduleItem(
+                id = before.id, updateScheduleItemRequest = UpdateScheduleItemRequest(status = ScheduleStatus.cancelled),
+                xExpectedUpdatedAt = version,
+            )
+        }
+        if (sessionKey() != session) return sessionChanged()
+        when (result) {
+            is ApiResult.HttpError -> return result
+            is ApiResult.NetworkError -> return result
+            is ApiResult.Success -> {
+                val row = result.data.item
+                if (row.id != before.id || row.userId != session.first || row.meetingProposalId != null ||
+                    row.status != ScheduleStatus.cancelled || !row.updatedAt.isAfter(OffsetDateTime.parse(version)))
+                    return ApiResult.NetworkError(IllegalStateException("删除版本未确认"), false)
+                val now = clock().toEpochMilli()
+                val entry = ScheduleRemoval(row.copy(status = before.status, notes = "", presentation = null), now)
+                try {
+                    syncPreferencesStore.editScheduleUndo { raw ->
+                        if (sessionKey() != session) raw
+                        else encodeRemovals(listOf(entry) + readRemovals(raw, session.first, now).filterNot { it.item.id == row.id })
+                    }
+                } catch (_: java.io.IOException) {
+                    if (sessionKey() == session) unsavedUndo.value = session
+                }
+                return ApiResult.Success(Unit)
+            }
+        }
+    }
+
     suspend fun deleteItemOfflineFirst(existing: ScheduleItemDTO): ScheduleWriteResult {
         val session = sessionKey() ?: return ScheduleWriteResult.UnexpectedFailure("账户会话已切换，请重新登录")
+        if (existing.userId != session.first || existing.meetingProposalId != null || existing.status == ScheduleStatus.cancelled)
+            return ScheduleWriteResult.UnexpectedFailure("请检查日程归属和状态")
         val userId = session.first
         val userIdStr = userId.toString()
         val itemIdStr = existing.id.toString()
@@ -603,12 +720,7 @@ class ScheduleRepository internal constructor(
         }
 
         if (canAttemptDirectOnline && connectivityObserver.isOnline.value) {
-            val result = safeUnitApiCall {
-                scheduleApi.deleteScheduleItem(
-                    id = existing.id,
-                    xExpectedUpdatedAt = formatIso(existing.updatedAt),
-                )
-            }
+            val result = cancelWithReceipt(existing, formatIso(existing.updatedAt), session)
             if (sessionKey() != session) {
                 return ScheduleWriteResult.UnexpectedFailure("账户会话已切换，请重新操作")
             }
@@ -674,7 +786,9 @@ class ScheduleRepository internal constructor(
                         localItemId = itemIdStr,
                         opType = PendingScheduleMutationEntity.OP_DELETE,
                         expectedUpdatedAtIso = preservedExpected,
-                        payloadJson = null,
+                        payloadJson = coalesceable.lastOrNull {
+                            it.opType == PendingScheduleMutationEntity.OP_UPDATE && !hadFailed
+                        }?.payloadJson,
                         createdAtEpochMs = now.toEpochMilli(),
                         status = PendingScheduleMutationEntity.STATUS_PENDING,
                     ),
@@ -889,14 +1003,17 @@ class ScheduleRepository internal constructor(
                             conflictCount++
                             continue
                         }
-                        when (
-                            val res = safeUnitApiCall {
-                                scheduleApi.deleteScheduleItem(
-                                    id = itemUuid,
-                                    xExpectedUpdatedAt = nextMutation.expectedUpdatedAtIso,
-                                )
-                            }
-                        ) {
+                        val local = cachedScheduleDao.getById(nextMutation.localItemId)
+                        val version = nextMutation.expectedUpdatedAtIso
+                        if (local == null || local.userId != userIdStr || local.meetingProposalId != null ||
+                            version == null || runCatching { OffsetDateTime.parse(version) }.isFailure) {
+                            markPermanentFailure(userIdStr, nextMutation, "无法验证原日程版本，请放弃删除并重新核对。")
+                            conflictCount++
+                            continue
+                        }
+                        val res = cancelWithReceipt(local.toDto(), version, session)
+                        if (sessionKey() != session) return@withLock ScheduleFlushResult.Unauthenticated
+                        when (res) {
                             is ApiResult.Success -> {
                                 dbMutationMutex.withLock {
                                     pendingMutationDao.deleteById(nextMutation.id)
@@ -1019,7 +1136,8 @@ class ScheduleRepository internal constructor(
         var needsRefresh = false
         dbMutationMutex.withLock {
             val mutation = pendingMutationDao.getById(mutationId) ?: return
-            if (mutation.userId != userIdStr) return
+            if (mutation.userId != userIdStr || mutation.id == inFlightMutationId ||
+                mutation.status == PendingScheduleMutationEntity.STATUS_PENDING || sessionKey() != session) return
             pendingMutationDao.deleteById(mutationId)
             if (mutation.opType == PendingScheduleMutationEntity.OP_CREATE) {
                 val followUps = pendingMutationDao.getAllForItem(userIdStr, mutation.localItemId)
@@ -1060,12 +1178,14 @@ class ScheduleRepository internal constructor(
         day: LocalDate,
         triggerReason: RescueTriggerReason,
         urgentTask: UrgentTaskDTO? = null,
+        includeAiAnalysis: Boolean? = null,
     ): ApiResult<RescueOptionsResponse> =
         safeApiCall {
             scheduleApi.previewRescueOptions(
                 RescueOptionsRequest(
                     day = day,
                     triggerReason = triggerReason,
+                    includeAiAnalysis = includeAiAnalysis,
                     urgentTask = urgentTask,
                 ),
             )

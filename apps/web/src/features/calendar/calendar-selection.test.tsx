@@ -89,7 +89,7 @@ it('selects 15-minute slots with the keyboard before opening a draft, without su
 
 it('projects visual ghost-timeline before/after blocks during rescue staging',()=>{
  const plan:ApiComponents['RescueOptionPlan']={
-  strategy:'protect_deadline',optionHash:'hash',feasible:true,movedCount:1,deferredCount:0,recoveryMinutes:15,overdueRiskCount:0,summary:'测试救援对比',
+  strategy:'protect_deadline',optionHash:'hash',feasible:true,movedCount:1,deferredCount:0,recoveryMinutes:15,overdueRiskCount:0,energyMatchScore:80,fatigueRiskLevel:'low',recommended:false,explanationTags:[],summary:'测试救援对比',
   diffItems:[
    {op:'move',itemId:item.id,title:'日期选择回归',category:'deep_work',cognitiveLoad:'medium',flexibility:'flexible',beforeStartAt:'2027-01-31T01:00:00Z',beforeEndAt:'2027-01-31T02:00:00Z',afterStartAt:'2027-01-31T06:00:00Z',afterEndAt:'2027-01-31T07:00:00Z',reasonCode:'SHIFT',reasonLabel:'避开紧急插单'},
    {op:'create',title:'突发客户评审',category:'urgent',cognitiveLoad:'high',flexibility:'hard_locked',afterStartAt:'2027-01-31T01:00:00Z',afterEndAt:'2027-01-31T02:00:00Z',reasonCode:'URGENT',reasonLabel:'硬截止保护'},
@@ -124,7 +124,7 @@ it('supports pointer drag-to-create and drag-to-move with 15-minute snapping',()
 
  const col=createBtn.parentElement!;
  Object.defineProperty(col,'getBoundingClientRect',{value:()=>({top:0,left:0,right:200,bottom:780,width:200,height:780})});
- const eventBtn=screen.getByRole('button',{name:/日期选择回归/});
+ const eventBtn=screen.getByRole('button',{name:'日期选择回归 09:00至10:00'});
  fireEvent.pointerDown(eventBtn,{pointerId:2,button:0,clientX:40,clientY:60});
  fireEvent.pointerMove(eventBtn,{pointerId:2,clientX:40,clientY:150});
  fireEvent.pointerUp(eventBtn,{pointerId:2,clientX:40,clientY:150});

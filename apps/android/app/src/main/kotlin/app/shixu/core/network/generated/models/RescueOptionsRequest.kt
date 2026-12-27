@@ -37,6 +37,7 @@ import kotlinx.serialization.encoding.Encoder
 /**
  * @param day
  * @param triggerReason
+ * @param includeAiAnalysis 为 true 或省略时附加精力与大模型策略诊断；设为 false 仅返回纯算法结果
  * @param urgentTask
  */
 @Serializable
@@ -48,6 +49,10 @@ data class RescueOptionsRequest (
 
     @SerialName(value = "triggerReason")
     val triggerReason: RescueTriggerReason,
+
+    /* 为 true 或省略时附加精力与大模型策略诊断；设为 false 仅返回纯算法结果 */
+    @SerialName(value = "includeAiAnalysis")
+    val includeAiAnalysis: kotlin.Boolean? = null,
 
     @SerialName(value = "urgentTask")
     val urgentTask: UrgentTaskDTO? = null

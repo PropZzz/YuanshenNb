@@ -121,7 +121,7 @@ describe("cloud planning reliability", () => {
   });
   it("submits batch completion and preserves calendar?new handoff", async () => {
     for (const title of ["批量任务一", "批量任务二"]) await server.fetch(new Request("http://localhost/api/v1/microtasks", { method: "POST", body: JSON.stringify({ title, durationMinutes: 10 }) })); server.writes.splice(0);
-    mount(<MicrotasksPage />); const user = userEvent.setup(); for (const title of ["批量任务一", "批量任务二"]) await user.click(await screen.findByRole("checkbox", { name: `选择微任务：${title}` })); await user.click(screen.getByRole("button", { name: "批量完成" }));
+    mount(<MicrotasksPage />); const user = userEvent.setup(); await screen.findByText("批量任务一"); await user.click(await screen.findByRole("button", { name: "批量选择" })); for (const title of ["批量任务一", "批量任务二"]) await user.click(await screen.findByRole("checkbox", { name: `选择微任务：${title}` })); await user.click(screen.getByRole("button", { name: "批量完成" }));
     await waitFor(() => expect(server.tasks.every(task => task.completed)).toBe(true)); expect(server.writes.map(write => write.method)).toEqual(["PATCH", "PATCH"]);
   });
   it("keeps partial goal import progress and does not create earlier goals again", async () => {

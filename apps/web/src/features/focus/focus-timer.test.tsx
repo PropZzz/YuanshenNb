@@ -70,7 +70,7 @@ describe("focus timer background feedback", () => {
     view.unmount(); expect(document.title).toBe(initialTitle);
     document.title = "";
     const empty = render(<FocusTimer startedAt={Date.now()} savedSeconds={0} total={60} mode="flow" />);
-    empty.unmount(); expect(document.title).toBe("时序智配 · Temporal Intelligence Scheduler");
+    empty.unmount(); expect(document.title).toBe("时序智配");
   });
 
   it("preserves the original title when an account replaces the timer in one render", () => {

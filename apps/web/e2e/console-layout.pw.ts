@@ -138,12 +138,18 @@ test("dashboard cards align into complete desktop rows", async ({ page }, info) 
   await preview(page, "/microtasks");
   const tasks = (await page.locator(".legacy-micro-grid").boundingBox())!;
   const tools = (await page.locator(".legacy-micro-grid > .legacy-stack").boundingBox())!;
-  expect(Math.abs(tasks.y - tools.y)).toBeLessThan(2);
-  expect(Math.abs(tasks.height - tools.height)).toBeLessThan(2);
+  if (await page.locator(".legacy-micro-grid").getAttribute("data-few") === "true") {
+    expect(tools.y).toBeGreaterThan(tasks.y);
+    expect(Math.abs(tasks.width - tools.width)).toBeLessThan(2);
+  } else {
+    expect(Math.abs(tasks.y - tools.y)).toBeLessThan(2);
+    expect(Math.abs(tasks.height - tools.height)).toBeLessThan(2);
+  }
 
   await preview(page, "/team");
-  const members = await page.locator(".team-member-card").all();
-  expect(members).toHaveLength(3);
+  const memberCards = page.locator(".team-member-card");
+  await expect(memberCards).toHaveCount(3);
+  const members = await memberCards.all();
   const memberBoxes = await Promise.all(members.map(member => member.boundingBox()));
   expect(Math.abs(memberBoxes[0]!.width - memberBoxes[1]!.width)).toBeLessThan(2);
   expect(Math.abs(memberBoxes[1]!.width - memberBoxes[2]!.width)).toBeLessThan(2);
@@ -151,8 +157,9 @@ test("dashboard cards align into complete desktop rows", async ({ page }, info) 
   expect(memberBoxes[1]!.y).toBe(memberBoxes[2]!.y);
 
   await preview(page, "/review");
-  const charts = await page.locator(".legacy-review-charts > .legacy-card").all();
-  expect(charts).toHaveLength(2);
+  const reviewCards = page.locator(".legacy-review-charts > .legacy-card");
+  await expect(reviewCards).toHaveCount(2);
+  const charts = await reviewCards.all();
   const chartBoxes = await Promise.all(charts.map(chart => chart.boundingBox()));
   if (await page.locator(".legacy-review-charts").getAttribute("data-adjusted") === "false") {
     expect(chartBoxes[1]!.y).toBeGreaterThan(chartBoxes[0]!.y);

@@ -25,42 +25,95 @@ var (
 
 type InputLoader func(context.Context, Querier, uuid.UUID, string, time.Time) (engine.EnergyComputeInput, error)
 type RescueService struct {
-	pool   *pgxpool.Pool
-	energy engine.EnergyEngine
-	engine engine.RescueEngine
-	load   InputLoader
+	pool    *pgxpool.Pool
+	energy  engine.EnergyEngine
+	engine  engine.RescueEngine
+	load    InputLoader
+	advisor RescueAdvisor
 }
 
 func NewRescueService(pool *pgxpool.Pool, e engine.EnergyEngine, r engine.RescueEngine, load InputLoader) *RescueService {
-	return &RescueService{pool, e, r, load}
+	return &RescueService{pool: pool, energy: e, engine: r, load: load}
 }
-func (s *RescueService) build(ctx context.Context, q Querier, user uuid.UUID, in api.RescueOptionsRequest) (engine.RescueSolverOutput, []api.ScheduleItemDTO, error) {
+
+// WithAdvisor attaches an optional LLM advisory callback used strictly during
+// Options() previews. Apply() remains 100% deterministic without LLM calls.
+func (s *RescueService) WithAdvisor(advisor RescueAdvisor) *RescueService {
+	s.advisor = advisor
+	return s
+}
+
+func (s *RescueService) build(ctx context.Context, q Querier, user uuid.UUID, in api.RescueOptionsRequest) (engine.RescueSolverOutput, []api.ScheduleItemDTO, engine.EnergyComputeOutput, error) {
 	now := time.Now().UTC()
 	if in.TriggerReason == "urgent_task" && (in.UrgentTask == nil || !in.UrgentTask.DeadlineAt.After(now)) {
-		return engine.RescueSolverOutput{}, nil, ErrDeadline
+		return engine.RescueSolverOutput{}, nil, engine.EnergyComputeOutput{}, ErrDeadline
 	}
 	input, err := s.load(ctx, q, user, in.Day, now)
 	if err != nil {
-		return engine.RescueSolverOutput{}, nil, err
+		return engine.RescueSolverOutput{}, nil, engine.EnergyComputeOutput{}, err
 	}
 	from, to, err := engine.RescueWindowUTC(in.Day, input.Profile.Timezone)
 	if err != nil {
-		return engine.RescueSolverOutput{}, nil, ErrTime
+		return engine.RescueSolverOutput{}, nil, engine.EnergyComputeOutput{}, ErrTime
 	}
 	items, err := List(ctx, q, user, from, to, false)
 	if err != nil {
-		return engine.RescueSolverOutput{}, nil, err
+		return engine.RescueSolverOutput{}, nil, engine.EnergyComputeOutput{}, err
 	}
-	energy, err := s.energy.ComputeSnapshot(ctx, input)
+	energyDay1, err := s.energy.ComputeSnapshot(ctx, input)
 	if err != nil {
-		return engine.RescueSolverOutput{}, nil, err
+		return engine.RescueSolverOutput{}, nil, engine.EnergyComputeOutput{}, err
 	}
-	out, err := s.engine.BuildOptions(ctx, engine.RescueSolverInput{Now: now, LocalDay: in.Day, BaselineVersion: engine.ComputeBaselineVersion(in.Day, ToEngine(items)), TriggerReason: engine.RescueTriggerReason(in.TriggerReason), UrgentTask: api.ToEngineUrgentTask(in.UrgentTask), Profile: input.Profile, PredictedCurve: energy.HourlyCurve, WindowSchedules: ToEngine(items)})
-	return out, items, err
+	curve := append([]engine.HourlyEnergyPoint(nil), energyDay1.HourlyCurve...)
+	// Best-effort Day 2 energy curve so the full 48h rescue horizon is energy-aware.
+	if loc, locErr := time.LoadLocation(input.Profile.Timezone); locErr == nil {
+		if d1, dErr := time.ParseInLocation("2006-01-02", in.Day, loc); dErr == nil {
+			nextDay := d1.AddDate(0, 0, 1).Format("2006-01-02")
+			if input2, loadErr := s.load(ctx, q, user, nextDay, now); loadErr == nil {
+				if e2, compErr := s.energy.ComputeSnapshot(ctx, input2); compErr == nil {
+					curve = append(curve, e2.HourlyCurve...)
+				}
+			}
+		}
+	}
+	score := energyDay1.Score
+	tier := energyDay1.Tier
+	out, err := s.engine.BuildOptions(ctx, engine.RescueSolverInput{
+		Now:                now,
+		LocalDay:           in.Day,
+		BaselineVersion:    engine.ComputeBaselineVersion(in.Day, ToEngine(items)),
+		TriggerReason:      engine.RescueTriggerReason(in.TriggerReason),
+		UrgentTask:         api.ToEngineUrgentTask(in.UrgentTask),
+		Profile:            input.Profile,
+		PredictedCurve:     curve,
+		WindowSchedules:    ToEngine(items),
+		CurrentEnergyScore: &score,
+		CurrentEnergyTier:  &tier,
+		ActiveOverload:     energyDay1.OverloadAlert != nil,
+		FocusShields:       energyDay1.FocusShields,
+	})
+	return out, items, energyDay1, err
 }
+
 func (s *RescueService) Options(ctx context.Context, user uuid.UUID, in api.RescueOptionsRequest) (api.RescueOptionsResponse, error) {
-	out, _, err := s.build(ctx, s.pool, user, in)
-	return api.RescueOptionsResponse{Day: out.LocalDay, BaselineVersion: out.BaselineVersion, Options: api.FromEngineRescueOptions(out.Options)}, err
+	out, items, energyDay1, err := s.build(ctx, s.pool, user, in)
+	if err != nil {
+		return api.RescueOptionsResponse{}, err
+	}
+	includeAI := in.IncludeAIAnalysis == nil || *in.IncludeAIAnalysis
+	score := energyDay1.Score
+	tier := api.EnergyTier(energyDay1.Tier)
+	freshness := api.DataFreshness(energyDay1.DataFreshness)
+	analysis := s.analyzeRescue(ctx, user, in, energyDay1, items, out, includeAI)
+	return api.RescueOptionsResponse{
+		Day:                out.LocalDay,
+		BaselineVersion:    out.BaselineVersion,
+		CurrentEnergyScore: &score,
+		CurrentEnergyTier:  &tier,
+		DataFreshness:      &freshness,
+		AIAnalysis:         analysis,
+		Options:            api.FromEngineRescueOptions(out.Options),
+	}, nil
 }
 func (s *RescueService) Apply(ctx context.Context, user uuid.UUID, key string, in api.RescueApplyRequest) (api.RescueApplyResponse, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -88,7 +141,7 @@ func (s *RescueService) Apply(ctx context.Context, user uuid.UUID, key string, i
 			return api.RescueApplyResponse{}, err
 		}
 	}
-	out, before, err := s.build(ctx, tx, user, api.RescueOptionsRequest{Day: in.Day, TriggerReason: in.TriggerReason, UrgentTask: in.UrgentTask})
+	out, before, _, err := s.build(ctx, tx, user, api.RescueOptionsRequest{Day: in.Day, TriggerReason: in.TriggerReason, UrgentTask: in.UrgentTask})
 	if err != nil {
 		return api.RescueApplyResponse{}, err
 	}

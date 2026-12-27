@@ -1,0 +1,85 @@
+/* Day review uses the same ink and paper surfaces as the active timer. */
+.focus-page .focus-control:has(.day-close) {
+  align-content:center;
+  padding:clamp(18px,2.1vw,32px);
+  gap:12px;
+}
+.focus-page .focus-control:has(.day-close) > .focus-custom-tools {
+  grid-column:1/-1;
+  justify-self:start;
+}
+.day-close { color:#f5fffd; min-width:0; }
+.day-close-head, .day-close-head > span, .day-close-review, .day-close-actions,
+.review-pager, .score-help, .score-context, .recent-removals, .removal-controls {
+  display:flex;
+  align-items:center;
+  gap:10px;
+}
+.day-close-head, .day-close-review { justify-content:space-between; }
+.day-close-head { color:#b7e3dd; font-size:.875rem; line-height:1.5; }
+.day-close-head > span { gap:7px; }
+.day-close-head > button { flex-shrink:0; }
+.day-close h1 { font-size:clamp(1.4rem,2.1vw,2rem); line-height:1.35; font-weight:650; margin:10px 0 6px; }
+.day-close > p { color:#d1e6e4; font-size:.9375rem; line-height:1.6; }
+.day-close-review {
+  margin:20px 0;
+  padding-block:16px;
+  border-block:1px solid #ffffff38;
+  flex-wrap:wrap;
+}
+.day-close-review > div:first-child { flex:1 1 180px; min-width:0; }
+.day-close-review small { display:block; font-size:.875rem; font-variant-numeric:tabular-nums; color:#a5e7db; }
+.day-close-review strong { display:block; font-size:1.125rem; margin-top:6px; overflow-wrap:anywhere; }
+.review-pager button { width:44px; height:44px; display:grid; place-items:center; border:1px solid #ffffff66; border-radius:50%; }
+.review-pager button:hover, .energy-hero .score-help:hover { background:#ffffff24; }
+.review-pager button:active { background:#ffffff40; }
+.day-close-actions { flex-wrap:wrap; }
+.day-close-actions .button, .focus-page .day-close-head button, .energy-hero .score-help { min-height:44px; font-size:.875rem; }
+.focus-page .day-close .button-primary { background:#a0f0df; color:#082f2c; }
+.day-close :focus-visible, .energy-hero .score-help:focus-visible { outline:3px solid #c7fff6; outline-offset:3px; }
+.energy-hero .score-help { align-self:start; gap:6px; color:#f6fffe; border:1px solid #ffffff70; padding:8px 12px; border-radius:12px; flex-shrink:0; }
+.score-explanation { display:grid; gap:14px; line-height:1.65; }
+.score-explanation h3 { font-weight:650; margin-top:4px; }
+.score-explanation p { color:var(--rc-on-surface-variant); }
+.score-context { justify-content:space-between; background:var(--rc-console-hero); color:#f2fffb; border-radius:14px; padding:12px 18px; }
+.score-context strong { font-size:1.6rem; font-variant-numeric:tabular-nums; }
+.score-explanation dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px 20px; }
+.score-explanation dl div { display:flex; gap:12px; align-items:baseline; border-bottom:1px solid var(--rc-line); padding-block:6px; }
+.score-explanation dt { font-weight:650; color:var(--rc-primary); font-variant-numeric:tabular-nums; }
+.score-explanation dd { font-size:.875rem; }
+.recent-removals { flex-wrap:wrap; padding:16px 18px; background:var(--rc-surface-container-lowest); border:1px solid var(--rc-outline-variant); border-radius:16px; justify-content:space-between; margin-block:12px; }
+.recent-removals > div:first-child { min-width:0; flex:1 1 260px; overflow-wrap:anywhere; }
+.recent-removals p, .recent-removals small { color:var(--rc-on-surface-variant); font-size:.875rem; line-height:1.6; }
+.recent-removals details, .recent-removals [role=group] { width:100%; }
+.removal-summary { min-width:0; display:grid; gap:3px; font-variant-numeric:tabular-nums; }
+.removal-summary > span { color:var(--rc-primary); font-size:.875rem; font-weight:600; }
+.recent-removals details .removal-controls { border-top:1px solid var(--rc-outline-variant); padding-block:12px; }
+.recent-removals > small { width:100%; }
+.recent-removals summary { color:var(--rc-primary); cursor:pointer; padding-block:10px; }
+.removal-controls { flex-wrap:wrap; justify-content:space-between; overflow-wrap:anywhere; }
+.removal-controls .button { min-height:44px; }
+@media (max-width:760px) {
+  .calendar-tool-detail { display:none; }
+  .day-close-review { margin:12px 0; padding-block:12px; gap:12px; }
+  .day-close-actions .button { flex:1 1 auto; padding-inline:10px; }
+  .day-close-head { flex-wrap:wrap; gap:4px; }
+  .day-close-head > button { padding-inline:6px; }
+  .focus-page .focus-control:has(.day-close) > .focus-custom-tools { justify-self:center; }
+}
+
+.score-explanation dl { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.score-windows li {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+  gap:6px 16px; padding-block:10px; border-block-start:1px solid var(--rc-line);
+  font-variant-numeric:tabular-nums;
+}
+.score-windows li b { color:var(--rc-primary); }
+.score-windows li p { font-size:.875rem; }
+.recent-removals [role=group] { display:grid; gap:10px; justify-items:start; }
+@media (max-width:460px) {
+  .score-explanation dl { grid-template-columns:1fr; }
+  .day-close-review > div:first-child { flex-basis:150px; }
+  .day-close-review .review-pager { gap:5px; }
+  .day-close-review small { font-size:.8125rem; }
+  .workbench-main .guest-preview-banner { gap:6px; padding-block:6px; }
+}

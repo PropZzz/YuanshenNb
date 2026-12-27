@@ -25,6 +25,7 @@ package app.shixu.core.network.generated.models
 
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.DiffOp
+import app.shixu.core.network.generated.models.EnergyTier
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.ScheduleCategory
 
@@ -46,7 +47,10 @@ import kotlinx.serialization.encoding.Encoder
  * @param reasonCode
  * @param reasonLabel
  * @param title
+ * @param afterEnergyScore
+ * @param afterEnergyTier
  * @param beforeEndAt
+ * @param beforeEnergyScore
  * @param beforeStartAt
  * @param itemId
  */
@@ -81,8 +85,17 @@ data class RescueDiffItem (
     @SerialName(value = "title")
     val title: kotlin.String,
 
+    @SerialName(value = "afterEnergyScore")
+    val afterEnergyScore: kotlin.Long? = null,
+
+    @SerialName(value = "afterEnergyTier")
+    val afterEnergyTier: EnergyTier? = null,
+
     @Contextual @SerialName(value = "beforeEndAt")
     val beforeEndAt: java.time.OffsetDateTime? = null,
+
+    @SerialName(value = "beforeEnergyScore")
+    val beforeEnergyScore: kotlin.Long? = null,
 
     @Contextual @SerialName(value = "beforeStartAt")
     val beforeStartAt: java.time.OffsetDateTime? = null,

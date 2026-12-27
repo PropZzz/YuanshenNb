@@ -15,6 +15,7 @@ func TestPlanningContractOperations(t *testing.T) {
 	api.RegisterContractRoutes(h, api.RouteHandlers{}, api.RouteOptions{AllowUnimplementedStubs: true})
 	expected := map[string]string{
 		"GET /api/v1/goals": "listGoals", "POST /api/v1/goals": "createGoal", "PATCH /api/v1/goals/{id}": "updateGoal", "DELETE /api/v1/goals/{id}": "deleteGoal",
+		"POST /api/v1/goals/{id}/decompose/preview": "previewGoalDecomposition", "POST /api/v1/goals/{id}/decompose/commit": "commitGoalDecomposition",
 		"GET /api/v1/microtasks": "listMicrotasks", "POST /api/v1/microtasks": "createMicrotask", "POST /api/v1/microtasks/batch": "createMicrotasksBatch", "PATCH /api/v1/microtasks/{id}": "updateMicrotask", "DELETE /api/v1/microtasks/{id}": "deleteMicrotask",
 		"GET /api/v1/mood/entries": "listMoodEntries", "POST /api/v1/mood/entries": "createMoodEntry", "DELETE /api/v1/mood/entries/{id}": "deleteMoodEntry",
 	}

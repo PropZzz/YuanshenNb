@@ -1,3 +1,4 @@
+import { revealCalendarTools } from "./calendar-tools";
 import { expect, test, type Locator } from "@playwright/test";
 import type { components } from "../src/api/schema";
 import { assertVisualRefinement } from "./visual-refinement-checks.mjs";
@@ -121,6 +122,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         const editor = page.getByRole("dialog", { name: "新增日程", exact: true });
         await expect(editor).toHaveAttribute("data-motion-state", "open");
         await page.keyboard.press("Escape"); await expect(editor).toHaveCount(0);
+        await revealCalendarTools(page);
         await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
         const picker = page.getByRole("dialog", { name: "选择日期" });
         await expect(picker).toBeVisible();

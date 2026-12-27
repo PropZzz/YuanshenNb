@@ -12,6 +12,10 @@ import app.shixu.core.network.generated.models.CreateMicrotaskRequest
 import app.shixu.core.network.generated.models.CreateMicrotasksBatchRequest
 import app.shixu.core.network.generated.models.CreateMoodEntryRequest
 import app.shixu.core.network.generated.models.GoalDTO
+import app.shixu.core.network.generated.models.GoalDecomposeCommitRequest
+import app.shixu.core.network.generated.models.GoalDecomposeCommitResponse
+import app.shixu.core.network.generated.models.GoalDecomposePreviewRequest
+import app.shixu.core.network.generated.models.GoalDecomposePreviewResponse
 import app.shixu.core.network.generated.models.GoalListResponse
 import app.shixu.core.network.generated.models.MicrotaskDTO
 import app.shixu.core.network.generated.models.MicrotaskListResponse
@@ -22,6 +26,26 @@ import app.shixu.core.network.generated.models.UpdateGoalRequest
 import app.shixu.core.network.generated.models.UpdateMicrotaskRequest
 
 interface PlanningApi {
+    /**
+     * POST api/v1/goals/{id}/decompose/commit
+     * 单事务确认目标拆解并联动更新步骤、微任务与智能日历
+     *
+     * Responses:
+     *  - 201: Created
+     *  - 401: Unauthorized
+     *  - 404: Not Found
+     *  - 409: Conflict
+     *  - 422: Unprocessable Entity
+     *  - 500: Internal Server Error
+     *
+     * @param id
+     * @param goalDecomposeCommitRequest
+     * @param idempotencyKey  (optional)
+     * @return [GoalDecomposeCommitResponse]
+     */
+    @POST("api/v1/goals/{id}/decompose/commit")
+    suspend fun commitGoalDecomposition(@Path("id") id: java.util.UUID, @Body goalDecomposeCommitRequest: GoalDecomposeCommitRequest, @Header("Idempotency-Key") idempotencyKey: kotlin.String? = null): Response<GoalDecomposeCommitResponse>
+
     /**
      * POST api/v1/goals
      * 创建个人目标
@@ -193,6 +217,24 @@ interface PlanningApi {
      */
     @GET("api/v1/mood/entries")
     suspend fun listMoodEntries(@Query("from") from: java.time.OffsetDateTime? = null, @Query("to") to: java.time.OffsetDateTime? = null, @Query("limit") limit: kotlin.Long? = 100L, @Query("cursor") cursor: kotlin.String? = null): Response<MoodEntryListResponse>
+
+    /**
+     * POST api/v1/goals/{id}/decompose/preview
+     * 结合大模型与精力曲线智能拆解目标并自动预排期（不写库）
+     *
+     * Responses:
+     *  - 200: OK
+     *  - 401: Unauthorized
+     *  - 404: Not Found
+     *  - 422: Unprocessable Entity
+     *  - 500: Internal Server Error
+     *
+     * @param id
+     * @param goalDecomposePreviewRequest
+     * @return [GoalDecomposePreviewResponse]
+     */
+    @POST("api/v1/goals/{id}/decompose/preview")
+    suspend fun previewGoalDecomposition(@Path("id") id: java.util.UUID, @Body goalDecomposePreviewRequest: GoalDecomposePreviewRequest): Response<GoalDecomposePreviewResponse>
 
     /**
      * PATCH api/v1/goals/{id}

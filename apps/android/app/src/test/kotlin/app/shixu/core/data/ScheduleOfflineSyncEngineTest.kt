@@ -1,5 +1,7 @@
 package app.shixu.core.data
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import app.shixu.core.database.CachedScheduleDao
 import app.shixu.core.database.CachedScheduleItemEntity
@@ -205,18 +207,20 @@ class ScheduleOfflineSyncEngineTest {
             assertTrue(h.repo.observeCachedItems().first().none { it.id == itemId2 })
 
             h.connectivity.setOnline(true)
-            h.api.onUpdate = { id, req, expected ->
+            h.api.onUpdate = onUpdate@{ id, req, expected ->
+                if (id == itemId2) {
+                    assertEquals(ScheduleStatus.cancelled, req.status)
+                    assertEquals("2026-12-09T02:00:00Z", expected)
+                    return@onUpdate Response.success(mutationResponse(existing2.copy(
+                        status = ScheduleStatus.cancelled, updatedAt = v2.plusMinutes(2))))
+                }
                 assertEquals(itemId1, id)
                 assertEquals("新标题", req.title)
                 assertEquals("新备注", req.notes)
                 assertEquals("2026-12-09T01:00:00Z", expected)
                 Response.success(mutationResponse(existing1.copy(title = "新标题", notes = "新备注")))
             }
-            h.api.onDelete = { id, expected ->
-                assertEquals(itemId2, id)
-                assertEquals("2026-12-09T02:00:00Z", expected)
-                Response.success(Unit)
-            }
+
 
             val flushRes = h.repo.flushPendingMutations()
             assertEquals(ScheduleFlushResult.Completed(syncedCount = 2, conflictCount = 0), flushRes)
@@ -392,7 +396,8 @@ class ScheduleOfflineSyncEngineTest {
             assertTrue(h.repo.observeCachedItems().first().none { it.id == existing.id })
 
             h.connectivity.setOnline(true)
-            h.api.onDelete = { _, _ ->
+            h.api.onUpdate = { _, req, _ ->
+                assertEquals(ScheduleStatus.cancelled, req.status)
                 Response.error(
                     409,
                     """{"type":"https://shixu.app/errors/CONFLICT","title":"Conflict","status":409,"detail":"版本已变更","code":"CONFLICT"}"""
@@ -575,11 +580,21 @@ class ScheduleOfflineSyncEngineTest {
         }
     }
 
-    private suspend fun createHarness(initialOnline: Boolean, name: String): TestHarness {
+    private suspend fun createHarness(
+        initialOnline: Boolean, name: String, failUndoWrite: Boolean = false,
+        now: () -> Instant = { Instant.parse("2026-12-09T03:00:00Z") },
+    ): TestHarness {
         val file = tempFolder.newFile("$name.preferences_pb")
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         val ds = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
-        val prefs = SyncPreferencesStore(ds)
+        val prefs = SyncPreferencesStore(if (!failUndoWrite) ds else object : DataStore<Preferences> by ds {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                ds.updateData { current ->
+                    val next = transform(current)
+                    if (next.asMap().keys.any { it.name == "schedule_undo_v1" }) throw IOException("disk full")
+                    next
+                }
+        })
         prefs.saveCachedUserJson(ShixuJson.json.encodeToString(user))
 
         val tokenStore = InMemoryTokenStore().apply { saveTokens("acc-1", "ref-1") }
@@ -610,13 +625,13 @@ class ScheduleOfflineSyncEngineTest {
             syncPreferencesStore = prefs,
             authRepository = authRepo,
             connectivityObserver = connectivity,
-            clock = { Instant.parse("2026-12-09T03:00:00Z") },
+            clock = now,
             reconcileAlarms = { _, _ -> },
             cancelAllAlarms = {},
             scheduleOnlineSync = { syncScheduled++ },
             cancelOnlineSync = {},
         )
-        return TestHarness(repo, cachedDao, mutationDao, api, connectivity, scope) { syncScheduled }
+        return TestHarness(repo, cachedDao, mutationDao, api, connectivity, scope, authRepo) { syncScheduled }
     }
 
     private class TestHarness(
@@ -626,6 +641,7 @@ class ScheduleOfflineSyncEngineTest {
         val api: FakeScheduleApi,
         val connectivity: FakeConnectivityObserver,
         private val dsScope: CoroutineScope,
+        val auth: AuthRepository,
         private val syncScheduledProvider: () -> Int,
     ) {
         val syncScheduledCount: Int get() = syncScheduledProvider()
@@ -642,6 +658,132 @@ class ScheduleOfflineSyncEngineTest {
         startAt = OffsetDateTime.parse("2026-12-09T10:00:00+08:00"),
         title = title,
     )
+
+    @Test
+    fun withdrawalIsScopedAndReinstatesCoalescedEdit() = runTest {
+        val h = createHarness(initialOnline = false, name = "withdraw")
+        try {
+            val item = sampleDto(title = "旧标题")
+            h.cachedDao.upsert(item.toEntity())
+            val changed = (h.repo.updateItemOfflineFirst(item, UpdateScheduleItemRequest(title = "新标题"))
+                as ScheduleWriteResult.QueuedOffline).localItem!!
+            h.repo.deleteItemOfflineFirst(changed)
+            val entry = h.repo.observeRemovals(userId).first().single()
+            assertTrue(!h.repo.undoQueuedRemoval(entry.copy(pendingId = -1)))
+            assertTrue(!h.repo.undoQueuedRemoval(entry.copy(item = entry.item.copy(userId = UUID.randomUUID()))))
+            assertTrue(h.repo.undoQueuedRemoval(entry))
+            assertTrue(!h.repo.undoQueuedRemoval(entry))
+            assertEquals(PendingScheduleMutationEntity.OP_UPDATE, h.mutationDao.getPendingForUser(userId.toString()).single().opType)
+            assertEquals("新标题", h.repo.observeCachedItems().first().single().title)
+        } finally { h.close() }
+    }
+
+    @Test
+    fun receiptIsScopedAndExpiresExactlyAtThirtyMinutes() = runTest {
+        val h = createHarness(initialOnline = true, name = "receipt")
+        try {
+            val item = sampleDto(title = "项目评审", notes = "不应暂存")
+            val version = item.updatedAt.plusNanos(1000)
+            h.api.onUpdate = { _, req, _ ->
+                assertEquals(ScheduleStatus.cancelled, req.status)
+                Response.success(mutationResponse(item.copy(status = ScheduleStatus.cancelled, updatedAt = version)))
+            }
+            assertTrue(h.repo.deleteItemOfflineFirst(item) is ScheduleWriteResult.Synced)
+            val receipt = h.repo.observeRemovals(userId).first().single()
+            assertTrue(receipt.item.updatedAt.isEqual(version))
+            assertEquals("", receipt.item.notes)
+            val serialized = encodeRemovals(listOf(receipt))
+            assertTrue(readRemovals(serialized, UUID.randomUUID(), receipt.savedAt).isEmpty())
+            assertTrue(readRemovals(serialized, userId, receipt.savedAt - 1).isEmpty())
+            assertEquals(1, readRemovals(serialized, userId, receipt.savedAt + UNDO_WINDOW_MS - 1).size)
+            assertTrue(readRemovals(serialized, userId, receipt.savedAt + UNDO_WINDOW_MS).isEmpty())
+            h.repo.forgetRemoval(receipt)
+            assertTrue(!h.repo.hasReceipt(receipt))
+        } finally { h.close() }
+    }
+
+    @Test
+    fun refusesWithdrawalWhileSendingAndExposesServerReceiptAfterSync() = runTest {
+        val h = createHarness(initialOnline = false, name = "sending")
+        try {
+            val item = sampleDto(title = "同步期间")
+            h.cachedDao.upsert(item.toEntity())
+            h.repo.deleteItemOfflineFirst(item)
+            val local = h.repo.observeRemovals(userId).first().single()
+            h.connectivity.setOnline(true)
+            h.api.onUpdate = { _, _, _ ->
+                assertTrue(!h.repo.undoQueuedRemoval(local))
+                Response.success(mutationResponse(item.copy(status = ScheduleStatus.cancelled,
+                    updatedAt = item.updatedAt.plusMinutes(1))))
+            }
+            assertEquals(ScheduleFlushResult.Completed(1, 0), h.repo.flushPendingMutations())
+            val synced = h.repo.observeRemovals(userId).first().single()
+            assertNull(synced.pendingId)
+            assertTrue(h.repo.hasReceipt(synced))
+            assertTrue(!h.repo.undoQueuedRemoval(local))
+        } finally { h.close() }
+    }
+
+    @Test
+    fun storageFailureDoesNotRepeatCloudCancellationOrLeakWarningAcrossLogout() = runTest {
+        for (online in listOf(true, false)) {
+            val h = createHarness(online, "disk-$online", failUndoWrite = true)
+            try {
+                val item = sampleDto(title = "存储故障验收")
+                var writes = 0
+                h.cachedDao.upsert(item.toEntity())
+                h.api.onUpdate = { _, req, _ ->
+                    writes++
+                    assertEquals(ScheduleStatus.cancelled, req.status)
+                    Response.success(mutationResponse(item.copy(status = ScheduleStatus.cancelled,
+                        updatedAt = item.updatedAt.plusMinutes(1))))
+                }
+                val res = h.repo.deleteItemOfflineFirst(item)
+                if (online) assertTrue(res is ScheduleWriteResult.Synced) else {
+                    assertTrue(res is ScheduleWriteResult.QueuedOffline)
+                    h.connectivity.setOnline(true)
+                    assertEquals(ScheduleFlushResult.Completed(1, 0), h.repo.flushPendingMutations())
+                }
+                assertTrue(h.repo.undoStorageWarning.first())
+                assertTrue(h.repo.observeRemovals(userId).first().isEmpty())
+                h.repo.flushPendingMutations()
+                assertEquals(1, writes)
+                if (online) h.repo.dismissUndoStorageWarning() else h.auth.logout()
+                assertTrue(!h.repo.undoStorageWarning.first())
+            } finally { h.close() }
+        }
+    }
+
+    @Test
+    fun retryAfterTimeoutKeepsVersionAndExpiresAfterResumeOrClockRollback() = runTest {
+        for (shift in listOf(-1L, UNDO_WINDOW_MS)) {
+            var now = Instant.parse("2026-12-09T03:00:00Z")
+            val h = createHarness(false, "clock-$shift", now = { now })
+            try {
+                val item = sampleDto(title = "弱网验收")
+                h.cachedDao.upsert(item.toEntity())
+                h.repo.deleteItemOfflineFirst(item)
+                h.connectivity.setOnline(true)
+                val versions = mutableListOf<String?>()
+                h.api.onUpdate = { _, _, version ->
+                    versions.add(version)
+                    if (versions.size == 1) throw java.net.SocketTimeoutException("test timeout")
+                    Response.success(mutationResponse(item.copy(status = ScheduleStatus.cancelled,
+                        updatedAt = item.updatedAt.plusMinutes(1))))
+                }
+                assertTrue(h.repo.flushPendingMutations() is ScheduleFlushResult.RetryableFailure)
+                assertTrue(h.repo.observeRemovals(userId).first().single().pendingId != null)
+                assertEquals(ScheduleFlushResult.Completed(1, 0), h.repo.flushPendingMutations())
+                assertEquals(listOf("2026-12-09T02:00:00Z", "2026-12-09T02:00:00Z"), versions)
+                val entry = h.repo.observeRemovals(userId).first().single()
+                assertTrue(h.repo.hasReceipt(entry))
+                now = now.plusMillis(shift)
+                h.repo.forgetRemoval()
+                now = now.minusMillis(shift)
+                assertTrue(!h.repo.hasReceipt(entry))
+            } finally { h.close() }
+        }
+    }
 
     private fun sampleDto(
         id: UUID = UUID.randomUUID(),

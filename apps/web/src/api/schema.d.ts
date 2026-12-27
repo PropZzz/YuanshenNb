@@ -529,6 +529,40 @@ export interface paths {
         patch: operations["updateGoal"];
         trace?: never;
     };
+    "/api/v1/goals/{id}/decompose/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 单事务确认目标拆解并联动更新步骤、微任务与智能日历 */
+        post: operations["commitGoalDecomposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/goals/{id}/decompose/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** 结合大模型与精力曲线智能拆解目标并自动预排期（不写库） */
+        post: operations["previewGoalDecomposition"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1638,6 +1672,8 @@ export interface components {
             /** Format: date-time */
             startAt: string;
         };
+        /** @enum {string} */
+        GoalCadenceMode: "daily" | "weekly_n";
         GoalDTO: {
             /** Format: date-time */
             createdAt: string;
@@ -1654,9 +1690,138 @@ export interface components {
             /** Format: uuid */
             userId: string;
         };
+        GoalDecomposeCommitRequest: {
+            allowOverlap?: boolean;
+            createMicrotasks: boolean;
+            createSchedules: boolean;
+            replaceExistingSteps?: boolean;
+            sessions?: components["schemas"]["GoalDecomposeCommitSession"][];
+            steps?: components["schemas"]["GoalDecomposeStepPreview"][];
+            syncGoalSteps: boolean;
+        };
+        GoalDecomposeCommitResponse: {
+            baselineLocalDay?: string;
+            baselineVersion?: string;
+            createdMicrotasks: components["schemas"]["MicrotaskDTO"][];
+            createdSchedules: components["schemas"]["ScheduleItemDTO"][];
+            goal: components["schemas"]["GoalDTO"];
+        };
+        GoalDecomposeCommitSession: {
+            attributeTag?: string;
+            category: components["schemas"]["ScheduleCategory"];
+            cognitiveLoad: components["schemas"]["CognitiveLoad"];
+            /** Format: int64 */
+            durationMinutes: number;
+            /** Format: date-time */
+            endAt?: string;
+            notes?: string;
+            /** Format: date-time */
+            startAt?: string;
+            tags?: string[];
+            title: string;
+        };
+        GoalDecomposePreviewRequest: {
+            /** @default weekly_n */
+            cadenceMode: components["schemas"]["GoalCadenceMode"];
+            extraContext?: string;
+            /**
+             * Format: int64
+             * @default 14
+             */
+            horizonDays: number;
+            includeWeekends?: boolean;
+            /** @default auto */
+            preferredPeriod: components["schemas"]["GoalPreferredPeriod"];
+            /**
+             * Format: int64
+             * @default 45
+             */
+            sessionDurationMinutes: number;
+            /**
+             * Format: date
+             * @description 排期起始本地日期 YYYY-MM-DD（默认今日）
+             */
+            startDay?: string;
+            /**
+             * Format: int64
+             * @default 3
+             */
+            timesPerWeek: number;
+            /** @description 为 true 或省略时优先结合大模型科学拆解；未配置或失败时自动回退规则算法 */
+            useAi?: boolean;
+        };
+        GoalDecomposePreviewResponse: {
+            /** Format: date */
+            endDay: string;
+            fallbackReason?: string;
+            /** Format: uuid */
+            goalId: string;
+            goalTitle: string;
+            /** Format: int64 */
+            horizonDays: number;
+            metrics: components["schemas"]["GoalPlanMetricsDTO"];
+            model?: string;
+            overview: string;
+            scientificPrinciples: string[];
+            sessions: components["schemas"]["GoalDecomposeSessionPreview"][];
+            /** @enum {string} */
+            source: "llm_hybrid" | "algorithm_fallback";
+            /** Format: date */
+            startDay: string;
+            steps: components["schemas"]["GoalDecomposeStepPreview"][];
+        };
+        GoalDecomposeSessionPreview: {
+            attributeTag: string;
+            category: components["schemas"]["ScheduleCategory"];
+            cognitiveLoad: components["schemas"]["CognitiveLoad"];
+            /** Format: int64 */
+            durationMinutes: number;
+            /** Format: date-time */
+            endAt?: string;
+            /** Format: int64 */
+            energyScore?: number;
+            energyTier?: components["schemas"]["EnergyTier"];
+            /** Format: int64 */
+            index: number;
+            /** Format: date */
+            localDay: string;
+            /** Format: int64 */
+            matchScore: number;
+            notes: string;
+            phaseTitle: string;
+            rationale: string;
+            scheduled: boolean;
+            slotReasonCode: string;
+            slotReasonLabel: string;
+            /** Format: date-time */
+            startAt?: string;
+            stepTitle: string;
+            title: string;
+            unscheduledReason?: string;
+        };
+        GoalDecomposeStepPreview: {
+            title: string;
+        };
         GoalListResponse: {
             items: components["schemas"]["GoalDTO"][];
         };
+        GoalPlanMetricsDTO: {
+            /** Format: int64 */
+            avgEnergyMatchScore: number;
+            explanationTags: components["schemas"]["ExplanationTag"][];
+            /** Format: int64 */
+            loadBalanceScore: number;
+            /** Format: int64 */
+            scheduledCount: number;
+            /** Format: int64 */
+            spacingScore: number;
+            /** Format: int64 */
+            totalMinutes: number;
+            /** Format: int64 */
+            totalSessions: number;
+        };
+        /** @enum {string} */
+        GoalPreferredPeriod: "auto" | "morning" | "afternoon" | "evening";
         GoalStep: {
             completed: boolean;
             id: string;
@@ -1971,6 +2136,21 @@ export interface components {
             /** Format: int64 */
             seededCount: number;
         };
+        RescueAIAnalysisDTO: {
+            energyAssessment: string;
+            headline: string;
+            model?: string;
+            reasoning: string;
+            recommendedStrategy: components["schemas"]["RescueStrategy"];
+            /** @enum {string} */
+            source: "llm" | "algorithm_only";
+            suggestedAdjustments: string[];
+            taskInsights: components["schemas"]["RescueAITaskInsight"][];
+        };
+        RescueAITaskInsight: {
+            recommendation: string;
+            title: string;
+        };
         RescueApplyRequest: {
             baselineVersion: string;
             /** Format: date */
@@ -1992,10 +2172,15 @@ export interface components {
         RescueDiffItem: {
             /** Format: date-time */
             afterEndAt: string;
+            /** Format: int64 */
+            afterEnergyScore?: number;
+            afterEnergyTier?: components["schemas"]["EnergyTier"];
             /** Format: date-time */
             afterStartAt: string;
             /** Format: date-time */
             beforeEndAt?: string;
+            /** Format: int64 */
+            beforeEnergyScore?: number;
             /** Format: date-time */
             beforeStartAt?: string;
             category: components["schemas"]["ScheduleCategory"];
@@ -2016,12 +2201,18 @@ export interface components {
             /** Format: int64 */
             deferredCount: number;
             diffItems: components["schemas"]["RescueDiffItem"][];
+            /** Format: int64 */
+            energyMatchScore: number;
+            explanationTags: components["schemas"]["ExplanationTag"][];
+            /** @enum {string} */
+            fatigueRiskLevel: "low" | "moderate" | "high";
             feasible: boolean;
             /** Format: int64 */
             movedCount: number;
             optionHash: string;
             /** Format: int64 */
             overdueRiskCount: number;
+            recommended: boolean;
             /** Format: int64 */
             recoveryMinutes: number;
             strategy: components["schemas"]["RescueStrategy"];
@@ -2030,11 +2221,18 @@ export interface components {
         RescueOptionsRequest: {
             /** Format: date */
             day: string;
+            /** @description 为 true 或省略时附加精力与大模型策略诊断；设为 false 仅返回纯算法结果 */
+            includeAiAnalysis?: boolean;
             triggerReason: components["schemas"]["RescueTriggerReason"];
             urgentTask?: components["schemas"]["UrgentTaskDTO"];
         };
         RescueOptionsResponse: {
+            aiAnalysis?: components["schemas"]["RescueAIAnalysisDTO"];
             baselineVersion: string;
+            /** Format: int64 */
+            currentEnergyScore?: number;
+            currentEnergyTier?: components["schemas"]["EnergyTier"];
+            dataFreshness?: components["schemas"]["DataFreshness"];
             /** Format: date */
             day: string;
             options: components["schemas"]["RescueOptionPlan"][];
@@ -5667,6 +5865,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GoalDTO"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    commitGoalDecomposition: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalDecomposeCommitRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalDecomposeCommitResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+        };
+    };
+    previewGoalDecomposition: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoalDecomposePreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoalDecomposePreviewResponse"];
                 };
             };
             /** @description Unauthorized */

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ApiComponents } from "@/api/client";
-import { ScheduleEditor } from "./schedule-editor";
+import { ScheduleEditor, nextStart } from "./schedule-editor";
 
 afterEach(() => {
   cleanup();
@@ -191,4 +191,21 @@ it("explicitly clears a removed deadline when saving an existing schedule", asyn
   await user.clear(screen.getByLabelText("截止时间（可选）"));
   await user.click(screen.getByRole("button", { name: "保存修改" }));
   await waitFor(() => expect(bodies[0]).toMatchObject({ clearDeadline: true }));
+});
+
+it("starts after a busy window, rounds up, and handles midnight", () => {
+  const busy = [{ startAt: "2026-11-20T01:00:00Z", endAt: "2026-11-20T02:31:00Z" }] as ApiComponents["ScheduleItemDTO"][];
+  expect(nextStart("2026-11-20", "Asia/Shanghai", 60, busy, Date.parse("2026-11-20T01:23Z"))).toBe("2026-11-20T10:45");
+  expect(nextStart("2026-11-20", "Asia/Shanghai", 60, [], Date.parse("2026-11-20T15:56Z"))).toBe("2026-11-21T00:00");
+});
+
+it("moves a single category selection with arrow keys", async () => {
+  const { user } = editor();
+  const group = screen.getByRole("radiogroup", { name: "日程类型" });
+  const radios = group.querySelectorAll("button");
+  radios[0].focus();
+  await user.keyboard("{ArrowRight}");
+  expect(document.activeElement).toBe(radios[1]);
+  expect(radios[1].getAttribute("aria-checked")).toBe("true");
+  expect(group.querySelectorAll('[aria-checked="true"]').length).toBe(1);
 });

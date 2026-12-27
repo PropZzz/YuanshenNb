@@ -1,3 +1,4 @@
+import { revealCalendarTools } from "./calendar-tools";
 import { expect, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -54,6 +55,7 @@ for (const theme of ["light", "dark"] as const) for (const tone of ["gray", "jad
   await expect(reason).toHaveAttribute("data-value", "wearable_fatigue"); await expect(drawer).toBeVisible();
   await reason.click(); await page.keyboard.press("Escape"); await expect(reason).toHaveAttribute("aria-expanded", "false"); await expect(drawer).toBeVisible();
   await page.keyboard.press("Escape"); await expect(drawer).toHaveCount(0);
+  await revealCalendarTools(page);
   await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
   const date = page.getByRole("dialog", { name: "选择日期", exact: true });
   const year = date.getByRole("combobox", { name: "年份", exact: true });
@@ -106,6 +108,7 @@ test("system accessibility preferences remove blur and movement and strengthen o
     { name: "prefers-contrast", value: "more" },
   ] });
   await page.goto("/calendar?day=2026-12-10");
+  await revealCalendarTools(page);
   await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
   await page.getByRole("combobox", { name: "月份", exact: true }).click();
   const menu = page.locator('.ui-select-menu');

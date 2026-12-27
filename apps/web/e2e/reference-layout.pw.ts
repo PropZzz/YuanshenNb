@@ -13,7 +13,7 @@ test("preserves measured online layouts with real empty-account state", async ({
   expect(registration.ok()).toBe(true);
   await mkdir(output, { recursive: true });
   await page.goto("/login");
-  await expect(page.getByRole("heading", { name: "账户通行证" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "登录" })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   const auth = await page.locator(".auth-panel").boundingBox();
   expect(auth).not.toBeNull();

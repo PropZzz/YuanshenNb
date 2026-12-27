@@ -12,14 +12,15 @@ export function ReviewSummary({ summary }: { summary: ApiComponents["ReviewSumma
   const { schedule, energy, rescue, focus } = summary;
   const categories = schedule.byCategory;
   const plannedMinutes = schedule.totalPlannedMinutes;
-  return <>
+  return <><section className="legacy-card review-metrics-card">
     <div className="legacy-metrics-grid">
       <Metric label="日程完成率" value={schedule.completionRate === null ? "—" : `${Math.round(schedule.completionRate * 100)}%`} detail={schedule.totalItems ? `共规划 ${schedule.totalItems} 项 · 已完成 ${schedule.completedItems} 项` : "当前周期没有日程"} />
       <Metric label="实际专注" value={focus.sessionCount ? `${formatFocusMinutes(focus.totalFocusMinutes)} ` : "—"} unit={focus.sessionCount ? "分钟" : undefined} detail={focus.sessionCount ? `计划 ${formatFocusMinutes(plannedMinutes)} 分钟 · ${focus.accuracyRatio === null ? "暂无计划时长" : `占计划 ${formatFocusMinutes(focus.accuracyRatio * 100)}%`}` : "暂无实际专注记录"} />
       <Metric label="日程调整" value={rescue.totalCount} unit="次" detail={`仍生效 ${rescue.appliedCount} 次 · 已撤销 ${rescue.revertedCount} 次`} />
       <Metric label="平均精力" value={energy.averageScore === null ? "—" : Number(energy.averageScore.toFixed(1))} unit={energy.averageScore === null ? undefined : "分"} detail={energy.recordedDays ? `已记录 ${energy.recordedDays} 天 · 来源见每日详情` : "本周期还没有精力记录"} />
     </div>
-    <CompletionScale completed={schedule.completedItems} total={schedule.totalItems} label="本周期完成"/>
+    <div className="review-completion-bar"><span>周期日程完成进度</span><CompletionScale completed={schedule.completedItems} total={schedule.totalItems} label="本周期完成"/></div>
+  </section>
     <ReviewEnergyTrend summary={summary} />
     <div className="legacy-review-charts" data-adjusted={rescue.totalCount > 0}>
       <section className="legacy-card legacy-workload"><SectionHeading icon={PieChart} title="计划时间分配" detail={`本周期计划 ${(plannedMinutes / 60).toFixed(1)}h`} /><details className="copy-details"><summary>统计说明</summary><p>按本周期日程的完整计划时长统计，跨周期日程也计入，实际专注单独统计。</p></details>

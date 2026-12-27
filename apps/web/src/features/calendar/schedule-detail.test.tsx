@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ApiComponents } from '@/api/client';
 import { ScheduleDetail } from './schedule-detail';
+import { readReceipts, removalWindow, restoreSchedule as restore, RecentRemovals } from './recent-removals';
 import { useAuthStore } from '@/stores/auth-store';
 import { useAssistantBridgeStore } from '@/stores/assistant-bridge-store';
 
@@ -17,6 +18,7 @@ const item: Item = {
   presentation: { attributeTag: 'review', goalId: 'goal-1', goalTitle: '完成原型评审' },
   createdAt: '2026-11-22T01:00:00Z', updatedAt: '2026-11-23T02:00:00Z',
 };
+const restoreSchedule = (row: Item) => restore({ ...row, savedAt: Date.now() });
 const caches: QueryClient[] = [];
 afterEach(() => { cleanup(); caches.splice(0).forEach(cache => cache.clear()); vi.unstubAllGlobals(); useAuthStore.getState().clearSession(); });
 function mount(overrides: Partial<Item> = {}, handlers: { onClose?: () => void; onEdit?: (item: Item) => void } = {}) {
@@ -107,7 +109,8 @@ it('allows cancelling delete confirmation before issuing any write', async () =>
 
 it('requires a second confirmation to delete and preserves the team restriction', async () => {
   const onClose = vi.fn();
-  const fetch = vi.fn(async () => new Response(null, { status: 204 })); vi.stubGlobal('fetch', fetch);
+  signedIn();
+  const fetch = vi.fn(async () => Response.json({item:{...item,status:"cancelled",updatedAt:"2026-11-24T02:00:00Z"}})); vi.stubGlobal('fetch', fetch);
   const view = mount({}, { onClose }); const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: '删除日程' })); expect(fetch).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: '确认删除' }));
@@ -118,6 +121,7 @@ it('requires a second confirmation to delete and preserves the team restriction'
 });
 
 it('clears a deletion failure when the user chooses to keep the schedule', async () => {
+  signedIn();
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ type: 'about:blank', title: 'Unavailable', status: 503, code: 'SERVICE_UNAVAILABLE', detail: '删除暂时失败' }), { status: 503, headers: { 'Content-Type': 'application/json' } })));
   mount(); const user = userEvent.setup();
   await user.click(screen.getByRole('button', { name: '删除日程' }));
@@ -160,4 +164,198 @@ it('rejects an initial deletion request for a team meeting', () => {
   expect(screen.getByRole('button', { name: '删除日程' })).toBeDisabled();
   expect(screen.queryByRole('button', { name: '确认删除' })).toBeNull();
   expect(screen.getByText(/团队会议请前往团队页/)).toBeVisible();
+});
+
+function signedIn() {
+  useAuthStore.getState().setSession('token', { id:item.userId, displayName:'用户', email:'self@example.com',
+    timezone:'Asia/Shanghai', themeMode:'light', createdAt:item.createdAt, updatedAt:item.updatedAt });
+}
+
+it('restores the original row after deletion with a version and overlap guard', async () => {
+  signedIn();
+  const removed = { ...item, status:'cancelled', updatedAt:'2026-11-23T10:00:00Z' };
+  const requests: Request[] = [];
+  vi.stubGlobal('fetch', async (request: Request) => {
+    requests.push(request.clone());
+    if (requests.length === 1) return Response.json({item:removed});
+    return Response.json(request.method === 'GET' ? {items:[removed]} : {item});
+  });
+  const cache = new QueryClient();
+  caches.push(cache);
+  const view = render(<QueryClientProvider client={cache}>
+    <ScheduleDetail id={item.id} item={item} onClose={() => {}} onEdit={() => {}} />
+  </QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button', {name:'删除日程'}));
+  await user.click(screen.getByRole('button', {name:'确认删除'}));
+  await waitFor(() => expect(readReceipts(item.userId)).toHaveLength(1));
+  const raw = sessionStorage.getItem('shixu:calendar-undo:v1')!;
+  expect(raw).not.toContain(item.title);
+  expect(raw).not.toContain(item.notes);
+  expect(raw).toContain(removed.updatedAt);
+  cache.removeQueries({queryKey:['recent-removals', item.userId]});
+  view.rerender(<QueryClientProvider client={cache}><RecentRemovals timezone="Asia/Shanghai" /></QueryClientProvider>);
+  await user.click(await screen.findByRole('button', {name:'撤销删除'}));
+  await waitFor(() => expect(screen.queryByRole('button', {name:'撤销删除'})).toBeNull());
+  expect(requests.map(r => r.method)).toEqual(['PATCH','GET','PATCH']);
+  expect(await requests[0].json()).toEqual({ status: "cancelled" });
+  expect(requests[0].headers.get('X-Expected-Updated-At')).toBe(item.updatedAt);
+  expect(requests[1].url).toContain('includeCancelled=true');
+  expect(requests[2].headers.get('X-Expected-Updated-At')).toBe(removed.updatedAt);
+  expect(requests[2].headers.get('X-Require-Conflict-Free')).toBe('true');
+  expect(await requests[2].json()).toEqual({status:'in_progress'});
+});
+
+it('refuses cross-account, managed and changed items, and skips an already restored item', async () => {
+  signedIn();
+  const fetcher = vi.fn().mockResolvedValueOnce(Response.json({items:[{...item,status:'cancelled',title:'另一设备修改'}]}))
+    .mockResolvedValueOnce(Response.json({items:[item]}));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(restoreSchedule({...item,userId:'other'})).rejects.toThrow();
+  await expect(restoreSchedule({...item,meetingProposalId:'managed'})).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+  await expect(restoreSchedule(item)).rejects.toThrow('日程内容已经变化');
+  await expect(restoreSchedule(item)).resolves.toContain('无需重复操作');
+  expect(fetcher.mock.calls.map(([r]) => r.method)).toEqual(['GET','GET']);
+});
+
+it('retains the removal after an overlap and rechecks the server before retrying', async () => {
+  signedIn();
+  const cache = new QueryClient();
+  caches.push(cache);
+  const ticket = {...item,savedAt:Date.now()};
+  cache.setQueryData(['recent-removals',item.userId], [ticket]);
+  const cancelled = { ...item, status: 'cancelled' };
+  const fetcher = vi.fn()
+    .mockResolvedValueOnce(Response.json({items:[cancelled]}))
+    .mockResolvedValueOnce(Response.json({type:'about:blank',code:'CONFLICT_SCHEDULE_OVERLAP',
+      detail:'原时段已有安排',status:409,title:'Conflict'}, {status:409}))
+    .mockResolvedValueOnce(Response.json({items:[item]}));
+  vi.stubGlobal('fetch', fetcher);
+  render(<QueryClientProvider client={cache}><RecentRemovals timezone="Asia/Shanghai" /></QueryClientProvider>);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole('button',{name:'撤销删除'}));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(cache.getQueryData(['recent-removals',item.userId])).toEqual([ticket]);
+  await user.click(screen.getByRole('button',{name:'重新核对并恢复'}));
+  await waitFor(() => expect(screen.queryByRole('button',{name:'撤销删除'})).toBeNull());
+  expect(fetcher.mock.calls.map(([r]) => r.method)).toEqual(['GET','PATCH','GET']);
+});
+
+it('aborts restoration when identity changes while verifying the original item', async () => {
+  signedIn();
+  const fetcher = vi.fn(async () => {
+    useAuthStore.getState().clearSession();
+    return Response.json({items:[{...item, status:'cancelled'}]});
+  });
+  vi.stubGlobal('fetch', fetcher);
+  await expect(restoreSchedule(item)).rejects.toThrow('账号或日程已变化');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('rejects a newer cancellation even if title and time match', async () => {
+  signedIn();
+  const fetcher = vi.fn().mockResolvedValue(Response.json({items:[{...item,status:'cancelled',updatedAt:'2026-11-23T02:00:00.000001Z'}]}));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(restoreSchedule(item)).rejects.toThrow('内容已经变化');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it('expires receipts at the boundary, rejects future and malformed records and clears on logout', () => {
+  signedIn();
+  const now = Date.now();
+  const spy = vi.spyOn(Date,'now').mockReturnValue(now);
+  try {
+    const key = 'shixu:calendar-undo:v1';
+    sessionStorage.setItem(key, JSON.stringify([null, { ...item, savedAt:now+1 },
+      {...item, savedAt:now-removalWindow}, {...item, savedAt:now-removalWindow+1},
+      {...item,userId:'other',savedAt:now}]));
+    expect(readReceipts(item.userId)).toHaveLength(1);
+    useAuthStore.getState().clearSession();
+    expect(sessionStorage.getItem(key)).toBeNull();
+  } finally { spy.mockRestore(); }
+});
+
+it('does not write if the deadline passes while reading the server', async () => {
+  signedIn();
+  const start = Date.now();
+  const spy = vi.spyOn(Date,'now').mockReturnValue(start);
+  try {
+    const fetcher = vi.fn(async () => {
+      spy.mockReturnValue(start + removalWindow);
+      return Response.json({items:[{...item,status:'cancelled'}]});
+    });
+    vi.stubGlobal('fetch',fetcher);
+    await expect(restore({...item,savedAt:start})).rejects.toThrow('已过期');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally { spy.mockRestore(); }
+});
+
+function mountHistory() {
+  const cache = new QueryClient();
+  caches.push(cache);
+  return render(<QueryClientProvider client={cache}><RecentRemovals timezone="Asia/Shanghai" /></QueryClientProvider>);
+}
+
+it('distinguishes same-time receipts after reload without showing private fields', async () => {
+  signedIn();
+  const key = 'shixu:calendar-undo:v1';
+  const now = Date.now();
+  sessionStorage.setItem(key, JSON.stringify([{...item,savedAt:now}, {...item,id:'second',status:'completed',savedAt:now-1000}]));
+  mountHistory();
+  await userEvent.click(screen.getByText(/其他删除记录/));
+  expect(screen.getByText(/原状态为进行中/)).toBeVisible();
+  expect(screen.getByText(/原状态为已完成/)).toBeVisible();
+  expect(screen.getAllByText(/23:30–2026-11-24 00:30/)).toHaveLength(2);
+  expect(screen.getAllByText(/前可撤销/)).toHaveLength(2);
+  expect(screen.queryByText(item.title)).toBeNull();
+  expect(sessionStorage.getItem(key)).not.toContain(item.title);
+  expect(JSON.parse(sessionStorage.getItem(key)!)[0]).not.toHaveProperty('notes');
+});
+
+it.each([-1000, removalWindow])('rechecks on resume after a clock change of %i ms', async shift => {
+  signedIn();
+  const start = Date.now();
+  const clock = vi.spyOn(Date,'now').mockReturnValue(start);
+  try {
+    sessionStorage.setItem('shixu:calendar-undo:v1', JSON.stringify([{...item,savedAt:start}]));
+    mountHistory();
+    expect(screen.getByRole('button',{name:'撤销删除'})).toBeEnabled();
+    clock.mockReturnValue(start + shift);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await waitFor(() => expect(screen.queryByRole('button',{name:'撤销删除'})).toBeNull());
+    clock.mockReturnValue(start);
+    expect(readReceipts(item.userId)).toHaveLength(0);
+  } finally { clock.mockRestore(); }
+});
+
+it('recovers after a lost response by reading the result without duplicating the write', async () => {
+  signedIn();
+  const verbs: string[] = [];
+  let remote = { ...item, status:'cancelled' as Item['status'] };
+  vi.stubGlobal('fetch', async (req: Request) => {
+    verbs.push(req.method);
+    if (req.method === 'GET') return Response.json({items:[remote]});
+    remote = {...item};
+    throw new TypeError('test response dropped');
+  });
+  await expect(restoreSchedule(item)).rejects.toThrow();
+  await expect(restoreSchedule(item)).resolves.toContain('无需重复操作');
+  expect(verbs).toEqual(['GET','PATCH','GET']);
+});
+
+it('preserves a concurrent edit when a second client wins the race before PATCH', async () => {
+  signedIn();
+  const verbs: string[] = [];
+  const remote = {...item,status:'cancelled'};
+  vi.stubGlobal('fetch', async (req: Request) => {
+    verbs.push(req.method);
+    if (req.method === 'GET') return Response.json({items:[remote]});
+    expect(req.headers.get('X-Expected-Updated-At')).toBe(item.updatedAt);
+    remote.updatedAt = '2026-11-23T02:00:01.000002Z';
+    return Response.json({type:'about:blank',title:'Conflict',detail:'版本已变化',status:409,code:'CONFLICT'}, {status:409});
+  });
+  await expect(restoreSchedule(item)).rejects.toThrow();
+  await expect(restoreSchedule(item)).rejects.toThrow('内容已经变化');
+  expect(verbs).toEqual(['GET','PATCH','GET']);
 });

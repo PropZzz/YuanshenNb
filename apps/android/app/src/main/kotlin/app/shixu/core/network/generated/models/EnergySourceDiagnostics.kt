@@ -35,8 +35,11 @@ import kotlinx.serialization.encoding.Encoder
 
 /**
  * @param baselineReadyDays
+ * @param circadianRegularityScore 近 7 日作息节律规律度评分 (0-100)
+ * @param estimatedSleepMidpointHour 推定个人睡眠中点 MSF（本地小时，0-24）
  * @param hrvBaselineMs
  * @param lastSyncedAt
+ * @param modelConfidence 基于真实生理覆盖度与基线天数的模型置信度 (0-1)
  * @param primarySource
  * @param rhrBaselineBpm
  */
@@ -47,26 +50,29 @@ data class EnergySourceDiagnostics (
     @SerialName(value = "baselineReadyDays")
     val baselineReadyDays: kotlin.Long,
 
+    /* 近 7 日作息节律规律度评分 (0-100) */
+    @SerialName(value = "circadianRegularityScore")
+    val circadianRegularityScore: kotlin.Double? = null,
+
+    /* 推定个人睡眠中点 MSF（本地小时，0-24） */
+    @SerialName(value = "estimatedSleepMidpointHour")
+    val estimatedSleepMidpointHour: kotlin.Double? = null,
+
     @SerialName(value = "hrvBaselineMs")
     val hrvBaselineMs: kotlin.Double? = null,
 
     @Contextual @SerialName(value = "lastSyncedAt")
     val lastSyncedAt: java.time.OffsetDateTime? = null,
 
+    /* 基于真实生理覆盖度与基线天数的模型置信度 (0-1) */
+    @SerialName(value = "modelConfidence")
+    val modelConfidence: kotlin.Double? = null,
+
     @SerialName(value = "primarySource")
     val primarySource: SourceType? = null,
 
     @SerialName(value = "rhrBaselineBpm")
-    val rhrBaselineBpm: kotlin.Double? = null,
-
-    @SerialName(value = "modelConfidence")
-    val modelConfidence: kotlin.Double? = null,
-
-    @SerialName(value = "estimatedSleepMidpointHour")
-    val estimatedSleepMidpointHour: kotlin.Double? = null,
-
-    @SerialName(value = "circadianRegularityScore")
-    val circadianRegularityScore: kotlin.Double? = null
+    val rhrBaselineBpm: kotlin.Double? = null
 
 ) {
 

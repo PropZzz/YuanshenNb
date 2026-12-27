@@ -35,9 +35,23 @@ class AssistantProposalMappingTest {
         assertEquals(ScheduleStatus.cancelled, (base.copy(kind = AssistantActionProposal.Kind.cancel_schedule).confirmedCommand() as AssistantCommand.Update).request.status)
         val day = LocalDate.parse("2026-12-07")
         val task = UrgentTaskDTO(CognitiveLoad.high, now.plusHours(3), 60, "紧急任务")
-        val request = RescueOptionsRequest(day, RescueTriggerReason.urgent_task, task)
-        val plan = RescueOptionPlan(0, emptyList(), true, 1, "hash-from-server", 0, 15, RescueStrategy.protect_deadline, "方案")
-        val rescue = base.copy(kind = AssistantActionProposal.Kind.apply_rescue, rescueRequest = request, rescueOptions = RescueOptionsResponse("baseline", day, listOf(plan)))
+        val request = RescueOptionsRequest(day = day, triggerReason = RescueTriggerReason.urgent_task, urgentTask = task)
+        val plan = RescueOptionPlan(
+            deferredCount = 0,
+            diffItems = emptyList(),
+            energyMatchScore = 82,
+            explanationTags = emptyList(),
+            fatigueRiskLevel = RescueOptionPlan.FatigueRiskLevel.low,
+            feasible = true,
+            movedCount = 1,
+            optionHash = "hash-from-server",
+            overdueRiskCount = 0,
+            recommended = true,
+            recoveryMinutes = 15,
+            strategy = RescueStrategy.protect_deadline,
+            summary = "方案",
+        )
+        val rescue = base.copy(kind = AssistantActionProposal.Kind.apply_rescue, rescueRequest = request, rescueOptions = RescueOptionsResponse(baselineVersion = "baseline", day = day, options = listOf(plan)))
         val selected = rescue.confirmedCommand(strategy = RescueStrategy.protect_deadline) as AssistantCommand.Rescue
         assertEquals("hash-from-server", selected.plan.optionHash)
         assertEquals("baseline", selected.options.baselineVersion)

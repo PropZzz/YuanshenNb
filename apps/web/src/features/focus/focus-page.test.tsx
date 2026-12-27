@@ -183,7 +183,7 @@ describe("restored local focus tools", () => {
   });
   it("records a quick subjective feeling in the cloud then opens energy without changing the server score", async () => {
     mount(); await screen.findByRole("heading", { name: task.title });
-    await userEvent.setup().click(screen.getByRole("button", { name: "☕ 疲惫" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "疲惫" }));
     await waitFor(() => expect(screen.getByLabelText("当前路径").textContent).toBe("/energy"));
     const saved = requests.find(request => request.method === "POST" && new URL(request.url).pathname === "/api/v1/mood/entries");
     expect(await saved!.clone().json()).toMatchObject({ emotion: "Fatigued", kind: "checkin" });
@@ -193,7 +193,7 @@ describe("restored local focus tools", () => {
   it("keeps focus open and reports a failed quick feeling cloud save", async () => {
     const previous = globalThis.fetch;
     vi.stubGlobal("fetch", vi.fn(async (request: Request) => request.method === "POST" ? new Response(JSON.stringify({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", title: "Unavailable", status: 503, code: "SERVICE_UNAVAILABLE", detail: "体感暂未保存" }), { status: 503, headers: { "Content-Type": "application/json" } }) : previous(request)));
-    mount(); await screen.findByRole("heading", { name: task.title }); await userEvent.setup().click(screen.getByRole("button", { name: "☕ 疲惫" }));
+    mount(); await screen.findByRole("heading", { name: task.title }); await userEvent.setup().click(screen.getByRole("button", { name: "疲惫" }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("体感暂未保存")); expect(screen.getByLabelText("当前路径").textContent).not.toBe("/energy");
   });  it("offers four honest synthesized soundscapes and reports unsupported audio instead of pretending to play", async () => {
     vi.stubGlobal("AudioContext", undefined); mount(); await screen.findByRole("heading", { name: task.title });

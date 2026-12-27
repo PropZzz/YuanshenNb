@@ -59,6 +59,50 @@ export async function planningRequest(action: PlanningAction, identity: Planning
   assertPlanningIdentity(identity);
 }
 
+export type GoalDecomposePreviewRequest = Schemas["GoalDecomposePreviewRequest"];
+export type GoalDecomposePreviewResponse = Schemas["GoalDecomposePreviewResponse"];
+export type GoalDecomposeCommitRequest = Schemas["GoalDecomposeCommitRequest"];
+export type GoalDecomposeCommitResponse = Schemas["GoalDecomposeCommitResponse"];
+
+export function useGoalDecomposePreview(goalId: string) {
+  const identity = usePlanningIdentity();
+  return useMutation({
+    retry: false,
+    networkMode: "always",
+    mutationFn: async (body: GoalDecomposePreviewRequest) => {
+      assertPlanningIdentity(identity);
+      const result = unwrap(await apiClient.POST("/api/v1/goals/{id}/decompose/preview", { params: { path: { id: goalId } }, body }));
+      assertPlanningIdentity(identity);
+      return result;
+    },
+  });
+}
+
+export function useGoalDecomposeCommit(goalId: string) {
+  const client = useQueryClient(), identity = usePlanningIdentity();
+  return useMutation({
+    retry: false,
+    networkMode: "always",
+    mutationFn: async (body: GoalDecomposeCommitRequest) => {
+      assertPlanningIdentity(identity);
+      const result = unwrap(await apiClient.POST("/api/v1/goals/{id}/decompose/commit", { params: { path: { id: goalId } }, body }));
+      assertPlanningIdentity(identity);
+      return result;
+    },
+    onSuccess: async () => {
+      const current = currentPlanningIdentity();
+      if (identity.ownerId !== current.ownerId || identity.epoch !== current.epoch) return;
+      await Promise.all([
+        client.invalidateQueries({ queryKey: queryKeys.goals.all(identity.ownerId, identity.epoch) }),
+        client.invalidateQueries({ queryKey: queryKeys.microtasks.all(identity.ownerId, identity.epoch) }),
+        client.invalidateQueries({ queryKey: queryKeys.schedule.itemsRoot }),
+        client.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }),
+        client.invalidateQueries({ queryKey: queryKeys.review.all }),
+      ]);
+    },
+  });
+}
+
 export function usePlanningMutation() {
   const client = useQueryClient(), identity = usePlanningIdentity();
   return useMutation({ retry: false, networkMode: "always", mutationKey: ["planning", identity.ownerId, identity.epoch], mutationFn: async (action: PlanningAction | PlanningAction[]) => {

@@ -35,9 +35,17 @@ import kotlinx.serialization.Contextual
  * @param recoveryBufferBonusScore
  * @param sleepRecoveryScore
  * @param summary
+ * @param contextSwitchCount 当日检测到的高成本任务上下文切换次数
+ * @param focusLoadDrainScore 由已记录真实专注会话补充计算的认知负荷消耗
+ * @param liveStressDrainScore 由实时心率、活动热量与日内低 HRV 产生的生理压力消耗
+ * @param moodAdjustmentScore 由主观心境打卡/呼吸恢复产生的半衰期软校准偏移
+ * @param napDurationMinutes 当日识别的日间小睡总时长（分钟）
  * @param recentHrvRmssdMs
  * @param recentRestingHrBpm
+ * @param sleepDebtMinutes 近 14 日多日衰减累积睡眠债（分钟）
  * @param sleepDurationMinutes
+ * @param sleepEfficiency 主睡眠有效睡眠效率 TST/TIB (0-1)
+ * @param sleepInertiaPenalty 当前时刻苏醒惯性扣减分值
  */
 @Serializable
 
@@ -61,38 +69,46 @@ data class EnergyDrivers (
     @SerialName(value = "summary")
     val summary: kotlin.String,
 
+    /* 当日检测到的高成本任务上下文切换次数 */
+    @SerialName(value = "contextSwitchCount")
+    val contextSwitchCount: kotlin.Long? = null,
+
+    /* 由已记录真实专注会话补充计算的认知负荷消耗 */
+    @SerialName(value = "focusLoadDrainScore")
+    val focusLoadDrainScore: kotlin.Double? = null,
+
+    /* 由实时心率、活动热量与日内低 HRV 产生的生理压力消耗 */
+    @SerialName(value = "liveStressDrainScore")
+    val liveStressDrainScore: kotlin.Double? = null,
+
+    /* 由主观心境打卡/呼吸恢复产生的半衰期软校准偏移 */
+    @SerialName(value = "moodAdjustmentScore")
+    val moodAdjustmentScore: kotlin.Double? = null,
+
+    /* 当日识别的日间小睡总时长（分钟） */
+    @SerialName(value = "napDurationMinutes")
+    val napDurationMinutes: kotlin.Long? = null,
+
     @SerialName(value = "recentHrvRmssdMs")
     val recentHrvRmssdMs: kotlin.Double? = null,
 
     @SerialName(value = "recentRestingHrBpm")
     val recentRestingHrBpm: kotlin.Double? = null,
 
-    @SerialName(value = "sleepDurationMinutes")
-    val sleepDurationMinutes: kotlin.Long? = null,
-
+    /* 近 14 日多日衰减累积睡眠债（分钟） */
     @SerialName(value = "sleepDebtMinutes")
     val sleepDebtMinutes: kotlin.Long? = null,
 
+    @SerialName(value = "sleepDurationMinutes")
+    val sleepDurationMinutes: kotlin.Long? = null,
+
+    /* 主睡眠有效睡眠效率 TST/TIB (0-1) */
     @SerialName(value = "sleepEfficiency")
     val sleepEfficiency: kotlin.Double? = null,
 
-    @SerialName(value = "napDurationMinutes")
-    val napDurationMinutes: kotlin.Long? = null,
-
+    /* 当前时刻苏醒惯性扣减分值 */
     @SerialName(value = "sleepInertiaPenalty")
-    val sleepInertiaPenalty: kotlin.Double? = null,
-
-    @SerialName(value = "liveStressDrainScore")
-    val liveStressDrainScore: kotlin.Double? = null,
-
-    @SerialName(value = "focusLoadDrainScore")
-    val focusLoadDrainScore: kotlin.Double? = null,
-
-    @SerialName(value = "moodAdjustmentScore")
-    val moodAdjustmentScore: kotlin.Double? = null,
-
-    @SerialName(value = "contextSwitchCount")
-    val contextSwitchCount: kotlin.Long? = null
+    val sleepInertiaPenalty: kotlin.Double? = null
 
 ) {
 

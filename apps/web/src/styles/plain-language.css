@@ -31,12 +31,12 @@
 .profile-page .profile-summary-stack > .profile-structure { border-top: 1px solid var(--rc-line); align-content: center; }
 .profile-page .profile-completion { min-height: 150px; }
 .profile-page .profile-structure { min-height: 180px; }
-.profile-page .profile-preference-grid { align-items: start; }
-.profile-page .profile-module { min-height: 0; gap: 18px; }
-.profile-page .profile-module:first-child { grid-column: 1; grid-row: 1 / span 3; }
-.profile-page .profile-module:nth-child(2) { grid-column: 2; grid-row: 1; }
-.profile-page .profile-module:nth-child(3) { grid-column: 2; grid-row: 2; }
-.profile-page .profile-module:nth-child(4) { grid-column: 2; grid-row: 3; }
+.profile-page .profile-preference-grid { align-items: stretch; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
+.profile-page .profile-module { min-height: 0; gap: 16px; }
+.profile-page .profile-module:first-child,
+.profile-page .profile-module:nth-child(2),
+.profile-page .profile-module:nth-child(3),
+.profile-page .profile-module:nth-child(4) { grid-column: auto; grid-row: auto; }
 .team-page .team-availability .text-xs { font-size: 12px; }
 .legacy-diagnostics .legacy-system-cards { grid-template-columns: repeat(2,minmax(0,1fr)); }
 .legacy-page .legacy-micro-grid { align-items: stretch; grid-template-columns: minmax(0,1.9fr) minmax(260px,1fr); }
@@ -45,12 +45,13 @@
 .team-page .team-member-grid { grid-template-columns: repeat(3,minmax(0,1fr)); align-items: stretch; }
 .team-page .team-member-card { height: 100%; }
 .settings-page .settings-detail-grid { align-items: stretch; }
-.settings-page .settings-workspaces-card { align-content: space-between; }
+.settings-page .settings-workspaces-card { display: flex; flex-direction: column; justify-content: flex-start; gap: 18px; }
 .assistant-provider-dialog :is(.assistant-muted,.assistant-provider-feedback,.field small) { font-size: 12px; line-height: 1.65; }
 .profile-data-sovereignty .copy-details { margin-top: 6px; }
 .team-workspace-header .team-header-copy h1 { margin-top: 0; }
 .legacy-integrations .legacy-source-options button strong { font-size: 14px; }
 @media(max-width:780px) {
+  .profile-page .profile-preference-grid { grid-template-columns: minmax(0,1fr); }
   .profile-page .profile-module:nth-child(n) { grid-column: auto; grid-row: auto; }
   .profile-page .profile-summary-stack { grid-template-rows: auto auto; padding: 12px 18px; }
   .profile-page .profile-summary-stack > .profile-completion { min-height: 150px; }
@@ -75,10 +76,11 @@
   min-height: 36px;
   padding: 0 12px;
   border-radius: 8px;
-  background: var(--rc-secondary-container);
-  color: var(--rc-on-secondary-container);
+  border: 1px solid var(--rc-outline-variant);
+  background: var(--rc-surface-container-lowest);
+  color: var(--rc-on-surface);
   box-shadow: none;
-  font-size: 14px;
+  font-size: 13px;
 }
 @media (max-width: 1199px) {
   .topbar-actions .capture-fab { width: 44px; height: 44px; justify-content: center; padding: 0; }
@@ -106,7 +108,7 @@
   .calendar-workspace .rescue-sidebar { gap: 14px; }
   .calendar-workspace .rescue-summary, .rescue-sidebar .calendar-rhythm { padding: 16px; gap: 10px; }
   .calendar-workspace .rescue-sidebar .calendar-rhythm > span { gap: 3px 6px; }
-  .calendar-workspace .rescue-sidebar > :last-child { flex: 1 0 auto; }
+  .calendar-workspace .rescue-sidebar > :last-child { flex: 0 0 auto; }
 }
 @media (min-width: 1024px) {
   .calendar-workspace[data-rail-open=true] > .calendar-map-column { align-self: stretch; }

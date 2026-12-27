@@ -1,7 +1,7 @@
 import { FocusAutoStartHost, FocusAutoStartOutlet } from "@/features/focus/focus-auto-start";
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode, type MouseEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LayoutGroup, useReducedMotion } from "motion/react";
+import { AnimatePresence, LayoutGroup, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
@@ -99,6 +99,14 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
   const browserNotifications = useBrowserNotifications(previewLocked);
   const [params, setParams] = useSearchParams();
   const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => {
+    const compact = window.matchMedia?.("(min-width: 761px) and (max-width: 1120px)");
+    if (!compact) return;
+    const sync = () => setCollapsed(compact.matches);
+    sync();
+    compact.addEventListener?.("change", sync);
+    return () => compact.removeEventListener?.("change", sync);
+  }, []);
   const [commandOpen, setCommandOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
@@ -247,7 +255,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
         ? "is-reconnecting"
         : "is-connected";
   const extraLabels: Record<string, string> = { "/energy": "精力与心情", "/bluetooth": "蓝牙设备", "/settings": "账户设置", "/integrations": "日历与文本导入" };
-  const label = previewLocked ? "账户通行证" : active?.label ?? extraLabels[location.pathname] ?? "时间工作台";
+  const label = previewLocked ? "登录" : active?.label ?? extraLabels[location.pathname] ?? "时间工作台";
   function preferences(open: boolean) {
     const next = new URLSearchParams(params);
     if (open) next.set("preferences", "1");
@@ -346,7 +354,18 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
               title={collapsed ? "展开侧栏" : "折叠侧栏"}
               onClick={() => setCollapsed(value => !value)}
             >
-              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+              <AnimatePresence initial={false} mode="popLayout">
+                <m.span
+                  key={collapsed ? "open" : "close"}
+                  className="inline-flex items-center justify-center"
+                  initial={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
+                  animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+                  exit={reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.25, filter: "blur(4px)" }}
+                  transition={reducedMotion ? { duration: 0.08 } : { type: "spring", duration: 0.3, bounce: 0 }}
+                >
+                  {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+                </m.span>
+              </AnimatePresence>
             </button>
           </div>
           <nav className="sidebar-navigation" aria-label="主导航">
@@ -425,7 +444,6 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
                 <BatteryCharging size={16} />
                 <span>精力</span>
                 <strong>{!previewLocked ? (energy.data?.score ?? "—") : "—"}</strong>
-                <small>{previewLocked ? "待登录" : energy.data ? freshnessLabels[energy.data.dataFreshness] : energy.isError ? "暂不可用" : "读取中"}</small>
               </Link>
               <Button
                 ref={commandButton}
@@ -464,7 +482,7 @@ export function AppShell({ children, previewLocked = false }: { children: ReactN
             <FocusAutoStartOutlet />
             {!previewLocked && guest && (
               <div className="guest-preview-banner" role="status">
-                <div><strong>演示模式</strong><p>显示示例日程和精力数据，更改不会保存。</p></div>
+                <div><strong>演示模式</strong><p>示例日程和精力数据只读，随手记仅存本机。</p></div>
                 <div className="guest-preview-actions">
                   <Button variant="outline" onClick={switchAccount}>登录或注册</Button>
                   <Button variant="ghost" onClick={exitGuestPreview}>退出预览</Button>

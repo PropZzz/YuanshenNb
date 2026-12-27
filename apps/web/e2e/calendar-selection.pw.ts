@@ -1,3 +1,4 @@
+import { revealCalendarTools } from "./calendar-tools";
 import { selectOption } from "./select-option";
 import { expect, test, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -31,6 +32,7 @@ test('calendar selection persists through month boundaries, reloads and browser 
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2027-02-28');
  await page.reload();await expect(page.getByRole('region',{name:'月视图日程网格'})).toBeVisible();
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2027-02-28');
+ await revealCalendarTools(page);
  await page.getByRole('button',{name:'选择跳转日期',exact:true}).click();
  let picker=page.getByRole('dialog',{name:'选择日期',exact:true});
  await selectOption(picker.getByLabel('年份'), '2028');
@@ -38,6 +40,7 @@ test('calendar selection persists through month boundaries, reloads and browser 
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2027-02-28');
  await picker.getByRole('button',{name:'确认日期'}).click();
  await expect(page.getByLabel('跳转日期',{exact:true})).toHaveValue('2028-02-29');
+ await revealCalendarTools(page);
  await page.getByRole('button',{name:'选择跳转日期',exact:true}).click();
  picker=page.getByRole('dialog',{name:'选择日期',exact:true});
  await expect(picker.getByRole('button',{name:'2028-02-29',exact:true})).toBeFocused();
@@ -89,10 +92,12 @@ test('selected calendar days use a calm fill without a left red strip', async ({
  await expect(wash).toHaveCount(1);
  expect((await wash.boundingBox())!.width).toBeGreaterThan(90);
  await expect(page.getByRole('group', { name: '日历视图', exact: true })).toBeVisible();
+ await revealCalendarTools(page);
  await page.getByRole('button', { name: '筛选', exact: true }).click();
  const energyToggle = page.getByRole('checkbox', { name: '精力预测底色', exact: true });
  await energyToggle.uncheck(); await expect(page.locator('.map-energy-wash')).toHaveCount(0);
  await energyToggle.check(); await expect(wash).toHaveCount(1);
+ await revealCalendarTools(page);
  await page.getByRole('button', { name: '筛选', exact: true }).click();
  await page.getByRole('button', { name: '月视图', exact: true }).click();
  await expect(page.getByRole('region', { name: '月视图日程网格' })).toBeVisible();
@@ -113,6 +118,7 @@ test('keeps the date panel usable in narrow and short mobile windows',async({pag
  test.skip(info.project.name!=='mobile','Mobile window boundary coverage');
  await prepare(page);await page.setViewportSize({width:280,height:640});
  await page.goto('/calendar?day=2027-01-31&view=month');
+ await revealCalendarTools(page);
  await page.getByRole('button',{name:'选择跳转日期',exact:true}).click();
  const picker=page.getByRole('dialog',{name:'选择日期',exact:true});
  await expect(picker).toHaveCSS('opacity','1');

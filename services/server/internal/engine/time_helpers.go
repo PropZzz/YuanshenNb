@@ -129,6 +129,77 @@ func curveTierAt(curve []HourlyEnergyPoint, at time.Time, p WorkScheduleProfile,
 	return scoreTier(int(math.Round(baselineScoreAt(at, p.Chronotype, loc))))
 }
 
+func curveScoreAt(curve []HourlyEnergyPoint, at time.Time, p WorkScheduleProfile, loc *time.Location) int {
+	var found *HourlyEnergyPoint
+	for i := range curve {
+		point := &curve[i]
+		if validTier(point.Tier) && !point.HourStartAt.After(at) && at.Before(point.HourStartAt.Add(time.Hour)) && (found == nil || point.HourStartAt.After(found.HourStartAt) || (point.HourStartAt.Equal(found.HourStartAt) && point.Score > found.Score)) {
+			found = point
+		}
+	}
+	if found != nil {
+		if found.Score > 0 || found.Tier == TierDepleted {
+			return int(clamp(float64(found.Score), 0, 100))
+		}
+		switch found.Tier {
+		case TierPeak:
+			return 86
+		case TierSteady:
+			return 67
+		case TierStrained:
+			return 45
+		default:
+			return 25
+		}
+	}
+	return int(clamp(math.Round(baselineScoreAt(at, p.Chronotype, loc)), 0, 100))
+}
+
+func energyAffinity(load CognitiveLoad, score int, tier EnergyTier, inPreferredFocus bool) float64 {
+	s := clamp(float64(score), 0, 100)
+	switch load {
+	case LoadHigh:
+		var base float64
+		switch tier {
+		case TierPeak:
+			base = 88.0 + (s-80.0)*0.6
+		case TierSteady:
+			base = 55.0 + (s-55.0)*1.16
+		case TierStrained:
+			base = 18.0 + (s-35.0)*1.35
+		default:
+			base = clamp(s*0.34, 0, 12)
+		}
+		if inPreferredFocus {
+			base += 8.0
+		}
+		return clamp(base, 0, 100)
+	case LoadMedium:
+		switch tier {
+		case TierPeak:
+			return clamp(84.0+(s-80.0)*0.8, 78, 100)
+		case TierSteady:
+			return clamp(78.0+(s-55.0)*0.72, 78, 96)
+		case TierStrained:
+			return clamp(38.0+(s-35.0)*1.2, 38, 62)
+		default:
+			return clamp(10.0+s*0.42, 10, 25)
+		}
+	default: // LoadLow
+		switch tier {
+		case TierSteady:
+			return clamp(92.0+(79.0-s)*0.33, 92, 100)
+		case TierStrained:
+			return clamp(76.0+(s-35.0)*0.6, 76, 88)
+		case TierPeak:
+			// Slightly lower than steady so routine work preserves peak focus windows.
+			return clamp(76.0-(s-80.0)*0.4, 68, 76)
+		default:
+			return clamp(45.0+s*0.42, 45, 60)
+		}
+	}
+}
+
 func unionDuration(xs []interval) time.Duration {
 	if len(xs) == 0 {
 		return 0

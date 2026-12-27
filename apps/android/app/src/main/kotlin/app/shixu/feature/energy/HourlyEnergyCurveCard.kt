@@ -1,6 +1,10 @@
 package app.shixu.feature.energy
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.border
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -49,6 +53,7 @@ internal fun HourlyEnergyCurveCard(
                 } ?: 0
             )
         }
+    var keyboardFocus by remember { mutableStateOf(false) }
     val selected = data[scrubbedIndex.coerceIn(data.indices)]
     val measurer = rememberTextMeasurer()
     val labelStyle =
@@ -65,7 +70,7 @@ internal fun HourlyEnergyCurveCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "24 小时精力节律",
+                    "精力节律 · ${data.size} 个时点",
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f),
                 )
@@ -80,9 +85,28 @@ internal fun HourlyEnergyCurveCard(
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
+            Text(
+                "点按、滑动或用左右方向键查看预测，缺测时段留空。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
             Canvas(
                 Modifier.fillMaxWidth()
                     .height(166.dp)
+                    .onFocusChanged { keyboardFocus = it.isFocused }
+                    .then(if (keyboardFocus) Modifier.border(2.dp, colors.primary) else Modifier)
+                    .onKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        scrubbedIndex = when (event.key) {
+                            Key.DirectionLeft -> (scrubbedIndex - 1).coerceAtLeast(0)
+                            Key.DirectionRight -> (scrubbedIndex + 1).coerceAtMost(data.lastIndex)
+                            Key.MoveHome -> 0
+                            Key.MoveEnd -> data.lastIndex
+                            else -> return@onKeyEvent false
+                        }
+                        true
+                    }
+                    .focusable()
                     .semantics {
                         contentDescription =
                             "${selected.hourStartAt.atZoneSameInstant(zoneId).hour} 点，精力 ${selected.score} 分"
@@ -159,7 +183,7 @@ internal fun HourlyEnergyCurveCard(
                         )
                     }
                 }
-                listOf(35L, 75L).forEach { score ->
+                listOf(35L, 55L, 80L).forEach { score ->
                     drawLine(
                         glass.hairline,
                         Offset(side, y(score)),

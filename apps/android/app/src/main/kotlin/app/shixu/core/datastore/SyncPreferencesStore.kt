@@ -93,6 +93,17 @@ class SyncPreferencesStore @Inject constructor(
         }
     }
 
+    internal val scheduleUndo = dataStore.data
+        .catch { if (it is IOException) emit(emptyPreferences()) else throw it }
+        .map { it[KEY_SCHEDULE_UNDO] }
+
+    internal suspend fun editScheduleUndo(transform: (String?) -> String?) {
+        dataStore.edit { prefs ->
+            val value = transform(prefs[KEY_SCHEDULE_UNDO])
+            if (value == null) prefs.remove(KEY_SCHEDULE_UNDO) else prefs[KEY_SCHEDULE_UNDO] = value
+        }
+    }
+
     suspend fun clearUserScopedData(stillCurrent: () -> Boolean = { true }) {
         dataStore.edit { prefs ->
             if (!stillCurrent()) return@edit
@@ -104,6 +115,7 @@ class SyncPreferencesStore @Inject constructor(
             prefs.remove(KEY_BASELINE_VERSION)
             prefs.remove(KEY_CACHED_USER_JSON)
             prefs.remove(KEY_CACHED_ENERGY_JSON)
+            prefs.remove(KEY_SCHEDULE_UNDO)
         }
     }
 
@@ -130,6 +142,7 @@ class SyncPreferencesStore @Inject constructor(
         val KEY_BASELINE_LOCAL_DAY = stringPreferencesKey("schedule_baseline_local_day")
         val KEY_BASELINE_VERSION = stringPreferencesKey("schedule_baseline_version")
         val KEY_CACHED_USER_JSON = stringPreferencesKey("cached_user_json")
+        val KEY_SCHEDULE_UNDO = stringPreferencesKey("schedule_undo_v1")
         val KEY_CACHED_ENERGY_JSON = stringPreferencesKey("cached_energy_json")
     }
 }

@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "codex-grid-background",
+        "value": "*",
+        "files": [
+          "apps/web/src/styles/console-refinement.css"
+        ],
+        "createdAt": "2026-12-26T07:48:48.065Z",
+        "reason": "User confirmed: .sprint-scale is a 1D sprint measurement tick ruler, not a decorative grid background"
+      }
+    ]
+  }
+}

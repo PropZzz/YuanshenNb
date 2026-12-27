@@ -91,12 +91,19 @@ fun FocusScreen(
     LaunchedEffect(state.timer.selectedTaskId) {
         if (state.timer.selectedTaskId != null) freeFocus = false
     }
+    var now by remember { mutableStateOf(java.time.Instant.now()) }
+    LaunchedEffect(accountKey) {
+        while (true) {
+            now = java.time.Instant.now()
+            kotlinx.coroutines.delay(15_000)
+        }
+    }
     val boundTask =
         if (freeFocus) null
         else
             state.todayItems.firstOrNull { it.id == state.timer.selectedTaskId }
                 ?: state.todayItems.firstOrNull { it.status == ScheduleStatus.in_progress }
-                ?: state.todayItems.firstOrNull { it.status == ScheduleStatus.planned }
+                ?: state.todayItems.firstOrNull { it.status == ScheduleStatus.planned && it.endAt.toInstant().isAfter(now) }
     // Reset only after the existing mutation flow confirms completion, including queued offline
     // writes.
     LaunchedEffect(state.todayItems, state.isMutatingTask, completingTask) {
@@ -111,12 +118,12 @@ fun FocusScreen(
             completingTask = null
         }
     }
-    val nextItems =
+    val (nextItems, overdue) =
         state.todayItems.filter {
             it.id != boundTask?.id &&
                 it.status != ScheduleStatus.completed &&
                 it.status != ScheduleStatus.cancelled
-        }
+        }.partition { it.endAt.toInstant().isAfter(now) }
     val nextAlpha by
         animateFloatAsState(
             if (state.timer.isRunning) 0.70f else 1f,
@@ -219,7 +226,7 @@ fun FocusScreen(
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(16.dp))
                 }
             }
-            if (nextItems.isEmpty()) {
+            if (nextItems.isEmpty() && overdue.isEmpty()) {
                 EmptyStateCard(
                     icon = Icons.Outlined.CalendarMonth,
                     title = "接下来暂无待办安排",
@@ -227,7 +234,7 @@ fun FocusScreen(
                     actionLabel = "前往日历",
                     onAction = onOpenCalendar,
                 )
-            } else {
+            } else if (nextItems.isNotEmpty()) {
                 WorkbenchCard(Modifier.graphicsLayer { alpha = nextAlpha }) {
                     nextItems.forEachIndexed { index, item ->
                         FocusHairlineTaskRow(
@@ -251,6 +258,13 @@ fun FocusScreen(
                             },
                         )
                     }
+                }
+            }
+        }
+        if (overdue.isNotEmpty()) {
+            item(key = "elapsed-schedules") {
+                OverdueTasks(overdue, state.userZoneId, state.isMutatingTask, onOpenCalendar) {
+                    viewModel.updateTaskStatus(it, ScheduleStatus.completed)
                 }
             }
         }
@@ -533,6 +547,38 @@ private fun FocusHairlineTaskRow(
         }
         if (showDivider) {
             HairlineDivider()
+        }
+    }
+}
+
+
+@Composable
+internal fun OverdueTasks(
+    overdue: List<ScheduleItemDTO>, zone: java.time.ZoneId, busy: Boolean,
+    onOpenCalendar: () -> Unit, complete: (ScheduleItemDTO) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    WorkbenchCard {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("已过时段 · ${overdue.size} 项未标记完成", style = MaterialTheme.typography.titleMedium)
+            Text("核对实际进度，尚未做完的事项可以去日历改期。", style = MaterialTheme.typography.bodyMedium)
+            overdue.take(if (expanded) overdue.size else 3).forEach { task ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(task.title, style = MaterialTheme.typography.titleSmall)
+                        Text(ShixuFormatters.formatTimeRange(task.startAt, task.endAt, zone),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(
+                        enabled = !busy,
+                        onClick = { complete(task) },
+                    ) { Text("标记完成") }
+                }
+            }
+            if (overdue.size > 3) TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "收起为前三项" else "展开其余 ${overdue.size - 3} 项")
+            }
+            TextButton(onClick = onOpenCalendar) { Text("回顾今日安排") }
         }
     }
 }

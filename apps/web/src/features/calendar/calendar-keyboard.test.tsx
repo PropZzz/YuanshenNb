@@ -49,7 +49,7 @@ it.each(['Delete', 'Backspace'])('opens personal deletion confirmation with %s a
   block.focus();
   await user.keyboard(`{${key}}`);
   const detail = await screen.findByRole('dialog', { name: '日程详情' });
-  expect(within(detail).getByRole('alert')).toHaveTextContent('确定删除「键盘个人安排」？删除后将从日历移除，无法直接撤销。');
+  expect(within(detail).getByRole('alert')).toHaveTextContent('确定删除「键盘个人安排」？删除后 30 分钟内可在此标签页撤销，最多保留 5 条。');
   expect(within(detail).getByRole('button', { name: '确认删除' })).toBeEnabled();
   expect(writes()).toEqual([]);
   await user.click(within(detail).getByRole('button', { name: '保留日程' }));
@@ -115,7 +115,7 @@ it.each(['Delete', 'Backspace'])('suppresses event %s requests during rescue pre
   const onRequestDelete = vi.fn(), onEdit = vi.fn(), user = userEvent.setup();
   const rescuePreview: ApiComponents['RescueOptionPlan'] = {
     strategy: 'protect_deadline', optionHash: 'preview', feasible: true, movedCount: 0,
-    deferredCount: 0, recoveryMinutes: 0, overdueRiskCount: 0, summary: '救援预览', diffItems: [],
+    deferredCount: 0, recoveryMinutes: 0, overdueRiskCount: 0, energyMatchScore: 80, fatigueRiskLevel: 'low', recommended: false, explanationTags: [], summary: '救援预览', diffItems: [],
   };
   render(<TimeMap days={['2027-01-31']} items={[item]} timezone='Asia/Shanghai' showEnergy={false} onEdit={onEdit} onCreate={vi.fn()} onRequestDelete={onRequestDelete} rescuePreview={rescuePreview}/>);
   screen.getByRole('button', { name: '键盘个人安排 09:00至10:00' }).focus();
@@ -128,4 +128,21 @@ it.each(['Delete', 'Backspace'])('suppresses event %s requests during rescue pre
 it('documents keyboard deletion in the calendar help', () => {
   const { container } = render(<TimeMap days={['2027-01-31']} items={[]} timezone='Asia/Shanghai' showEnergy={false} onEdit={vi.fn()} onCreate={vi.fn()}/>);
   expect(container).toHaveTextContent('聚焦日程按 Delete 可发起删除确认');
+});
+
+it('closes the topmost filter before collapsing tools and returns focus to the trigger', async () => {
+  mountCalendar();
+  const user = userEvent.setup();
+  const toggle = document.querySelector<HTMLButtonElement>('.calendar-tools-toggle')!;
+  await user.click(toggle);
+  const filter = screen.getByRole('button', { name:'筛选' });
+  await user.click(filter);
+  expect(filter).toHaveAttribute('aria-expanded','true');
+  await user.keyboard('{Escape}');
+  expect(filter).toHaveFocus();
+  expect(toggle).toHaveAttribute('aria-expanded','true');
+  await user.keyboard('{Escape}');
+  expect(toggle).toHaveAttribute('aria-expanded','false');
+  expect(toggle).toHaveFocus();
+  expect(writes()).toHaveLength(0);
 });

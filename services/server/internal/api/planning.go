@@ -143,6 +143,127 @@ type MoodEntryListResponse struct {
 	NextCursor string         `json:"nextCursor,omitempty" doc:"按 recordedAt、id 倒序的下一页游标；省略表示已返回全部记录"`
 }
 
+// ── 目标智能拆解与精力自动排程 DTO ──
+
+type GoalCadenceMode string
+
+func (GoalCadenceMode) Schema(r huma.Registry) *huma.Schema {
+	return registerEnumSchema(r, "GoalCadenceMode", "daily", "weekly_n")
+}
+
+type GoalPreferredPeriod string
+
+func (GoalPreferredPeriod) Schema(r huma.Registry) *huma.Schema {
+	return registerEnumSchema(r, "GoalPreferredPeriod", "auto", "morning", "afternoon", "evening")
+}
+
+type GoalDecomposePreviewRequest struct {
+	StartDay               string              `json:"startDay,omitempty" format:"date" doc:"排期起始本地日期 YYYY-MM-DD（默认今日）"`
+	CadenceMode            GoalCadenceMode     `json:"cadenceMode,omitempty" default:"weekly_n"`
+	TimesPerWeek           int                 `json:"timesPerWeek,omitempty" minimum:"1" maximum:"7" default:"3"`
+	SessionDurationMinutes int                 `json:"sessionDurationMinutes,omitempty" minimum:"15" maximum:"180" default:"45"`
+	HorizonDays            int                 `json:"horizonDays,omitempty" minimum:"3" maximum:"28" default:"14"`
+	IncludeWeekends        *bool               `json:"includeWeekends,omitempty"`
+	PreferredPeriod        GoalPreferredPeriod `json:"preferredPeriod,omitempty" default:"auto"`
+	UseAI                  *bool               `json:"useAi,omitempty" doc:"为 true 或省略时优先结合大模型科学拆解；未配置或失败时自动回退规则算法"`
+	ExtraContext           string              `json:"extraContext,omitempty" maxLength:"1000"`
+}
+
+type GoalDecomposeStepPreview struct {
+	Title string `json:"title" minLength:"1" maxLength:"240"`
+}
+
+type GoalDecomposeSessionPreview struct {
+	Index             int              `json:"index" minimum:"0"`
+	PhaseTitle        string           `json:"phaseTitle"`
+	StepTitle         string           `json:"stepTitle"`
+	Title             string           `json:"title" minLength:"1" maxLength:"240"`
+	Notes             string           `json:"notes"`
+	DurationMinutes   int              `json:"durationMinutes" minimum:"15" maximum:"180"`
+	CognitiveLoad     CognitiveLoad    `json:"cognitiveLoad"`
+	Category          ScheduleCategory `json:"category"`
+	AttributeTag      string           `json:"attributeTag"`
+	Rationale         string           `json:"rationale"`
+	Scheduled         bool             `json:"scheduled"`
+	StartAt           *time.Time       `json:"startAt,omitempty" format:"date-time"`
+	EndAt             *time.Time       `json:"endAt,omitempty" format:"date-time"`
+	LocalDay          string           `json:"localDay" format:"date"`
+	EnergyScore       *int             `json:"energyScore,omitempty" minimum:"0" maximum:"100"`
+	EnergyTier        *EnergyTier      `json:"energyTier,omitempty"`
+	MatchScore        int              `json:"matchScore" minimum:"0" maximum:"100"`
+	SlotReasonCode    string           `json:"slotReasonCode"`
+	SlotReasonLabel   string           `json:"slotReasonLabel"`
+	UnscheduledReason string           `json:"unscheduledReason,omitempty"`
+}
+
+type GoalPlanMetricsDTO struct {
+	AvgEnergyMatchScore int              `json:"avgEnergyMatchScore" minimum:"0" maximum:"100"`
+	SpacingScore        int              `json:"spacingScore" minimum:"0" maximum:"100"`
+	LoadBalanceScore    int              `json:"loadBalanceScore" minimum:"0" maximum:"100"`
+	ScheduledCount      int              `json:"scheduledCount" minimum:"0"`
+	TotalSessions       int              `json:"totalSessions" minimum:"0"`
+	TotalMinutes        int              `json:"totalMinutes" minimum:"0"`
+	ExplanationTags     []ExplanationTag `json:"explanationTags"`
+}
+
+type GoalDecomposePreviewResponse struct {
+	GoalID               uuid.UUID                     `json:"goalId" format:"uuid"`
+	GoalTitle            string                        `json:"goalTitle"`
+	Source               string                        `json:"source" enum:"llm_hybrid,algorithm_fallback"`
+	Model                string                        `json:"model,omitempty"`
+	FallbackReason       string                        `json:"fallbackReason,omitempty"`
+	Overview             string                        `json:"overview"`
+	ScientificPrinciples []string                      `json:"scientificPrinciples"`
+	StartDay             string                        `json:"startDay" format:"date"`
+	EndDay               string                        `json:"endDay" format:"date"`
+	HorizonDays          int                           `json:"horizonDays" minimum:"1"`
+	Steps                []GoalDecomposeStepPreview    `json:"steps"`
+	Sessions             []GoalDecomposeSessionPreview `json:"sessions"`
+	Metrics              GoalPlanMetricsDTO            `json:"metrics"`
+}
+
+type GoalDecomposeCommitSession struct {
+	Title           string           `json:"title" minLength:"1" maxLength:"240"`
+	Notes           string           `json:"notes,omitempty" maxLength:"4000"`
+	DurationMinutes int              `json:"durationMinutes" minimum:"1" maximum:"480"`
+	CognitiveLoad   CognitiveLoad    `json:"cognitiveLoad"`
+	Category        ScheduleCategory `json:"category"`
+	AttributeTag    string           `json:"attributeTag,omitempty"`
+	Tags            []string         `json:"tags,omitempty" maxItems:"20"`
+	StartAt         *time.Time       `json:"startAt,omitempty" format:"date-time"`
+	EndAt           *time.Time       `json:"endAt,omitempty" format:"date-time"`
+}
+
+type GoalDecomposeCommitRequest struct {
+	SyncGoalSteps        bool                         `json:"syncGoalSteps"`
+	ReplaceExistingSteps bool                         `json:"replaceExistingSteps,omitempty"`
+	Steps                []GoalDecomposeStepPreview   `json:"steps,omitempty" maxItems:"100"`
+	CreateMicrotasks     bool                         `json:"createMicrotasks"`
+	CreateSchedules      bool                         `json:"createSchedules"`
+	AllowOverlap         bool                         `json:"allowOverlap,omitempty"`
+	Sessions             []GoalDecomposeCommitSession `json:"sessions,omitempty" maxItems:"60"`
+}
+
+type GoalDecomposeCommitResponse struct {
+	Goal              GoalDTO           `json:"goal"`
+	CreatedMicrotasks []MicrotaskDTO    `json:"createdMicrotasks"`
+	CreatedSchedules  []ScheduleItemDTO `json:"createdSchedules"`
+	BaselineLocalDay  string            `json:"baselineLocalDay,omitempty"`
+	BaselineVersion   string            `json:"baselineVersion,omitempty"`
+}
+
+type GoalDecomposePreviewInput struct {
+	ID   uuid.UUID `path:"id" format:"uuid"`
+	Body GoalDecomposePreviewRequest
+}
+type GoalDecomposePreviewOutput struct{ Body GoalDecomposePreviewResponse }
+type GoalDecomposeCommitInput struct {
+	ID             uuid.UUID `path:"id" format:"uuid"`
+	IdempotencyKey string    `header:"Idempotency-Key" maxLength:"200"`
+	Body           GoalDecomposeCommitRequest
+}
+type GoalDecomposeCommitOutput struct{ Body GoalDecomposeCommitResponse }
+
 type CreateGoalInput struct{ Body CreateGoalRequest }
 type UpdateGoalInput struct {
 	ID   uuid.UUID `path:"id" format:"uuid"`
@@ -187,6 +308,8 @@ type PlanningHandlers interface {
 	ListMoodEntries(context.Context, *ListMoodEntriesInput) (*MoodEntryListOutput, error)
 	CreateMoodEntry(context.Context, *CreateMoodEntryInput) (*MoodEntryOutput, error)
 	DeleteMoodEntry(context.Context, *PlanningIDInput) (*struct{}, error)
+	PreviewGoalDecomposition(context.Context, *GoalDecomposePreviewInput) (*GoalDecomposePreviewOutput, error)
+	CommitGoalDecomposition(context.Context, *GoalDecomposeCommitInput) (*GoalDecomposeCommitOutput, error)
 }
 
 func registerPlanningRoutes(a huma.API, h PlanningHandlers) {
@@ -227,5 +350,11 @@ func registerPlanningRoutes(a huma.API, h PlanningHandlers) {
 	}))
 	huma.Register(a, op("deleteMoodEntry", http.MethodDelete, "/mood/entries/{id}", "删除个人心境记录", 204), pick(h, isNil, func(x PlanningHandlers) func(context.Context, *PlanningIDInput) (*struct{}, error) {
 		return x.DeleteMoodEntry
+	}))
+	huma.Register(a, op("previewGoalDecomposition", http.MethodPost, "/goals/{id}/decompose/preview", "结合大模型与精力曲线智能拆解目标并自动预排期（不写库）", 200), pick(h, isNil, func(x PlanningHandlers) func(context.Context, *GoalDecomposePreviewInput) (*GoalDecomposePreviewOutput, error) {
+		return x.PreviewGoalDecomposition
+	}))
+	huma.Register(a, huma.Operation{OperationID: "commitGoalDecomposition", Method: http.MethodPost, Path: "/api/v1/goals/{id}/decompose/commit", Summary: "单事务确认目标拆解并联动更新步骤、微任务与智能日历", Tags: []string{"Planning"}, DefaultStatus: 201, Errors: []int{401, 404, 409, 422}}, pick(h, isNil, func(x PlanningHandlers) func(context.Context, *GoalDecomposeCommitInput) (*GoalDecomposeCommitOutput, error) {
+		return x.CommitGoalDecomposition
 	}))
 }
