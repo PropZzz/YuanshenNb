@@ -29,7 +29,7 @@ export function Dialog({ open, onOpenChange, title, description, children, wide 
       <DialogPrimitive.Overlay ref={setScrim} className={cn('dialog-overlay', drawer && 'drawer-overlay')} />
       <DialogPrimitive.Content ref={setPanel} data-fit-content={fitContent || undefined} data-surface={variant} data-drawer-edge={edge}
         onPointerDownOutside={preventFloatingOutside} onInteractOutside={preventFloatingOutside} onFocusOutside={preventFloatingOutside}
-        className={cn('dialog-content', wide && 'dialog-wide', drawer && 'drawer-content', className)}
+        className={cn('dialog-content secondary-surface', wide && 'dialog-wide', drawer && 'drawer-content', className)}
         style={drawer ? { '--drawer-width': `${width}px` } as CSSProperties : undefined}
         onCloseAutoFocus={event => {
           const dialogs = document.querySelectorAll('[role="dialog"]:not([data-motion-state="closing"]):not([data-motion-state="closed"])');

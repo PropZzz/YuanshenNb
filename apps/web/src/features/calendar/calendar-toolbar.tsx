@@ -1,3 +1,4 @@
+import { SecondaryChoice } from "@/components/ui/secondary-surfaces";
 import { useId, useRef, useState, useSyncExternalStore } from "react";
 import { LayoutGroup, useReducedMotion } from "motion/react";
 import * as m from "motion/react-m";
@@ -102,11 +103,14 @@ export function CalendarToolbar({ day, today, timezone, view, periodUnit, weekly
       <div id={id + "-tools"} className="calendar-toolbar-tools" data-expanded={toolsOpen}>
         {compact && <div className="phone-calendar-secondary">{secondary}</div>}
         <div className="calendar-jump-date"><DateTimeField label="跳转日期" type="date" value={day} onChange={onSelectDay} timezone={timezone} /></div>
-        <Popover label="显示筛选" trigger={({ toggle, ...aria }) => <Button variant="outline" size="sm" className="calendar-filter-trigger" aria-label="筛选" onClick={toggle} {...aria}><SlidersHorizontal size={15} /><span>筛选</span></Button>} panelClassName="calendar-filter-popover">
+        <Popover label="显示筛选" trigger={({ toggle, ...aria }) => <Button variant="outline" size="sm" className="calendar-filter-trigger" aria-label="筛选" onClick={toggle} {...aria}><SlidersHorizontal size={15} /><span>筛选</span></Button>} panelClassName="calendar-filter-popover secondary-menu">
           {close => <div className="calendar-filter-content">
             <div className="calendar-filter-heading"><strong>显示内容</strong><button type="button" onClick={() => { close(); onOpen("options"); }}>更多显示选项</button></div>
-            <label className="calendar-filter-energy"><input type="checkbox" aria-label="精力预测底色" disabled={view === "month" || view === "gantt"} checked={options.energyBands} onChange={event => onChangeOptions({ ...options, energyBands: event.target.checked })} /><span>精力预测底色<small>日 / 周视图显示逐时预测</small></span></label>
-            {calendarDisplayFilters.map(({ key, label }) => <label key={key}><input type="checkbox" checked={options[key]} onChange={event => onChangeOptions({ ...options, [key]: event.target.checked })} /><span>{label}</span></label>)}
+            <SecondaryChoice label="精力预测底色" hint={view === "month" || view === "gantt" ? "仅在日视图和周视图可用" : "按小时显示精力预测"}
+              disabled={view === "month" || view === "gantt"} checked={options.energyBands}
+              onChange={energyBands => onChangeOptions({ ...options, energyBands })} />
+            {calendarDisplayFilters.map(({ key, label }) => <SecondaryChoice key={key} label={label}
+              checked={options[key]} onChange={checked => onChangeOptions({ ...options, [key]: checked })} />)}
           </div>}
         </Popover>
         <Button variant={railOpen ? "outline" : "ghost"} size="icon" aria-pressed={railOpen} aria-label="切换摘要与救援快照栏" title="查看日程摘要与调整记录" onClick={onToggleRail}><History size={16} /></Button>

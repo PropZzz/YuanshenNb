@@ -15,7 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.feature.capture.QuickCaptureActivity
 
 @Composable
@@ -54,11 +54,9 @@ fun AssistantSettingsCard(embedded: Boolean = false) {
     if (embedded) {
         content()
     } else {
-        LiquidGlassSurface(
+        SecondaryPanel(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(22.dp),
-            strong = false,
-            elevation = 3.dp,
         ) {
             content()
         }

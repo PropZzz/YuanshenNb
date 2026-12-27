@@ -179,7 +179,12 @@ small { font-size: max(12px, 1em); }
 .command-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--rc-on-surface); font-size: 16px; }
 .command-results { display: grid; gap: 4px; max-height: min(56vh, 460px); overflow: auto; padding: 10px; }
 .command-results button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; text-align: left; color: var(--rc-on-surface); }
-.command-results button:hover, .command-results button:focus-visible, .command-results button.is-active { background: var(--rc-surface-container-low); }
+.command-results button:hover { background: var(--rc-detail-inset); }
+.command-results button.is-active { background: var(--rc-detail-selected); color: var(--rc-detail-accent); }
+.command-results button:focus-visible, .command-search:focus-within {
+  outline: 2px solid var(--rc-detail-accent);
+  outline-offset: -2px;
+}
 .command-results button > .ui-icon { color: var(--rc-primary); }
 .command-results small { margin-left: auto; color: var(--rc-outline); }
 .command-empty { margin: 0; padding: 24px 16px; text-align: center; color: var(--rc-on-surface-variant); font-size: 13px; }

@@ -1,3 +1,4 @@
+import { DetailBand } from "@/components/ui/secondary-surfaces";
 import { EnergyRuler } from "@/components/ui/energy-ruler";
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { useAssistantBridgeStore } from "@/stores/assistant-bridge-store";
@@ -65,10 +66,17 @@ function EnergyPageContent() {
           {data.diagnostics?.modelConfidence !== undefined && <span className="energy-estimate-note">{freshnessLabels[data.dataFreshness]} · 参考度 {Math.round(data.diagnostics.modelConfidence * 100)}%</span>}<div className="energy-score"><strong>{data.score}</strong><span>/ 100 分</span><em className={`energy-tier tier-${data.tier}`}>{tierLabels[data.tier]}</em></div></div><button type="button" className="score-help" aria-haspopup="dialog" onClick={() => setExplain(true)}><CircleHelp size={17}/>评分依据</button></div>
           <Dialog open={explain} onOpenChange={setExplain} title="今天的精力分数怎么算？" description={freshnessLabels[data.dataFreshness] + " · " + formattedInstant(data.computedAt, data.timezone)}>
             <div className="score-explanation">
-              <div className="score-context"><strong>{data.score} 分</strong><span>{tierLabels[data.tier]}</span></div>
+              <DetailBand className="score-context" label="今日精力"><strong>{data.score} 分</strong><span>{tierLabels[data.tier]}</span></DetailBand>
               <p>今日分数概括整体状态，曲线显示各小时的预测。安排具体任务时，请看对应时间的曲线。</p>
-              <dl>{[["0–34", "优先恢复"], ["35–54", "安排轻量任务"], ["55–79", "按计划推进"], ["80–100", "安排深入思考"]].map(([range, text]) =>
-                <div key={range}><dt>{range}</dt><dd>{text}</dd></div>)}</dl>
+              <dl>{([
+                [0, 34, "优先恢复"], [35, 54, "安排轻量任务"],
+                [55, 79, "按计划推进"], [80, 100, "安排深入思考"],
+              ] as const).map(([low, high, text]) => {
+                const current = data.score >= low && data.score <= high;
+                return <div key={low} aria-current={current || undefined}>
+                  <dt>{low}–{high}</dt><dd>{text}</dd>{current && <small>当前</small>}
+                </div>;
+              })}</dl>
               <h3>身体恢复 {signed(data.drivers.autonomicDeltaScore)} 分</h3>
               <p>{data.diagnostics.baselineReadyDays > 0 ? `已有 ${data.diagnostics.baselineReadyDays} 天基线数据。模型参考静息心率、心率变异性与个人基线的差异。` : "个人基线仍在积累，目前采用估算值。"}正值表示对本次评分有加成，负值表示扣减，与昨天的分差无关。</p>
               <h3>为什么推荐这些时段？</h3>

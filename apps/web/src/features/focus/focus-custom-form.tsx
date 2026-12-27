@@ -9,7 +9,7 @@ export function FocusCustomForm({ ownerId, defaultMinutes, disabled }: { ownerId
   const [open, setOpen] = useState(false), [title, setTitle] = useState("自定义专注"), [goalId, setGoalId] = useState("");
   const goals = useGoals();
   return <div className="focus-custom-tools">
-    <Button variant="ghost" size="sm" disabled={disabled} aria-expanded={open} onClick={() => setOpen(value => !value)}>自定义专注</Button>
+    <Button variant="outline" size="sm" disabled={disabled} aria-expanded={open} onClick={() => setOpen(value => !value)}>自定义专注</Button>
     {open && <form className="focus-custom-form" onSubmit={event => {
       event.preventDefault();
       if (disabled || !title.trim()) return;

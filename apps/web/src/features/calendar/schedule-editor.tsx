@@ -1,3 +1,5 @@
+import { ClockChoice, useScheduleClock } from "./schedule-clock";
+import { isProblemCode } from "@/api/errors";
 import { useRemoveSchedule } from "./recent-removals";
 import { AuthModal } from "@/features/auth/auth-page";
 import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
@@ -20,7 +22,7 @@ import { DateTimeField } from "@/components/ui/date-time-field";
 import { Drawer } from "@/components/ui/drawer";
 import { Dialog } from "@/components/ui/dialog";
 import { InlineError, Notice } from "@/components/ui/states";
-import { localDateTimeToISO, localInput, localTime } from "@/lib/datetime";
+import { localDateTimeToISO, localInput, localTime, shiftDay } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
 import { categoryLabels, createScheduleItem, loadLabels, useInvalidateSchedule } from "./queries";
 import { scheduleAttributes } from "./schedule-presentation";
@@ -30,6 +32,7 @@ type Item = ApiComponents["ScheduleItemDTO"];
 // The query provider remounts on sign-in. Transfer only the open guest draft,
 // to the authenticated user, without writing its contents to the URL or storage.
 type Draft = {
+  startInstant?: string; endInstant?: string; deadlineInstant?: string;
   title: string; start: string; end: string; notes: string; deadline: string;
   category: Item["category"]; load: Item["cognitiveLoad"]; protection: Item["flexibility"];
   reminder: number; attribute: string; allowOverlap: boolean;
@@ -60,8 +63,8 @@ function findSuggestedWindow(
     const endMs = Math.min(Date.parse(shield.endAt), startMs + durationMinutes * 60_000);
     if (endMs > startMs) {
       return {
-        start: localInput(new Date(startMs).toISOString(), timezone),
-        end: localInput(new Date(endMs).toISOString(), timezone),
+        start: new Date(startMs).toISOString(),
+        end: new Date(endMs).toISOString(),
         score: shield.avgScore,
         label: `${localTime(shield.startAt, timezone)}–${localTime(new Date(endMs).toISOString(), timezone)} 专注保护窗`,
       };
@@ -74,8 +77,8 @@ function findSuggestedWindow(
   const startMs = Date.parse(peak.hourStartAt);
   const endMs = startMs + durationMinutes * 60_000;
   return {
-    start: localInput(new Date(startMs).toISOString(), timezone),
-    end: localInput(new Date(endMs).toISOString(), timezone),
+    start: new Date(startMs).toISOString(),
+    end: new Date(endMs).toISOString(),
     score: peak.score,
     label: `${localTime(peak.hourStartAt, timezone)}–${localTime(new Date(endMs).toISOString(), timezone)} 高精力时段`,
   };
@@ -85,7 +88,7 @@ export function ScheduleEditor({
   open,
   onClose,
   day,
-  item,
+  item: sourceItem,
   energy,
   onImport,
   initialTime,
@@ -110,7 +113,9 @@ export function ScheduleEditor({
   initialNotes?: string;
   initialCategory?: Item["category"];
 }) {
-  const timezone = useAuthStore(s => s.user?.timezone ?? "Asia/Shanghai");
+  // Keep the form, the edited version and its display zone together across refetches.
+  const [item] = useState(sourceItem);
+  const [timezone] = useState(() => useAuthStore.getState().user?.timezone ?? "Asia/Shanghai");
   const guest = useAuthStore(s => s.status === "guest");
   const userId = useAuthStore(s => s.user?.id);
   const [login, setLogin] = useState<"login" | "register" | null>(null);
@@ -131,20 +136,25 @@ export function ScheduleEditor({
   const [initialStart] = useState(() => item ? localInput(item.startAt, timezone)
     : initialTime || initialEndTime ? `${day}T${safeTime}`
     : nextStart(day, timezone, defaultMinutes, busyItems, Date.now()));
-  const computedInitialEnd = item
-    ? localInput(item.endAt, timezone)
-    : initialEndTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(initialEndTime)
-      ? `${day}T${initialEndTime}`
-      : localInput(
-          new Date(Date.parse(localDateTimeToISO(initialStart, timezone)) + defaultMinutes * 60_000).toISOString(),
-          timezone,
-        );
-
   const [start, setStart] = useState(draft?.start ?? initialStart);
-  const [end, setEnd] = useState(draft?.end ?? computedInitialEnd);
+  const startClock = useScheduleClock(start, timezone, draft?.startInstant ?? item?.startAt);
+  const [initialEndInstant] = useState(() => {
+    if (draft || item) return draft?.endInstant ?? item?.endAt;
+    if (initialEndTime || !startClock.instant) return;
+    return new Date(Date.parse(startClock.instant) + defaultMinutes * 60_000).toISOString();
+  });
+  const [end, setEnd] = useState(() => {
+    if (draft) return draft.end;
+    if (initialEndInstant) return localInput(initialEndInstant, timezone);
+    if (initialEndTime === "24:00") return `${shiftDay(day, 1)}T00:00`;
+    if (initialEndTime && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(initialEndTime)) return `${day}T${initialEndTime}`;
+    return startClock.instant ? localInput(new Date(Date.parse(startClock.instant) + defaultMinutes * 60_000).toISOString(), timezone) : "";
+  });
+  const endClock = useScheduleClock(end, timezone, initialEndInstant);
   const [title, setTitle] = useState(draft?.title ?? item?.title ?? initialTitle);
   const [notes, setNotes] = useState(draft?.notes ?? item?.notes ?? initialNotes);
   const [deadline, setDeadline] = useState(draft?.deadline ?? (item?.deadlineAt ? localInput(item.deadlineAt, timezone) : ""));
+  const deadlineClock = useScheduleClock(deadline, timezone, draft?.deadlineInstant ?? item?.deadlineAt);
   const [allowOverlap, setAllowOverlap] = useState(draft?.allowOverlap ?? false);
   const [category, setCategory] = useState<Item["category"]>(draft?.category ?? item?.category ?? initialCategory ?? "deep_work");
   const [load, setLoad] = useState<Item["cognitiveLoad"]>(draft?.load ?? item?.cognitiveLoad ?? "medium");
@@ -154,7 +164,8 @@ export function ScheduleEditor({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [invalid, setInvalid] = useState<Record<string, boolean>>({});
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const snapshot = JSON.stringify({ start, end, title, notes, deadline, allowOverlap, category, load, protection, reminder, attribute });
+  const instants = { startInstant:startClock.instant, endInstant:endClock.instant, deadlineInstant:deadlineClock.instant };
+  const snapshot = JSON.stringify({ ...instants, start, end, title, notes, deadline, allowOverlap, category, load, protection, reminder, attribute });
   const [original] = useState(draft ? "" : snapshot);
   function requestClose() {
     if (pending) return;
@@ -168,11 +179,12 @@ export function ScheduleEditor({
       item
         ? unwrap(
             await apiClient.PATCH("/api/v1/schedule/items/{id}", {
-              params: { path: { id: item.id } },
+              params: { path: { id: item.id }, header: { "X-Expected-Updated-At": item.updatedAt } },
               body: { ...body, ...(!body.deadlineAt ? { clearDeadline: true } : {}) },
             }),
           )
         : createScheduleItem(body),
+    onError: error => { if (isProblemCode(error, "STALE_BASELINE_VERSION")) void invalidate(); },
     onSuccess: async () => {
       await invalidate();
       onClose();
@@ -185,12 +197,13 @@ export function ScheduleEditor({
       if (item) {
         unwrap(
           await apiClient.PATCH("/api/v1/schedule/items/{id}", {
-            params: { path: { id: item.id } },
+            params: { path: { id: item.id }, header: { "X-Expected-Updated-At": item.updatedAt } },
             body: { status: item.status === "completed" ? "planned" : "completed" },
           }),
         );
       }
     },
+    onError: error => { if (isProblemCode(error, "STALE_BASELINE_VERSION")) void invalidate(); },
     onSuccess: async () => {
       await invalidate();
       onClose();
@@ -202,7 +215,7 @@ export function ScheduleEditor({
   let duration = 0;
   try {
     duration = Math.round(
-      (Date.parse(localDateTimeToISO(end, timezone)) - Date.parse(localDateTimeToISO(start, timezone))) / 60_000,
+      (Date.parse(endClock.resolve()) - Date.parse(startClock.resolve())) / 60_000,
     );
   } catch {
     // Incomplete input stays editable; submit handles validation
@@ -211,12 +224,9 @@ export function ScheduleEditor({
   function setDuration(minutes: number) {
     try {
       if (minutes >= 5 && minutes <= 1440) {
-        setEnd(
-          localInput(
-            new Date(Date.parse(localDateTimeToISO(start, timezone)) + minutes * 60_000).toISOString(),
-            timezone,
-          ),
-        );
+        const target = new Date(Date.parse(startClock.resolve()) + minutes * 60_000).toISOString();
+        endClock.choose(target);
+        setEnd(localInput(target, timezone));
       }
     } catch {
       setValidation(new Error("请先填写完整的开始时间"));
@@ -227,8 +237,8 @@ export function ScheduleEditor({
   const lowEnergyAdvice = useMemo(() => {
     if (load !== "high" || !energy || !energy.hourlyCurve.length) return null;
     try {
-      const startMs = Date.parse(localDateTimeToISO(start, timezone));
-      const endMs = Date.parse(localDateTimeToISO(end, timezone));
+      const startMs = Date.parse(startClock.resolve());
+      const endMs = Date.parse(endClock.resolve());
       if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
       const startDay = start.slice(0, 10);
       if (energy.localDay !== startDay) return null;
@@ -251,7 +261,7 @@ export function ScheduleEditor({
     } catch {
       return null;
     }
-  }, [duration, end, energy, load, start, timezone]);
+  }, [duration, end, energy, load, start, timezone, startClock.instant, endClock.instant]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -261,9 +271,9 @@ export function ScheduleEditor({
     let field = "startAt";
     setInvalid({});
     try {
-      const startAt = localDateTimeToISO(start, timezone);
+      const startAt = startClock.resolve();
       field = "endAt";
-      const endAt = localDateTimeToISO(end, timezone);
+      const endAt = endClock.resolve();
       if (Date.parse(endAt) <= Date.parse(startAt)) throw new Error("结束时间需要晚于开始时间");
       field = "title";
       const trimmedTitle = String(form.get("title") ?? "").trim();
@@ -286,7 +296,7 @@ export function ScheduleEditor({
         flexibility: protection,
         startAt,
         endAt,
-        ...(rawDeadline ? { deadlineAt: localDateTimeToISO(rawDeadline, timezone) } : {}),
+        ...(rawDeadline ? { deadlineAt: deadlineClock.resolve() } : {}),
         reminderMinutes: reminder,
         allowOverlap: form.get("allowOverlap") === "on",
         presentation,
@@ -308,7 +318,9 @@ export function ScheduleEditor({
       title={item ? "编辑日程" : "新增日程"}
       footer={<div className="editor-commit">
         {guest && <p>当前为只读预览。{item ? "示例日程无法修改。" : "登录后保留此草稿，确认后再保存。"}</p>}
-        <InlineError error={validation ?? save.error ?? remove.error ?? complete.error} />
+        {isProblemCode(save.error ?? complete.error, "STALE_BASELINE_VERSION")
+          ? <div role="alert" className="inline-error">日程已在其他位置更改。请保留需要的内容，再关闭并重新打开最新日程。</div>
+          : <InlineError error={validation ?? save.error ?? remove.error ?? complete.error} />}
         <div className="calendar-drawer-actions">
           <Button form={choiceName + "-form"} type={guest ? "button" : "submit"} onClick={guest ? () => setLogin("login") : undefined} pending={pending}>
             <CalendarDays size={16} />
@@ -402,6 +414,7 @@ export function ScheduleEditor({
               value={start}
               onChange={value => { setStart(value); clearInvalid("startAt"); }}
             />
+            <ClockChoice label="开始时间" clock={startClock} />
             <div className="calendar-editor-end-duration">
               <DateTimeField
                 timezone={timezone}
@@ -428,6 +441,7 @@ export function ScheduleEditor({
                 />
               </label>
             </div>
+            <ClockChoice label="结束时间" clock={endClock} />
             <p className="calendar-field-note">{timezone} · 完整起止日期支持跨天</p>
           </section>
 
@@ -535,8 +549,11 @@ export function ScheduleEditor({
                         type="button"
                         className="mt-2 inline-flex items-center gap-1 rounded-lg bg-surface-container-lowest px-2.5 py-1 text-xs font-semibold text-primary shadow-xs hover:bg-surface-container"
                         onClick={() => {
-                          setStart(lowEnergyAdvice.suggestion!.start);
-                          setEnd(lowEnergyAdvice.suggestion!.end);
+                          const suggestion = lowEnergyAdvice.suggestion!;
+                          startClock.choose(suggestion.start);
+                          endClock.choose(suggestion.end);
+                          setStart(localInput(suggestion.start, timezone));
+                          setEnd(localInput(suggestion.end, timezone));
                         }}
                       >
                         <Clock3 size={12} /> 采用建议时段
@@ -612,6 +629,7 @@ export function ScheduleEditor({
             onChange={value => { setDeadline(value); clearInvalid("deadlineAt"); }}
           />
 
+          <ClockChoice label="截止时间" clock={deadlineClock} />
           <label className="calendar-overlap">
             <input
               type="checkbox"
@@ -633,7 +651,7 @@ export function ScheduleEditor({
       beforeSessionChange={id => {
         if (item) return;
         const transfer = { userId: id, path: location.href, draft: {
-          title, start, end, notes, deadline, category, load, protection, reminder, attribute, allowOverlap,
+          ...instants, title, start, end, notes, deadline, category, load, protection, reminder, attribute, allowOverlap,
         } };
         handoff = transfer;
         window.setTimeout(() => { if (handoff === transfer) handoff = undefined; }, 15000);

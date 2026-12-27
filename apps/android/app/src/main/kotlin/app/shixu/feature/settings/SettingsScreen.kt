@@ -1,5 +1,7 @@
 package app.shixu.feature.settings
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -112,7 +114,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     val hasLocalChanges = state.pendingScheduleSyncCount > 0 || state.conflictScheduleCount > 0
     if (confirmLogout) {
-        androidx.compose.material3.AlertDialog(
+        app.shixu.core.ui.components.GlacierAlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("还有日程未同步") },
             text = {
@@ -169,16 +171,18 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
                     onValueChange = { txt -> viewModel.updateDraft { it.copy(displayName = txt) } },
                     label = { Text("昵称") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    shape = SecondaryFieldShape,
+                    colors = secondaryFieldColors(),
                 )
                 OutlinedTextField(
                     value = draft.timezone,
                     onValueChange = { txt -> viewModel.updateDraft { it.copy(timezone = txt) } },
                     label = { Text("时区") },
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth(),
+                    shape = SecondaryFieldShape,
+                    colors = secondaryFieldColors(),
                 )
                 Button(
                     onClick = viewModel::saveUserProfile,

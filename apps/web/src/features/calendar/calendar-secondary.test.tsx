@@ -184,3 +184,10 @@ it("prefills new schedule draft from URL query without saving automatically",asy
  expect((screen.getByLabelText("时长（分钟）") as HTMLInputElement).value).toBe("45");
  expect(writes).toHaveLength(0);
 });
+
+it("拖至当日底部，表单精确结束在次年零点", async () => {
+  mount("?new=1&day=2026-12-31&time=23:30&endTime=24:00");
+  expect((await screen.findByLabelText("开始时间") as HTMLInputElement).value).toBe("2026-12-31T23:30");
+  expect((screen.getByLabelText("结束时间") as HTMLInputElement).value).toBe("2027-01-01T00:00");
+  expect((screen.getByLabelText("时长（分钟）") as HTMLInputElement).value).toBe("30");
+});

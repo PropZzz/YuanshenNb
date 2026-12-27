@@ -119,7 +119,7 @@ private val LightGlassTokens =
         fabContainer = Color(0xFF0E4D4A),
         fabContent = Color(0xFFFFFFFF),
         specularTop = Color(0x4DFFFFFF),
-        sheetBackground = Color(0xFFF5F8F8),
+        sheetBackground = SecondaryDay.porcelain,
         heroGradientStart = Color(0xFF0E4D4A),
         heroGradientEnd = Color(0xFF0A3333),
         heroOnSurface = Color(0xFFF4FBFA),
@@ -147,7 +147,7 @@ private val DarkGlassTokens =
         fabContainer = Color(0xFF2DD4BF),
         fabContent = Color(0xFF052220),
         specularTop = Color(0x16FFFFFF),
-        sheetBackground = Color(0xFF111B1E),
+        sheetBackground = SecondaryNight.porcelain,
         heroGradientStart = Color(0xFF123D3B),
         heroGradientEnd = Color(0xFF0A2426),
         heroOnSurface = Color(0xFFF4FBFA),
@@ -353,6 +353,7 @@ fun ShixuTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable 
     val glassTokens = if (darkTheme) DarkGlassTokens else LightGlassTokens
     CompositionLocalProvider(
         LocalContentColor provides colorScheme.onSurface,
+        LocalSecondaryPalette provides if (darkTheme) SecondaryNight else SecondaryDay,
         LocalShixuSemanticColors provides semanticColors,
         LocalShixuGlassTokens provides glassTokens,
     ) {

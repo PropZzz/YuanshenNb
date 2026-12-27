@@ -56,6 +56,46 @@ class AuthOfflineBootstrapTest {
     }
 
     @Test
+    fun startupWithoutTokensGoesToLoginWithoutNetwork() = runTest {
+        val (prefs, scope) = createPrefsStore("startup_login")
+        try {
+            val api = FakeAuthApi()
+            val repo = AuthRepository(
+                authApi = api, systemApi = FakeSystemApi(), tokenStore = InMemoryTokenStore(),
+                syncPreferencesStore = prefs, sessionEventBus = SessionEventBus(),
+                connectivityObserver = FakeConnectivityObserver(initialOnline = true),
+            )
+            repo.bootstrap()
+            assertTrue(repo.sessionState.value is AppSessionState.Unauthenticated)
+            assertEquals(0, api.getCurrentUserCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun startupWithOnlineSessionRestoresAccount() = runTest {
+        val (prefs, scope) = createPrefsStore("startup_online")
+        try {
+            val user = sampleUser()
+            val api = FakeAuthApi().apply { meResponse = { Response.success(user) } }
+            val tokens = InMemoryTokenStore().apply { saveTokens("acc-1", "ref-1") }
+            val repo = AuthRepository(
+                authApi = api, systemApi = FakeSystemApi(), tokenStore = tokens,
+                syncPreferencesStore = prefs, sessionEventBus = SessionEventBus(),
+                connectivityObserver = FakeConnectivityObserver(initialOnline = true),
+            )
+            repo.bootstrap()
+            val session = repo.sessionState.value as AppSessionState.Authenticated
+            assertEquals(user.id, session.user.id)
+            assertTrue(!session.isOfflineMode)
+            assertEquals(1, api.getCurrentUserCalls)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun offlineBootstrapWithTokensAndCachedUserEntersOfflineModeWithoutNetworkCall() = runTest {
         val (prefs, dsScope) = createPrefsStore("offline_bootstrap")
         try {

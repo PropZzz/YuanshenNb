@@ -1,5 +1,7 @@
 package app.shixu.feature.assistant
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -29,7 +31,7 @@ import androidx.compose.ui.unit.dp
 import app.shixu.core.network.generated.models.*
 import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.components.GlacierChoicePill
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.rememberFreshnessBadgeSpec
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
@@ -116,7 +118,7 @@ internal fun AssistantProposalCard(
                 AssistantActionProposal.Kind.apply_rescue,
                 AssistantActionProposal.Kind.confirm_meeting,
             )
-    LiquidGlassSurface(shape = RoundedCornerShape(20.dp), strong = true, elevation = 2.dp) {
+    SecondaryPanel(shape = RoundedCornerShape(16.dp),) {
         Column(
             Modifier.fillMaxWidth()
                 .drawBehind { drawRect(color, size = Size(3.5.dp.toPx(), size.height)) }
@@ -230,8 +232,9 @@ internal fun AssistantProposalCard(
                             { text -> onEdit { it.copy(title = text) } },
                             label = { Text("标题") },
                             enabled = editable,
-                            shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
+                            shape = SecondaryFieldShape,
+                            colors = secondaryFieldColors(),
                         )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -687,10 +690,8 @@ private fun AssistantBadge(
     background: Color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
     foreground: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    LiquidGlassSurface(
+    SecondaryPanel(
         shape = CircleShape,
-        strong = false,
-        elevation = 0.dp,
         containerColor = background,
     ) {
         Text(

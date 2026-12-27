@@ -62,8 +62,6 @@
 .legacy-page .legacy-task-main b { font-size: 12px; border-radius: 999px; }
 .legacy-page .legacy-task-complete { border-radius: 9px; opacity: .55; transition: opacity 180ms var(--rc-ease), background 180ms var(--rc-ease); }
 .legacy-page .legacy-task-row:hover .legacy-task-complete, .legacy-page .legacy-task-row:focus-within .legacy-task-complete { opacity: 1; }
-.legacy-page .legacy-goal-card { transition: transform 220ms var(--rc-ease), box-shadow 220ms var(--rc-ease); }
-.legacy-page .legacy-goal-card:hover { transform: translateY(-2px); box-shadow: var(--rc-card-shadow-hover); }
 .legacy-page .legacy-goal-progress progress { height: 9px; }
 .legacy-page .legacy-goal-chain > label { border-radius: 12px; transition: background 180ms var(--rc-ease), transform 180ms var(--rc-ease); }
 .legacy-page .legacy-goal-chain > label:has(:checked) { background: color-mix(in srgb, var(--rc-primary) 7%, var(--rc-surface-container-lowest)); }

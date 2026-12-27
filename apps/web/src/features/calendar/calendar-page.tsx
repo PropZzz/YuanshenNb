@@ -264,7 +264,7 @@ export function CalendarPage() {
     }) =>
       unwrap(
         await apiClient.PATCH("/api/v1/schedule/items/{id}", {
-          params: { path: { id: item.id } },
+          params: { path: { id: item.id }, header: { "X-Expected-Updated-At": item.updatedAt } },
           body: { startAt, endAt, ...(allowOverlap ? { allowOverlap: true } : {}) },
         }),
       ),
@@ -278,6 +278,10 @@ export function CalendarPage() {
       });
     },
     onError: (err, vars) => {
+      if (isProblemCode(err, "STALE_BASELINE_VERSION") || isProblemCode(err, "CONFLICT")) {
+        setOverlapPending(null);
+        void invalidate();
+      }
       if (isProblemCode(err, "CONFLICT_SCHEDULE_OVERLAP") && !vars.allowOverlap) {
         setOverlapPending({
           item: vars.item,
@@ -316,7 +320,9 @@ export function CalendarPage() {
       <RecentRemovals timezone={timezone} />
       {moveOrResize.error && !isProblemCode(moveOrResize.error, "CONFLICT_SCHEDULE_OVERLAP") && (
         <div className="my-3">
-          <InlineError error={moveOrResize.error} />
+          {isProblemCode(moveOrResize.error, "STALE_BASELINE_VERSION") || isProblemCode(moveOrResize.error, "CONFLICT")
+            ? <div className="inline-error" role="alert">日程已在其他位置更改，本次调整未保存。请核对最新日程后再试。</div>
+            : <InlineError error={moveOrResize.error} />}
         </div>
       )}
 

@@ -1,6 +1,8 @@
 package app.shixu.feature.team
 
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import android.widget.Toast
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -489,15 +491,17 @@ fun TeamScreen(viewModel: TeamViewModel = activityHiltViewModel()) {
                         onValueChange = { viewModel.updateCreateFields(name = it) },
                         label = { Text("团队名称") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = SecondaryFieldShape,
+                        colors = secondaryFieldColors(),
                     )
                     OutlinedTextField(
                         value = state.createDescription,
                         onValueChange = { viewModel.updateCreateFields(description = it) },
                         label = { Text("团队说明（可选）") },
-                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = SecondaryFieldShape,
+                        colors = secondaryFieldColors(),
                     )
                     state.dialogError?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall)
@@ -533,8 +537,9 @@ fun TeamScreen(viewModel: TeamViewModel = activityHiltViewModel()) {
                         onValueChange = viewModel::updateJoinCode,
                         label = { Text("邀请码") },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = SecondaryFieldShape,
+                        colors = secondaryFieldColors(),
                     )
                     state.dialogError?.let {
                         Text(it, color = colors.error, style = MaterialTheme.typography.bodySmall)

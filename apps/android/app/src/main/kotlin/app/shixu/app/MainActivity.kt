@@ -59,7 +59,7 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Timer
-import androidx.compose.material3.CircularProgressIndicator
+import app.shixu.core.ui.components.StartupTransition
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -281,48 +281,30 @@ private fun ShixuRootApp(
     SideEffect { onThemeChanged(darkTheme) }
 
     ShixuTheme(darkTheme = darkTheme) {
-        when (val session = rootState.session) {
-            AppSessionState.Bootstrapping -> {
-                GlacierAuraBackdrop {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.secondary,
-                                strokeWidth = 2.5.dp,
-                            )
-                            Text(
-                                "正在打开时序...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+        StartupTransition(loading = rootState.session is AppSessionState.Bootstrapping) {
+            when (val session = rootState.session) {
+                AppSessionState.Bootstrapping -> Unit
+                is AppSessionState.Unauthenticated -> {
+                    AuthScreen(
+                        sessionAlertMessage = session.alertMessage,
+                        onDismissSessionAlert = sessionViewModel::dismissSessionAlert,
+                    )
                 }
-            }
 
-            is AppSessionState.Unauthenticated -> {
-                AuthScreen(
-                    sessionAlertMessage = session.alertMessage,
-                    onDismissSessionAlert = sessionViewModel::dismissSessionAlert,
-                )
-            }
-
-            is AppSessionState.Authenticated -> {
-                ShixuMainScaffold(
-                    currentUser = session.user,
-                    todayEnergy = rootState.todayEnergy,
-                    isOnline = rootState.isOnline,
-                    pendingScheduleSyncCount = rootState.pendingScheduleSyncCount,
-                    conflictScheduleCount = rootState.conflictScheduleCount,
-                    connectionState = connection,
-                    overloadBanner = rootState.overloadBanner,
-                    pendingDeepLink = pendingDeepLink,
-                    onDeepLinkConsumed = onDeepLinkConsumed,
-                    onDismissOverloadBanner = sessionViewModel::dismissOverloadBanner,
-                )
+                is AppSessionState.Authenticated -> {
+                    ShixuMainScaffold(
+                        currentUser = session.user,
+                        todayEnergy = rootState.todayEnergy,
+                        isOnline = rootState.isOnline,
+                        pendingScheduleSyncCount = rootState.pendingScheduleSyncCount,
+                        conflictScheduleCount = rootState.conflictScheduleCount,
+                        connectionState = connection,
+                        overloadBanner = rootState.overloadBanner,
+                        pendingDeepLink = pendingDeepLink,
+                        onDeepLinkConsumed = onDeepLinkConsumed,
+                        onDismissOverloadBanner = sessionViewModel::dismissOverloadBanner,
+                    )
+                }
             }
         }
     }

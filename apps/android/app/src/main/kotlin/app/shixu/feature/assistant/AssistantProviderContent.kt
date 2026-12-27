@@ -1,6 +1,8 @@
 package app.shixu.feature.assistant
 
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
@@ -22,7 +24,7 @@ import app.shixu.core.network.generated.models.AIProviderConfigDTO
 import app.shixu.core.network.generated.models.AIProviderListResponse
 import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.components.GlacierChoicePill
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.GlacierDropdownMenu
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -42,11 +44,9 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
     DisposableEffect(Unit) { onDispose { viewModel.setProviderFormEditing(false); viewModel.clearProviderSecrets() } }
     LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("助手配置", style = MaterialTheme.typography.titleMedium)
@@ -75,11 +75,9 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
             }
         }
         if (profiles.isEmpty() && state.providers != null && !showForm) item {
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Box(Modifier.padding(14.dp)) {
                     AssistantQuickSetup(state, viewModel) { editing = true }
@@ -87,11 +85,9 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
             }
         }
         item {
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Box(Modifier.padding(14.dp)) {
                     AssistantPreferencesContent(state, viewModel)
@@ -104,11 +100,9 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
         profiles.forEach { profile ->
             item(key = profile.id) {
                 var moreMenuOpen by remember(profile.id) { mutableStateOf(false) }
-                LiquidGlassSurface(
-                    shape = RoundedCornerShape(20.dp),
-                    strong = profile.isActive,
-                    prismEdge = profile.isActive,
-                    elevation = 2.dp,
+                SecondaryPanel(
+                    shape = RoundedCornerShape(16.dp),
+                    selected = profile.isActive,
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
@@ -168,11 +162,9 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
         }
         if (showForm) {
             item {
-                LiquidGlassSurface(
+                SecondaryPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    strong = false,
-                    elevation = 2.dp,
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -259,7 +251,11 @@ private fun ProviderCapability(label: String) {
 
 @Composable
 private fun ProviderField(label: String, value: String, busy: Boolean, onChange: (String) -> Unit) {
-    OutlinedTextField(value, onChange, label = { Text(label) }, enabled = !busy, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth(), singleLine = true)
+    OutlinedTextField(
+        value, onChange, label = { Text(label) }, enabled = !busy,  modifier = Modifier.fillMaxWidth(), singleLine = true,
+        shape = SecondaryFieldShape,
+        colors = secondaryFieldColors(),
+    )
 }
 
 @Composable
@@ -269,11 +265,12 @@ private fun ProviderSecretField(label: String, value: String, busy: Boolean, vis
         onChange,
         label = { Text(label) },
         enabled = !busy,
-        shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
         visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
         trailingIcon = { IconButton(onClick = onToggle, enabled = !busy, modifier = Modifier.size(48.dp)) { Icon(if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, if (visible) "隐藏密钥" else "显示密钥") } },
+        shape = SecondaryFieldShape,
+        colors = secondaryFieldColors(),
     )
 }

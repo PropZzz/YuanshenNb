@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { unwrap } from "@/api/unwrap";
 import { Button } from "@/components/ui/button";
@@ -139,15 +139,44 @@ function AccountRemovals({ owner, timezone }: { owner: string; timezone: string 
   const invalidate = useInvalidateSchedule();
   const toast = useToast();
   const { data = [] } = useQuery<Receipt[]>({
-    queryKey: key(owner), enabled: false, gcTime: Infinity, initialData: () => readReceipts(owner),
+    queryKey: key(owner), queryFn: skipToken, gcTime: Infinity, initialData: () => readReceipts(owner),
   });
   const forget = (item?: Receipt) => {
-    if (useAuthStore.getState().user?.id !== owner) return;
+    if (useAuthStore.getState().user?.id !== owner) return false;
     const rows = (cache.getQueryData<Receipt[]>(key(owner)) ?? []).filter(r =>
       valid(r, owner) && !(r.id === item?.id && r.updatedAt === item.updatedAt));
     cache.setQueryData(key(owner), rows);
-    save(rows);
+    return save(rows);
   };
+  function dismissReceipt(row: Receipt) {
+    const { sessionEpoch, user } = useAuthStore.getState();
+    if (user?.id !== owner) return;
+    restore.reset();
+    const saved = forget(row);
+    const deadline = Math.min(row.savedAt + removalWindow, Date.now() + 12_000);
+    toast.push({
+      title: "已移除撤销记录",
+      description: saved ? "日程仍处于删除状态。" : "浏览器存储不可用，刷新后记录可能再次出现。",
+      durationMs: 12_000,
+      action: { label: "找回记录", onClick: () => {
+        const auth = useAuthStore.getState();
+        if (auth.status !== "authenticated" || auth.user?.id !== owner || auth.sessionEpoch !== sessionEpoch) return;
+        if (Date.now() >= deadline || !valid(row, owner)) {
+          toast.push({title: "找回时间已过，未更改日程。"});
+          return;
+        }
+        const current = (cache.getQueryData<Receipt[]>(key(owner)) ?? []).filter(r => valid(r, owner));
+        if (current.some(r => r.id === row.id) || current.length >= 5) {
+          toast.push({ title: "记录已更新，未替换现有记录。" });
+          return;
+        }
+        const rows = [...current, row].sort((a, b) => b.savedAt - a.savedAt);
+        cache.setQueryData(key(owner), rows);
+        const stored = save(rows);
+        toast.push({ title: "已找回撤销记录", description: stored ? "如需恢复日程，请点击撤销删除。" : "仅本次页面可用，刷新后可能丢失。" });
+      } },
+    });
+  }
   useEffect(() => {
     if (!data.length) return;
     let timer: number;
@@ -191,7 +220,7 @@ function AccountRemovals({ owner, timezone }: { owner: string; timezone: string 
     </div>
     <div className="removal-controls">
       <Button pending={restore.isPending} onClick={() => restore.mutate(row)}>撤销删除</Button>
-      <Button variant="ghost" disabled={restore.isPending} onClick={() => { restore.reset(); forget(row); }}>移除此记录</Button>
+      <Button variant="ghost" disabled={restore.isPending} onClick={() => dismissReceipt(row)}>移除此记录</Button>
     </div>
     {data.length > 1 && <details><summary>其他删除记录（{data.length - 1}）</summary>
       {data.slice(1).map((item, index) => <div className="removal-controls" key={item.id}>

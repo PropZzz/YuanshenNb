@@ -162,7 +162,7 @@ function ToastItem({ item, onDismiss }: { item: ToastRecord; onDismiss: (id: str
         {item.action && (
           <button
             type="button"
-            className="mt-2 inline-flex items-center rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-on-secondary transition-[transform,filter] duration-150 ease-out hover:brightness-110 active:scale-[0.96]"
+            className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-secondary px-3 py-1 text-sm font-semibold text-on-secondary transition-[transform,filter] duration-150 ease-out hover:brightness-110 active:scale-[0.96]"
             onClick={() => {
               void item.action?.onClick();
               onDismiss(item.id);

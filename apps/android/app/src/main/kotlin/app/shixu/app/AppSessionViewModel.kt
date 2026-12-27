@@ -83,7 +83,7 @@ class AppSessionViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000L),
-        initialValue = AppRootUiState(),
+        initialValue = AppRootUiState(session = authRepository.sessionState.value),
     )
 
     init {

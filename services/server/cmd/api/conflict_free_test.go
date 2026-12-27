@@ -76,6 +76,37 @@ func TestPostgresConflictFreeScheduleHTTP(t *testing.T) {
 		return out.Item
 	}
 	strict := map[string]string{"X-Require-Conflict-Free": "true"}
+	t.Run("FoldImportAndMove", func(t *testing.T) {
+		for i, offset := range []string{"-04:00", "-05:00"} {
+			at, err := time.Parse(time.RFC3339, "2026-11-01T01:15:17"+offset)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := input(at)
+			body.EndAt = at.Add(30 * time.Minute)
+			res := call("POST", "/schedule/items", owner.AccessToken, body, strict)
+			expect(res, 201)
+			item := decode(res)
+			if !item.StartAt.Equal(at) || !item.EndAt.Equal(body.EndAt) {
+				t.Fatal("import lost the occurrence or seconds")
+			}
+			if i == 0 {
+				continue
+			}
+			move := time.Date(2026, 11, 1, 6, 30, 0, 0, time.UTC)
+			end := move.Add(30 * time.Minute)
+			headers := map[string]string{"X-Expected-Updated-At": item.UpdatedAt.Format(time.RFC3339Nano)}
+			path := "/schedule/items/" + item.ID.String()
+			update := api.UpdateScheduleItemRequest{StartAt: &move, EndAt: &end}
+			expect(call("PATCH", path, owner.AccessToken, update, headers), 200)
+			expect(call("PATCH", path, owner.AccessToken, body, headers), 409)
+			var from, to time.Time
+			err = pool.QueryRow(t.Context(), "SELECT start_at,end_at FROM schedule_items WHERE id=$1", item.ID).Scan(&from, &to)
+			if err != nil || !from.Equal(move) || !to.Equal(end) {
+				t.Fatalf("stored interval %v–%v: %v", from, to, err)
+			}
+		}
+	})
 	first := call("POST", "/schedule/items", owner.AccessToken, input(start), map[string]string{"Idempotency-Key": "first", "X-Require-Conflict-Free": "true"})
 	expect(first, 201)
 	firstItem := decode(first)

@@ -88,3 +88,44 @@ it("does not infer the semester start from a printed-on date or an inconsistent 
 it("explains an empty course grid without claiming that the file lost its lesson labels", () => {
  expect(()=>parseCourseTable([["节次","星期一","星期二"],["1-2","",""]])).toThrow(/文件已读取.*尚未识别出课程安排.*尚未导入/);
 });
+
+it("recognizes bracketed [周] suffixes in single, multi-range and multi-block matrix cells", () => {
+ const matrix = [
+  ["示例大学 学生个人课表"],
+  ["学年学期：2026-2027-1 班级：示例班 打印日期：2026-12-27"],
+  ["", "星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"],
+  ["1－2", "", "", "", "", "", "", ""],
+  [
+   "3－4",
+   "",
+   "\n课程A\n教师A(副教授)\n1-16[周]\nB座507\n",
+   "",
+   "\n课程B\n教师B(教授)\n1-16[单周]\nB座503\n",
+   "\n课程C\n教师C(教授)\n1-16[单周]\nB座502\n\n课程C\n教师C(教授)\n10[周]\nB座402\n",
+   "\n课程D\n教师D1(助理研究员)\n3-4,6-9,11-18[周]\nC座410\n\n课程D\n教师D2(讲师)\n10[周]\nC座410\n\n课程D\n教师D3(讲师)\n5[周]\nC座410\n",
+   "",
+  ],
+  ["5－6", "", "", "\n课程E\n教师E(副研究员)\n7,11[周]\nC座206\n", "", "", "\n课程B\n教师B(教授)\n1-16[周]\nB座207\n", ""],
+  ["7－8", "", "", "\n课程C\n教师C(教授)\n1-6,8-16[周]\nB座502\n", "", "", "\n课程F\n教师F(副教授)\n3-18[周]\nB座205\n", ""],
+  ["9－10", "", "", "", "", "\n课程G\n教师G(讲师)\n1-10[周]\n\n", "", ""],
+  ["11－12", "", "", "", "", "", "", ""],
+  ["", "备注：课程设计 教师H 17-18周;", "", "", "", "", "", ""],
+ ];
+ const prepared = prepareImportTable(matrix);
+ expect(hasCourseTable(prepared.table)).toBe(true);
+ const courses = parseCourseTable(prepared.table);
+ expect(courses).toHaveLength(12);
+ expect(courses[0]).toMatchObject({ title: "课程A", weekday: 1, weeks: "1-16", sections: "3-4", teacher: "教师A(副教授)", location: "B座507" });
+ expect(courses.find(course => course.title === "课程D" && course.teacher === "教师D1(助理研究员)")).toMatchObject({ weekday: 5, weeks: "3-4,6-9,11-18", sections: "3-4", location: "C座410" });
+ expect(courses.find(course => course.title === "课程E")).toMatchObject({ weekday: 2, weeks: "7,11", sections: "5-6", location: "C座206" });
+ expect(courses.find(course => course.title === "课程G")).toMatchObject({ weekday: 4, weeks: "1-10", sections: "9-10", location: "" });
+ const rows = expandCourseTable(courses, "2026-09-07", {
+  "3-4": { start: "10:00", end: "11:40" },
+  "5-6": { start: "14:00", end: "15:40" },
+  "7-8": { start: "16:00", end: "17:40" },
+  "9-10": { start: "19:00", end: "20:40" },
+ }, "Asia/Shanghai");
+ expect(rows).toHaveLength(108);
+ // Also verify list-format [周]/(周) week expressions directly.
+ expect(parseCourseTable([["课程名称", "星期", "周次", "节次"], ["课程A", "星期一", "3-4,6-9,11-18[周]", "3-4"], ["课程B", "星期二", "7,11(周)", "5-6"]])).toHaveLength(2);
+});

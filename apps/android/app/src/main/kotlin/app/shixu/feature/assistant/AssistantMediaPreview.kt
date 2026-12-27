@@ -49,7 +49,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.feature.capture.CaptureMedia
 import kotlinx.coroutines.delay
 
@@ -80,10 +80,8 @@ internal fun AssistantMediaPreview(media: CaptureMedia, label: String, onRemove:
             null
         }
     }
-    LiquidGlassSurface(
+    SecondaryPanel(
         shape = RoundedCornerShape(14.dp),
-        strong = false,
-        elevation = 1.dp,
     ) {
         Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (bitmap != null) {
@@ -109,10 +107,8 @@ internal fun AssistantRecordingIndicator(motion: Boolean) {
         val value by pulse.animateFloat(1f, 0.4f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "录音状态")
         value
     } else 1f
-    LiquidGlassSurface(
+    SecondaryPanel(
         shape = RoundedCornerShape(14.dp),
-        strong = false,
-        elevation = 2.dp,
         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.86f),
     ) {
         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,11 +125,9 @@ internal fun AssistantThinking(motion: Boolean) {
         val value by pulse.animateFloat(0.65f, 1f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "思考状态")
         value
     } else 1f
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        strong = false,
-        elevation = 2.dp,
+        shape = RoundedCornerShape(16.dp),
     ) {
         Row(Modifier.fillMaxWidth().padding(14.dp).alpha(alpha), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             if (motion) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.secondary)

@@ -1,5 +1,7 @@
 package app.shixu.feature.schedule
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,7 +64,7 @@ import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.GlacierSheetHeader
 import app.shixu.core.ui.components.HairlineDivider
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
 import app.shixu.core.ui.components.liquidPressScale
@@ -161,11 +163,9 @@ fun ScheduleEditorSheet(
             }
 
             // 1. 标题
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -181,19 +181,18 @@ fun ScheduleEditorSheet(
                         placeholder = { Text("想安排什么？") },
                         enabled = !isTeamManaged,
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
+                        shape = SecondaryFieldShape,
+                        colors = secondaryFieldColors(),
                     )
                 }
             }
 
             if (!isTeamManaged) {
                 // 2. 时间与时长
-                LiquidGlassSurface(
+                SecondaryPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    strong = false,
-                    elevation = 2.dp,
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -234,11 +233,9 @@ fun ScheduleEditorSheet(
                 }
 
                 // 3. 类别
-                LiquidGlassSurface(
+                SecondaryPanel(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    strong = false,
-                    elevation = 2.dp,
+                    shape = RoundedCornerShape(16.dp),
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -262,11 +259,9 @@ fun ScheduleEditorSheet(
             }
 
             // 4. 开始前提醒
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -289,11 +284,9 @@ fun ScheduleEditorSheet(
             }
 
             // 5. 更多选项（默认创建时折叠）
-            LiquidGlassSurface(
+            SecondaryPanel(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                strong = false,
-                elevation = 2.dp,
+                shape = RoundedCornerShape(16.dp),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     val toggleInteraction = remember { MutableInteractionSource() }
@@ -357,8 +350,9 @@ fun ScheduleEditorSheet(
                                 label = { Text("备注") },
                                 placeholder = { Text("补充说明（可选）") },
                                 minLines = 2,
-                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth(),
+                                shape = SecondaryFieldShape,
+                                colors = secondaryFieldColors(),
                             )
 
                             if (!isTeamManaged) {
@@ -557,7 +551,7 @@ private fun EditorTimeField(label: String, minute: Int, onTimeSelected: (Int) ->
     val palette = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(14.dp)
 
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp)
@@ -570,8 +564,6 @@ private fun EditorTimeField(label: String, minute: Int, onTimeSelected: (Int) ->
                 onClick = { editing = true },
             ),
         shape = shape,
-        strong = false,
-        elevation = 1.dp,
     ) {
         Row(
             modifier = Modifier

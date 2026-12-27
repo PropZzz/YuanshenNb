@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ToastProvider } from '@/components/ui/toast';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ApiComponents } from '@/api/client';
 import { ScheduleDetail } from './schedule-detail';
@@ -358,4 +359,32 @@ it('preserves a concurrent edit when a second client wins the race before PATCH'
   await expect(restoreSchedule(item)).rejects.toThrow();
   await expect(restoreSchedule(item)).rejects.toThrow('内容已经变化');
   expect(verbs).toEqual(['GET','PATCH','GET']);
+});
+
+it.each(['normal','expired','newer','session'])('误移除后仅找回本账号有效的原记录：%s', async mode => {
+  signedIn();
+  const cache = new QueryClient();
+  caches.push(cache);
+  const ticket = {...item, savedAt:Date.now()};
+  const query = ['recent-removals',item.userId];
+  cache.setQueryData(query,[ticket]);
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch',fetch);
+  const user = userEvent.setup();
+  render(<QueryClientProvider client={cache}><ToastProvider><RecentRemovals timezone="Asia/Shanghai"/></ToastProvider></QueryClientProvider>);
+  await user.click(screen.getByRole('button',{name:'移除此记录'}));
+  expect(cache.getQueryData(query)).toEqual([]);
+  const replacement = {...ticket, updatedAt:'2026-11-25T03:00:00Z'};
+  if (mode==='newer') cache.setQueryData(query,[replacement]);
+  if (mode==='session') { useAuthStore.getState().clearSession(); signedIn(); }
+  const clock = mode==='expired' ? vi.spyOn(Date,'now').mockReturnValue(ticket.savedAt + 13_000) : undefined;
+  try {
+    await user.click(screen.getByRole('button',{name:'找回记录'}));
+    expect(cache.getQueryData(query)).toEqual(mode==='normal' ? [ticket] : mode==='newer' ? [replacement] : []);
+    expect(fetch).not.toHaveBeenCalled();
+    if (mode==='normal') {
+      expect(readReceipts(item.userId)[0].savedAt).toBe(ticket.savedAt);
+      expect(sessionStorage.getItem('shixu:calendar-undo:v1')).not.toContain(item.title);
+    }
+  } finally { clock?.mockRestore(); }
 });

@@ -17,6 +17,7 @@ let cache:QueryClient;
 beforeEach(()=>{vi.stubGlobal("XLSX",xlsx);});
 afterEach(()=>{cleanup();cache?.clear();vi.unstubAllGlobals();});
 function mount(){cache=new QueryClient({defaultOptions:{queries:{retry:false}}});return render(<QueryClientProvider client={cache}><ScheduleImport onClose={()=>{}}/></QueryClientProvider>);}
+function expectPreviewRange(range:string){expect(document.querySelector(".calendar-import-preview")?.textContent).toContain(range);}
 function workbookFile(kind="xlsx",large?:"rows"|"columns",date1904=false){
  const book=xlsx.utils.book_new(),sheet=xlsx.utils.aoa_to_sheet([["标题","日期","开始时间","结束时间"],["Excel 日期序列",46346,0.375,0.4375]]);
  if(date1904){(book as {Workbook:unknown}).Workbook={WBProps:{date1904:true}};sheet.B2={t:"n",v:44884,z:"yyyy-mm-dd"};}
@@ -29,7 +30,7 @@ it.each(["xlsx","xls"])("reads real %s bytes, normalizes Excel serial date/time 
  mount();const user=userEvent.setup();await user.upload(screen.getByLabelText("导入文件"),workbookFile(kind));
  await waitFor(()=>expect(screen.getByRole("status").textContent).not.toContain("正在"));expect(screen.queryByRole("alert")?.textContent).toBeUndefined();
  expect(await screen.findByText("Excel 日期序列")).toBeTruthy();
- expect(screen.getByText(/2026-11-20 09:00 — 2026-11-20 10:30/)).toBeTruthy();
+ expectPreviewRange("2026-11-20 09:00 — 2026-11-20 10:30");
  expect((screen.getByRole("button",{name:/确认导入/}) as HTMLButtonElement).disabled).toBe(false);
  await user.click(screen.getByRole("checkbox",{name:"选择Excel 日期序列"}));
  await selectOption(user, screen.getByLabelText("工作表"), "第二学期");
@@ -51,7 +52,7 @@ it("skips a cover worksheet and recognizes numeric dates after a preamble in a m
  xlsx.utils.book_append_sheet(book,xlsx.utils.aoa_to_sheet([["十一月工作安排"],["标题","日期","开始时间","结束时间"],["自动找到的日程",46346,0.375,0.4375]]),"日程");
  mount();fireEvent.change(screen.getByLabelText("导入文件"),{target:{files:[new File([xlsx.write(book,{bookType:"xlsx",type:"array"})],"课表.els")]}});
  expect(await screen.findByText("自动找到的日程")).toBeTruthy();
- expect(screen.getByText(/2026-11-20 09:00 — 2026-11-20 10:30/)).toBeTruthy();
+ expectPreviewRange("2026-11-20 09:00 — 2026-11-20 10:30");
  expect(screen.getByLabelText("工作表").getAttribute("data-value")).toBe("日程");
 });
 
@@ -69,7 +70,7 @@ it.each(["xlml","html"])("reads a real %s export saved as XLS with Chinese heade
  xlsx.utils.book_append_sheet(book,xlsx.utils.aoa_to_sheet([["标题","日期","开始时间","结束时间"],["学校导出的安排","2026-11-24","09:00","10:00"]]),"日程");
  mount();fireEvent.change(screen.getByLabelText("导入文件"),{target:{files:[new File([xlsx.write(book,{bookType:kind,type:"array"})],"export.xls")]}});
  expect(await screen.findByText("学校导出的安排")).toBeTruthy();
- expect(screen.getByText(/2026-11-24 09:00 — 2026-11-24 10:00/)).toBeTruthy();
+ expectPreviewRange("2026-11-24 09:00 — 2026-11-24 10:00");
 });
 
 it("recognizes a merged school timetable automatically and previews as soon as section times are supplied",async()=>{
@@ -82,7 +83,7 @@ it("recognizes a merged school timetable automatically and previews as soon as s
  expect(await screen.findAllByText("自动识别大学数学")).toHaveLength(2);
  expect(screen.queryByRole("button",{name:"生成日程预览"})).toBeNull();
  expect(screen.queryByRole("combobox",{name:"日程名称"})).toBeNull();
- expect(screen.getByText(/2026-11-23 08:00 — 2026-11-23 09:35/)).toBeTruthy();
+ expectPreviewRange("2026-11-23 08:00 — 2026-11-23 09:35");
 });
 
 it("normalizes an Excel serial semester anchor and preserves course metadata before the teaching weeks",async()=>{
@@ -92,14 +93,14 @@ it("normalizes an Excel serial semester anchor and preserves course metadata bef
  expect((await screen.findByLabelText("学期第一周周一") as HTMLInputElement).value).toBe("2026-11-23");
  await user.type(screen.getByLabelText("第 1-2 节开始时间"),"08:00");await user.type(screen.getByLabelText("第 1-2 节结束时间"),"09:35");
  const previews=await screen.findAllByText("高等数学");expect(previews).toHaveLength(2);expect(previews[0].parentElement?.textContent).toContain("教师：张老师");expect(previews[0].parentElement?.textContent).toContain("地点：A101");
- expect(screen.getByText(/2026-11-23 08:00 — 2026-11-23 09:35/)).toBeTruthy();
+ expectPreviewRange("2026-11-23 08:00 — 2026-11-23 09:35");
 });
 
 it("reads unformatted Excel serial metadata and section times before the course header",async()=>{
  const book=xlsx.utils.book_new(),sheet=xlsx.utils.aoa_to_sheet([["学期第一周周一",46349],["节次","开始时间","结束时间"],["1",1/3,0.375],["2",8.5/24,9.5/24],["节次","星期一","星期二"],["1-2","一键生成课程\n1-2周\nA101",""]]);
  xlsx.utils.book_append_sheet(book,sheet,"课表");mount();const user=userEvent.setup();await user.upload(screen.getByLabelText("导入文件"),new File([xlsx.write(book,{bookType:"xlsx",type:"array"})],"automatic.xlsx"));
  expect(await screen.findAllByText("一键生成课程")).toHaveLength(2);
- expect(screen.getByText(/2026-11-23 08:00 — 2026-11-23 09:30/)).toBeTruthy();
+ expectPreviewRange("2026-11-23 08:00 — 2026-11-23 09:30");
  expect((screen.getByLabelText("第 1-2 节开始时间") as HTMLInputElement).value).toBe("08:00");
 });
 
@@ -117,7 +118,7 @@ it("previews a real BIFF8 transposed school export with its own calendar and bel
  expect(screen.getByRole("heading",{name:"已识别课表 · 日程已自动生成"})).toBeTruthy();
  expect((screen.getByLabelText("学期第一周周一") as HTMLInputElement).value).toBe("2026-09-07");
  expect((screen.getByLabelText("第 3-4 节开始时间") as HTMLInputElement).value).toBe("10:00");
- expect(screen.getByText(/2026-09-07 10:00 — 2026-09-07 11:40/)).toBeTruthy();
+ expectPreviewRange("2026-09-07 10:00 — 2026-09-07 11:40");
 });
 it("loads the Excel parser only for an Excel selection and ignores a late load after changing files",async()=>{
  vi.stubGlobal("XLSX",undefined);mount();const user=userEvent.setup();

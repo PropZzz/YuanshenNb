@@ -1,5 +1,7 @@
 package app.shixu.feature.schedule
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +68,7 @@ import app.shixu.core.ui.components.GlacierAlertDialog
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.GlacierSheetHeader
 import app.shixu.core.ui.components.HairlineDivider
-import app.shixu.core.ui.components.LiquidGlassSurface
+import app.shixu.core.ui.components.SecondaryPanel
 import app.shixu.core.ui.components.ShixuFormatters
 import app.shixu.core.ui.components.StateBanner
 import app.shixu.core.ui.components.WorkbenchSegments
@@ -150,11 +152,9 @@ fun RescueBottomSheet(
                 }
 
                 if (!state.showHistoryTab) {
-                    LiquidGlassSurface(
+                    SecondaryPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        strong = false,
-                        elevation = 2.dp,
+                        shape = RoundedCornerShape(16.dp),
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp),
@@ -200,8 +200,9 @@ fun RescueBottomSheet(
                                     },
                                     label = { Text("紧急任务") },
                                     singleLine = true,
-                                    shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.fillMaxWidth(),
+                                    shape = SecondaryFieldShape,
+                                    colors = secondaryFieldColors(),
                                 )
 
                                 val isCustomDuration =
@@ -253,8 +254,9 @@ fun RescueBottomSheet(
                                         label = { Text("自定义时长（15–480 分钟）") },
                                         singleLine = true,
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                                        shape = RoundedCornerShape(14.dp),
                                         modifier = Modifier.fillMaxWidth(),
+                                        shape = SecondaryFieldShape,
+                                        colors = secondaryFieldColors(),
                                     )
                                 }
 
@@ -371,11 +373,9 @@ fun RescueBottomSheet(
                         )
                     } else {
                         state.historySnapshots.forEach { snap ->
-                            LiquidGlassSurface(
+                            SecondaryPanel(
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                strong = false,
-                                elevation = 2.dp,
+                                shape = RoundedCornerShape(16.dp),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(14.dp),
@@ -518,11 +518,9 @@ private fun RescueDiagnosticCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val semantic = LocalShixuSemanticColors.current
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        strong = false,
-        elevation = 2.dp,
+        shape = RoundedCornerShape(16.dp),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -607,15 +605,14 @@ internal fun RescuePlanCard(
     val semantic = LocalShixuSemanticColors.current
     val glass = LocalShixuGlassTokens.current
     val shape = RoundedCornerShape(20.dp)
-    LiquidGlassSurface(
+    SecondaryPanel(
         modifier =
             Modifier.fillMaxWidth()
                 .clip(shape)
                 .selectable(selected, role = Role.RadioButton, onClick = onSelect)
                 .then(if (selected) Modifier.border(1.8.dp, colors.primary, shape) else Modifier),
         shape = shape,
-        containerColor = glass.glassFillStrong,
-        elevation = if (selected) 3.dp else 1.dp,
+        selected = selected,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(

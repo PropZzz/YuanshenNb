@@ -129,10 +129,20 @@ html .workbench-content .focus-auto-start-prompt[data-compact=true] > .focus-not
   grid-template-columns:minmax(0,1fr); background:var(--rc-surface-container-lowest); border:1px solid var(--rc-card-border); box-shadow:var(--rc-card-shadow); border-radius:16px; gap:0;
 }
 .legacy-goals .legacy-goal-pool .legacy-goal-card {
+  position:relative; isolation:isolate;
   padding:14px 20px; margin:0; background:none; border:none; border-radius:0;
   box-shadow:none; min-height:0; transform:none; display:grid; gap:6px 18px;
   grid-template-columns:minmax(0,1fr) minmax(200px,28%) auto; align-items:center;
 }
+.legacy-goals .legacy-goal-card::before {
+  content:""; position:absolute; inset:4px 6px; z-index:-1; pointer-events:none;
+  border-radius:12px;
+}
+@media (hover:hover) {
+  .legacy-goals .legacy-goal-card:hover::before { background:var(--rc-detail-inset); }
+}
+.legacy-goals .legacy-goal-card:focus-within::before { background:var(--rc-detail-selected); }
+.legacy-goals .goal-steps summary { border-radius:8px; }
 .legacy-goals .legacy-goal-pool .legacy-goal-card + .legacy-goal-card { border-top:1px solid var(--rc-line); }
 .legacy-goals .legacy-goal-card .legacy-goal-topline { grid-column:1; grid-row:1; flex-wrap:wrap; margin:0; gap:10px; font-size:12px; color:var(--rc-on-surface-variant); }
 .goal-priority-dot { display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; color:var(--rc-on-surface-variant); }

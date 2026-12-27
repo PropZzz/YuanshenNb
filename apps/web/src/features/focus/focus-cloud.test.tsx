@@ -252,3 +252,28 @@ describe("focus cloud recording controls", () => {
     expect(requests).toHaveLength(0);
   });
 });
+
+it("完成时携带原版本，不能覆盖其他设备的取消操作，保留合格的计时片段", async () => {
+  mount();
+  await screen.findByRole("heading", {name:task.title});
+  fireEvent.click(screen.getByRole("button", { name:"开始专注" }));
+  await screen.findByRole("button", {name:"暂停专注"});
+  await advance(75);
+  const original = globalThis.fetch;
+  const revision = items[0].updatedAt;
+  let expected: string | null = null;
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    if (request.method === "PATCH") {
+      expected = request.headers.get("X-Expected-Updated-At");
+      items = [];
+      return json({type:"about:blank",title:"Conflict",status:409,code:"STALE_BASELINE_VERSION",detail:"calendar changed"},409);
+    }
+    return original(request);
+  }));
+  fireEvent.click(screen.getByRole("button",{name:"完成当前任务"}));
+  await waitFor(()=>expect(records()).toHaveLength(1));
+  expect(expected).toBe(revision);
+  expect(await records()[0].json()).toMatchObject({durationSeconds:75,completedTask:false});
+  await waitFor(()=>expect(screen.queryByRole("heading",{name:task.title})).toBeNull());
+  expect(screen.getByText(/本次未标记完成/)).toBeTruthy();
+});

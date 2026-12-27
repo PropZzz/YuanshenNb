@@ -382,22 +382,19 @@ fun GlacierChoicePill(
     enabled: Boolean = true,
     leadingIcon: ImageVector? = null,
 ) {
-    val glass = LocalShixuGlassTokens.current
+    val palette = app.shixu.core.ui.theme.LocalSecondaryPalette.current
     val colors = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
-    val bgColor = if (selected) colors.primary else glass.glassFill
-    val fgColor = if (selected) colors.onPrimary else colors.onSurface
-    val borderModifier =
-        if (selected) {
-            Modifier
-        } else {
-            Modifier.border(width = 0.75.dp, color = glass.hairline, shape = CircleShape)
-        }
+    val bgColor = if (selected) palette.selected else palette.porcelain
+    val fgColor = if (selected) palette.accent else colors.onSurface
+    val borderModifier = Modifier.border(
+        1.dp, if (selected) palette.accent.copy(alpha = 0.55f) else palette.divider, CircleShape,
+    )
 
     Row(
         modifier =
             modifier
-                .heightIn(min = 44.dp)
+                .heightIn(min = 48.dp)
                 .graphicsLayer { alpha = if (enabled) 1f else 0.48f }
                 .liquidPressScale(enabled = enabled, interactionSource = interactionSource)
                 .clip(CircleShape)
@@ -511,7 +508,7 @@ fun GlacierAlertDialog(
         icon = icon,
         title = title,
         text = text,
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(24.dp),
         containerColor = glass.sheetBackground,
         iconContentColor = colors.secondary,
         titleContentColor = colors.onSurface,
@@ -528,7 +525,7 @@ fun GlacierDropdownMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val glass = LocalShixuGlassTokens.current
+    val colors = app.shixu.core.ui.theme.LocalSecondaryPalette.current
     val reducedMotion = rememberReducedMotion()
     val shape = RoundedCornerShape(18.dp)
     DropdownMenu(
@@ -536,13 +533,13 @@ fun GlacierDropdownMenu(
         onDismissRequest = onDismissRequest,
         modifier = modifier
             .clip(shape)
-            .background(glass.glassFillStrong)
-            .border(0.8.dp, glass.glassBorderTop, shape)
+            .background(colors.porcelain)
+            .border(0.8.dp, colors.divider, shape)
             .animateContentSize(if (reducedMotion) tween(0) else tween(180)),
         shape = shape,
-        containerColor = glass.glassFillStrong,
+        containerColor = colors.porcelain,
         tonalElevation = 0.dp,
-        shadowElevation = 12.dp,
+        shadowElevation = 6.dp,
         content = content,
     )
 }

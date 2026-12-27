@@ -126,3 +126,18 @@
   .focus-timer-panel { padding: 14px 10px; }
   .focus-protection, .focus-plan-link { flex-wrap: wrap; padding: 14px; }
 }
+
+.focus-schedule-status {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px;
+  margin:12px 16px; padding:14px; border-radius:12px; background:var(--rc-detail-inset);
+  color:var(--rc-on-surface-variant); font-size:.875rem; line-height:1.5;
+}
+.focus-control .state-error { color:var(--rc-on-surface); }
+.focus-control .state-error > svg { color:#ffbcaa; }
+.focus-control .state-error h3 { font-size:1rem; font-weight:600; }
+.focus-control .state-error p { color:var(--rc-on-surface-variant); font-size:.875rem; }
+
+.focus-control > .focus-schedule-status {
+  grid-column:1/-1; margin:0; color:var(--rc-on-surface);
+  background:var(--rc-surface-container); overflow-wrap:anywhere;
+}

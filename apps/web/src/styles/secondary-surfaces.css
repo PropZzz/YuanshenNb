@@ -1,0 +1,94 @@
+/* Scoped to opted-in secondary surfaces. Mirrors SecondaryPalette.kt. */
+:root {
+  --rc-porcelain:var(--rc-surface-container-lowest);
+  --rc-detail-inset:#f5f8f8;
+  --rc-detail-selected:#eaf4f2;
+  --rc-detail-accent:var(--rc-primary);
+  --rc-detail-rule:#dfe7e6;
+  --rc-menu-shadow:0 8px 28px rgba(9,39,40,.16);
+}
+html.dark {
+  --rc-detail-inset:#19272a;
+  --rc-detail-selected:#203936;
+  --rc-detail-accent:#9ae0d5;
+  --rc-detail-rule:#304144;
+  --rc-menu-shadow:0 10px 32px rgba(0,0,0,.36);
+}
+html :is(.dialog-content,.assistant-modal).secondary-surface,
+html .secondary-surface :is(.dialog-header,.assistant-panel-heading,.dialog-body,.dialog-footer,.drawer-grab-zone),
+html .workbench-content .focus-auto-start-prompt {
+  background:var(--rc-porcelain); border-color:var(--rc-detail-rule);
+}
+.secondary-surface .detail-band {
+  background:var(--rc-detail-inset); color:var(--rc-detail-accent); border:0; border-radius:16px;
+  padding:16px; font-variant-numeric:tabular-nums;
+}
+.detail-band .schedule-detail-endpoints { border-color:color-mix(in srgb,currentColor 18%,transparent); }
+.detail-band .schedule-detail-endpoints :is(time,svg), .detail-band .schedule-detail-duration { color:var(--rc-detail-accent); }
+.detail-band .schedule-detail-date-tile>span { color:var(--rc-detail-accent); background:var(--rc-detail-selected); }
+.secondary-surface .schedule-detail-fact { font-size:.875rem; border-color:var(--rc-detail-rule); }
+.secondary-surface .detail-reminder { color:var(--rc-on-surface-variant); }
+.secondary-surface .schedule-detail-protection { border:1px solid var(--rc-detail-rule); background:transparent; }
+.secondary-surface .schedule-detail-protection[data-mode=flexible] { border:0; padding-inline:0; }
+.secondary-surface .score-explanation dl { display:block; }
+.secondary-surface .score-explanation dl div { padding:8px 10px; gap:12px; border-color:var(--rc-detail-rule); }
+.score-explanation dl dt { flex:0 0 4rem; }
+.score-explanation dl [aria-current=true] { background:var(--rc-detail-selected); color:var(--rc-detail-accent); border-radius:9px; }
+.score-explanation dl small { margin-inline-start:auto; font-size:.8125rem; font-weight:600; }
+.secondary-surface .score-windows li b { color:var(--rc-detail-accent); }
+html .ui-floating-menu.secondary-menu {
+  border-radius:16px; width:min(304px,calc(100vw - 24px)); padding:8px;
+}
+.secondary-menu .calendar-filter-heading { font-size:.9375rem; padding:0 8px; border-bottom:1px solid var(--rc-detail-rule); }
+.secondary-menu .calendar-filter-heading button { font-size:.875rem; min-height:44px; }
+.secondary-menu .calendar-filter-content > .secondary-choice {
+  display:flex; align-items:center; justify-content:space-between; min-height:46px;
+  gap:12px; padding:9px 10px; font-size:.9375rem; color:var(--rc-on-surface); border-radius:10px;
+}
+.secondary-choice input { width:18px; height:18px; accent-color:var(--rc-primary); }
+.secondary-choice small { display:block; margin-top:3px; color:var(--rc-on-surface-variant); font-size:.8125rem; }
+.secondary-menu .calendar-filter-content > .secondary-choice:has(small) { border-bottom:1px solid var(--rc-detail-rule); border-radius:0; }
+.secondary-menu .secondary-choice:has(:disabled) { cursor:default; color:var(--rc-on-surface-variant); }
+.secondary-menu .secondary-choice:has(:focus-visible) { outline:2px solid var(--rc-primary); outline-offset:-2px; }
+@media (hover:hover) {
+  .secondary-menu .calendar-filter-content > .secondary-choice:hover:not(:has(:disabled)) { background:var(--rc-detail-inset); }
+}
+
+/* Keep embedded inputs transparent so date, password and search controls have one outline. */
+html .field > :is(input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]),textarea,select),
+html .field .reference-time-field,
+html .ui-select-trigger:not(.ui-select-compact,[aria-expanded=true],[aria-invalid=true]) {
+  background-color:var(--rc-detail-inset);
+  border-radius:12px;
+}
+html .field > :is(input,textarea,select):not([type=checkbox],[type=radio],[type=file],[type=range],[type=color],[aria-invalid=true]):focus,
+html .field .reference-time-field:focus-within {
+  background-color:var(--rc-porcelain);
+  outline:2px solid var(--rc-detail-accent);
+  outline-offset:1px;
+}
+html :is(.secondary-surface,.settings-page) :is(input[type=checkbox],input[type=radio]) {
+  accent-color:var(--rc-detail-accent);
+}
+.secondary-surface :is(.calendar-import-shortcut,.calendar-import-summary,.decompose-summary-card,
+  .assistant-provider-summary,.meeting-confirm-summary,.schedule-saved-summary,.removal-summary) {
+  background:var(--rc-detail-inset);
+  border-color:var(--rc-detail-rule);
+  box-shadow:none;
+  border-radius:14px;
+}
+.secondary-surface .calendar-pills button {
+  min-height:40px;
+  background:var(--rc-porcelain);
+  border:1px solid var(--rc-detail-rule);
+  border-radius:10px;
+}
+.secondary-surface .calendar-pills button[aria-pressed=true] {
+  color:var(--rc-detail-accent);
+  background:var(--rc-detail-selected);
+  border-color:color-mix(in srgb,currentColor 55%,transparent);
+  box-shadow:none;
+}
+@media (pointer:coarse), (max-width:780px) {
+  .secondary-surface .calendar-pills button, .field .ui-select-trigger { min-height:44px; }
+}

@@ -55,7 +55,7 @@ function matrixCourse(raw:string,id:string,day:number,section:string):ImportCour
  if(weekIndex<0)weekIndex=lines.findIndex(line=>/^\(?\d+(?:\s*[-~至－—]\s*\d+)?(?:\s*[,，、]\s*\d+(?:\s*[-~至－—]\s*\d+)?)*(?:\s*[\[（(](?:单周|双周|周|奇数周|偶数周|单|双)[\]）)])?\)?$/.test(line)&&!/^\d{5,}$/.test(line));
  let weeks="1";
  if(weekIndex>=0){
-  const expression=lines[weekIndex].replace(/[（(\[]\s*\d+(?:\.\d+)?\s*学时\s*[）)\]]/g,"").replace(/^周次[：:]\s*/,"").replace(/\s|第|周/g,"").replace(/[－—~至]/g,"-").replace(/[（(]/g,"[").replace(/[）)]/g,"]").replace(/[、，]|及|和|与/g,",");
+  const expression=lines[weekIndex].replace(/[（(\[]\s*\d+(?:\.\d+)?\s*学时\s*[）)\]]/g,"").replace(/^周次[：:]\s*/,"").replace(/[（(\[]\s*周\s*[）)\]]/g,"").replace(/\s|第|周/g,"").replace(/[－—~至]/g,"-").replace(/[（(]/g,"[").replace(/[）)]/g,"]").replace(/[、，]|及|和|与/g,",");
   const ranges=expression.split(",").map(token=>{
    const prefix=token.match(/^([单双])(.+)$/);if(prefix)token=`${prefix[2]}[${prefix[1]}]`;
    token=token.replace(/(\d)(单|双|奇数|偶数)$/, "$1[$2]");

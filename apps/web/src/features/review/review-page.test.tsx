@@ -92,6 +92,7 @@ it("exports the actual reviewSummary and labels the limited snapshot log", async
   const report = JSON.parse(vi.mocked(downloadText).mock.calls[0][1]);
   expect(report.reviewSummary.rescue.totalCount).toBe(25);
   expect(report.reviewSummary.energy.recordedDays).toBe(2);
+  expect(report.rescueDetailsComplete).toBe(false);
   expect(report.limitations).toContain("快照明细");
   expect(report.limitations).not.toContain("今日精力不是周期");
 });

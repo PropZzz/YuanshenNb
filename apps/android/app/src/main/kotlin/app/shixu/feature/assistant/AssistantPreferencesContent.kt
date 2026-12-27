@@ -1,5 +1,7 @@
 package app.shixu.feature.assistant
 
+import app.shixu.core.ui.components.SecondaryFieldShape
+import app.shixu.core.ui.components.secondaryFieldColors
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -75,8 +77,9 @@ internal fun AssistantPreferencesContent(state: AssistantState, viewModel: Assis
                 label = { Text("添加习惯（${habits.size}/8）") },
                 enabled = !busy && habits.size < 8,
                 maxLines = 2,
-                shape = RoundedCornerShape(14.dp),
                 supportingText = { Text("每条最多 80 字") },
+                shape = SecondaryFieldShape,
+                colors = secondaryFieldColors(),
             )
             TextButton(onClick = {
                 val clean = habit.trim()
@@ -122,8 +125,9 @@ internal fun AssistantQuickSetup(state: AssistantState, viewModel: AssistantView
             label = { Text("访问密钥") },
             singleLine = true,
             enabled = !busy,
-            shape = RoundedCornerShape(14.dp),
             visualTransformation = PasswordVisualTransformation(),
+            shape = SecondaryFieldShape,
+            colors = secondaryFieldColors(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Button(

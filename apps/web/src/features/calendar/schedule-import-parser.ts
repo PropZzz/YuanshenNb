@@ -1,3 +1,4 @@
+import { clockOptions } from "./clock-options";
 import type { ApiComponents } from "@/api/client";
 import { localDateTimeToISO, shiftDay } from "@/lib/datetime";
 import { attributeFromText } from "./schedule-presentation";
@@ -24,9 +25,22 @@ export function importPayload(title:string,startAt:string,endAt:string,notes="",
  const category=attribute?.category??categories[tag]??"routine",description=[notes,tag&&!attribute&&!categories[tag]?`原属性标签：${tag}`:""].filter(Boolean).join("\n");if(description.length>4000)throw new Error("备注及导入元数据不能超过 4000 个字符");
  return {...(attribute?{presentation:{attributeTag:attribute.id}}:{}),title:title.trim(),startAt,endAt,notes:description,category,cognitiveLoad:"medium",flexibility:"hard_locked",reminderMinutes:10,allowOverlap:false};
 }
-function clock(value:string){const match=value.trim().replace(/：/g,":").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);if(!match||Number(match[1])>23||Number(match[2])>59||Number(match[3]??0)>59)throw new Error("时间格式应为 HH:mm");return `${match[1].padStart(2,"0")}:${match[2]}`;}
+function clock(value:string){const match=value.trim().replace(/：/g,":").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);if(!match||Number(match[1])>23||Number(match[2])>59||Number(match[3]??0)>59)throw new Error("时间格式应为 HH:mm");return {minute:`${match[1].padStart(2,"0")}:${match[2]}`,seconds:Number(match[3]??0)};}
 function date(value:string){const match=value.trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);if(!match)throw new Error("日期格式应为 YYYY-MM-DD 或 YYYY年M月D日");return `${match[1]}-${match[2].padStart(2,"0")}-${match[3].padStart(2,"0")}`;}
-function instant(value:string,day:string,timezone:string){const text=value.trim();if(/^\d{4}-\d{2}-\d{2}T/.test(text)&&/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text))return new Date(text).toISOString();const combined=text.match(/^(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)[T\s]+(.+)$/);return combined?localDateTimeToISO(`${date(combined[1])}T${clock(combined[2])}`,timezone):localDateTimeToISO(`${date(day)}T${clock(text)}`,timezone);}
+function wallInstant(wall:string, seconds:number, zone:string, ics=false) {
+ const choices=clockOptions(wall,zone);
+ if(!ics && choices.length>1) throw new Error("该时间出现两次，请使用带时区偏移的完整时间，例如 "+wall+":00"+choices[0].label.slice(3).replace("−","-"));
+ // ICS local DATE-TIME denotes the first occurrence during a fold.
+ const at=choices[0]?.value??localDateTimeToISO(wall,zone);
+ return new Date(Date.parse(at)+seconds*1000).toISOString();
+}
+function instant(value:string,day:string,timezone:string){
+ const text=value.trim();
+ if(/^\d{4}-\d{2}-\d{2}T/.test(text)&&/[zZ]$|[+-]\d{2}:?\d{2}$/.test(text))return new Date(text).toISOString();
+ const combined=text.match(/^(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)[T\s]+(.+)$/);
+ const {minute,seconds}=clock(combined?.[2]??text);
+ return wallInstant(date(combined?.[1]??day)+"T"+minute,seconds,timezone);
+}
 export function mapImportTable(table:string[][],mapping:ImportMapping,timezone:string):ImportPreviewRow[]{
  if(table.length>2001)throw new Error("展开后最多支持 2000 条日程，请分批导入");
  if(Number(mapping.title)<0||Number(mapping.start)<0)throw new Error("请先指定日程名称和开始时间对应的列");
@@ -45,17 +59,27 @@ export function parseJsonImport(text:string,timezone:string):ImportPreviewRow[]{
  });
 }
 function icsText(value:string){return value.replace(/\\[nN]/g,"\n").replace(/\\([,;\\])/g,"$1");}
-function icsTime(value:string,key:string,timezone:string):string{
+function icsTime(value:string,key:string,timezone:string,days=0):string{
  const match=value.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);if(!match)throw new Error("ICS 日期时间格式无效");
- const local=`${match[1]}-${match[2]}-${match[3]}T${match[4]??"00"}:${match[5]??"00"}`;
- if(match[7])return new Date(`${local}:${match[6]??"00"}Z`).toISOString();const zone=key.match(/TZID=([^;:]+)/i)?.[1]?.replace(/^"|"$/g,"")??timezone;return localDateTimeToISO(local,zone);
+ const day=`${match[1]}-${match[2]}-${match[3]}`;
+ const seconds=Number(match[6]??0);
+ if(seconds>59)throw new Error("ICS 秒数无效");
+ const zone=match[7]?"UTC":key.match(/TZID=([^;:]+)/i)?.[1]?.replace(/^"|"$/g,"")??timezone;
+ const wall=`${days?shiftDay(day,days):day}T${match[4]??"00"}:${match[5]??"00"}`;
+ return wallInstant(wall,seconds,zone,true);
 }
 export function parseIcsImport(text:string,timezone:string):ImportPreviewRow[]{
  const lines=text.replace(/\r?\n[ \t]/g,"").split(/\r?\n/);const records:Record<string,{key:string;value:string}>[]=[];let current:Record<string,{key:string;value:string}>|undefined;
  for(const line of lines){if(line.trim()==="BEGIN:VEVENT"){if(current)throw new Error("ICS 事件嵌套错误");current={};}else if(line.trim()==="END:VEVENT"){if(current)records.push(current);current=undefined;}else if(current){const colon=line.indexOf(":");if(colon<0)continue;const key=line.slice(0,colon);current[key.split(";")[0].toUpperCase()]={key,value:line.slice(colon+1)};}}
  if(current)throw new Error("ICS 文件不完整，缺少 END:VEVENT");if(!records.length)throw new Error("文件中没有可导入的日程事件");if(records.length>2000)throw new Error("每次最多导入 2000 条日程，请分批导入");
  return records.map((event,index)=>{const title=icsText(event.SUMMARY?.value??"");try{if(event.RRULE||event.RDATE||event.EXDATE||event["RECURRENCE-ID"])throw new Error("包含重复规则，请先在来源日历中展开成独立日程后导入");if(event.STATUS?.value==="CANCELLED")throw new Error("已取消的事件不会导入");if(!event.DTSTART)throw new Error("缺少开始时间");const startAt=icsTime(event.DTSTART.value,event.DTSTART.key,timezone);let endAt="";
-  if(event.DTEND)endAt=icsTime(event.DTEND.value,event.DTEND.key,timezone);else if(event.DURATION){const match=event.DURATION.value.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);if(match){const duration=(Number(match[1]??0)*86400+Number(match[2]??0)*3600+Number(match[3]??0)*60+Number(match[4]??0))*1000;endAt=new Date(Date.parse(startAt)+duration).toISOString();}}
+  if(event.DTEND)endAt=icsTime(event.DTEND.value,event.DTEND.key,timezone);else if(event.DURATION){const match=event.DURATION.value.match(/^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/);if(match){
+   // Calendar days advance in the source zone. Hours are elapsed time.
+   const days=Number(match[1]??0);
+   const base=days?icsTime(event.DTSTART.value,event.DTSTART.key,timezone,days):startAt;
+   const elapsed=Number(match[2]??0)*3600+Number(match[3]??0)*60+Number(match[4]??0);
+   endAt=new Date(Date.parse(base)+elapsed*1000).toISOString();
+  }}
   return{id:`ics-${index}`,title,payload:importPayload(title,startAt,endAt,[icsText(event.DESCRIPTION?.value??""),event.LOCATION?`地点：${icsText(event.LOCATION.value)}`:""].filter(Boolean).join("\n"),icsText(event.CATEGORIES?.value??""))};
  }catch(error){return{id:`ics-${index}`,title:title||`事件 ${index+1}`,error:error instanceof Error?error.message:"无法读取此事件"};}});
 }

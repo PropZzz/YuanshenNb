@@ -281,6 +281,7 @@ private fun ReviewRangeDialog(window: ReviewWindow, onDismiss: () -> Unit, onApp
             Column {
                 DateRangePicker(
                     state = picker,
+                    colors = androidx.compose.material3.DatePickerDefaults.colors(containerColor = glass.sheetBackground),
                     modifier = Modifier.weight(1f),
                     title = { Text("自定义复盘日期", Modifier.padding(start = 20.dp, top = 16.dp), style = MaterialTheme.typography.titleMedium) },
                     headline = {

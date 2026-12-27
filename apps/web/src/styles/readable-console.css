@@ -14,8 +14,8 @@
 .dialog-content .dialog-body { padding: 20px; }
 .drawer-content[data-fit-content=true] { height: auto; max-height: var(--panel-height); }
 .drawer-content[data-fit-content=true] .dialog-body { flex: 0 1 auto; min-height: 0; }
-.focus-sound-disclosure { padding: 16px 20px; border-top: 1px solid var(--rc-line); }
-.focus-sound-disclosure > summary { font-size: 14px; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.focus-sound-disclosure { padding: 0 20px; align-self:start; }
+.focus-sound-disclosure > summary { font-size: 14px; font-weight: 600; cursor: pointer; padding: 15px 0; border-radius:8px; }
 .focus-sound-disclosure .focus-soundscape { margin: 12px 0 0; border: 0; box-shadow: none; padding: 0; background: transparent; }
 @media (min-width:1024px) {
  .focus-page .focus-columns { display: grid; grid-template-columns: minmax(0,1.85fr) minmax(320px,1fr); gap: 14px; align-items: stretch; }
@@ -114,7 +114,7 @@ html .workbench-content .focus-auto-start-actions { grid-column:2; grid-row:1 / 
  .focus-page .focus-support-grid > .focus-local-steps[data-compact=true] { grid-column:1; grid-row:1; }
  .focus-support-grid:has(> .focus-local-steps[data-compact=true]) > .focus-sound-disclosure { grid-column:1; grid-row:2; }
  .focus-support-grid:has(> .focus-local-steps[data-compact=true]) > .focus-energy {
-  grid-column:1; grid-row:3; border-left:0; border-top:1px solid var(--rc-line);
+  grid-column:1; grid-row:3;
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px 24px; align-content:start;
  }
  .focus-support-grid:has(> .focus-local-steps[data-compact=true]) > .focus-energy > :is(header,.focus-energy-score,.focus-energy-advice,a,.focus-quick-feelings) { grid-column:1; }
@@ -133,9 +133,12 @@ html .workbench-content .focus-auto-start-prompt { gap:4px 16px; padding:12px 16
  html .workbench-content .focus-auto-start-actions { gap:8px; }
  html .workbench-content .focus-auto-start-prompt .focus-demo-label { font-size:12px; }
 }
+.focus-page .focus-support-grid > :is(.focus-local-steps,.focus-sound-disclosure,.focus-energy) {
+ min-width:0; background:var(--rc-porcelain); border:1px solid var(--rc-card-border);
+ border-radius:16px; box-shadow:var(--rc-card-shadow);
+}
+.focus-sound-disclosure[open] > summary { border-bottom:1px solid var(--rc-detail-rule); }
+.focus-sound-disclosure[open] .focus-soundscape { margin:0; padding:16px 0; }
 @media(min-width:1024px) {
- .focus-page .focus-support-grid {
-  background:var(--rc-surface-container-lowest); border:1px solid var(--rc-line);
-  border-radius:16px; box-shadow:var(--rc-card-shadow); overflow:hidden;
- }
+ .focus-page .focus-support-grid { gap:14px; grid-template-rows:1fr auto; }
 }

@@ -20,6 +20,7 @@
 @import "./console-refinement.css";
 @import "./workbench-detail.css";
 @import "./daily-actions.css";
+@import "./secondary-surfaces.css";
 @import "../components/ui/floating-menu.css";
 
 @theme inline {

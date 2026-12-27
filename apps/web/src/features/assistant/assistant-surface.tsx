@@ -22,7 +22,7 @@ export function AssistantSurface({ children, footer, onClose, returnFocusTo }: {
   return <DialogPrimitive.Root open modal={!desktop} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogPrimitive.Portal>
       {!desktop && <DialogPrimitive.Overlay className="dialog-overlay assistant-mobile-overlay" />}
-      <DialogPrimitive.Content className="assistant-modal assistant-side-dock" data-mode={wide ? "wide" : "sidebar"} data-layout={desktop ? "side" : "bottom"} aria-modal={desktop ? undefined : true}
+      <DialogPrimitive.Content className="assistant-modal assistant-side-dock secondary-surface" data-mode={wide ? "wide" : "sidebar"} data-layout={desktop ? "side" : "bottom"} aria-modal={desktop ? undefined : true}
         onPointerDownOutside={preventFloatingOutside} onFocusOutside={preventFloatingOutside}
         onInteractOutside={event => { if (desktop) event.preventDefault(); else preventFloatingOutside(event); }}
         onCloseAutoFocus={event => {

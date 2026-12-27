@@ -193,15 +193,11 @@ func (p *Personal) UpdateEnergyProfile(ctx context.Context, in *api.UpdateEnergy
 }
 func (p *Personal) ListScheduleItems(ctx context.Context, in *api.ListScheduleItemsInput) (*api.ListScheduleItemsOutput, error) {
 	id := auth.UserID(ctx)
-	items, e := p.calendar.List(ctx, id, in.From, in.To, in.IncludeCancelled)
+	result, e := p.calendar.ListWithBaseline(ctx, id, in.From, in.To, in.IncludeCancelled)
 	if e != nil {
 		return nil, personalProblem(e)
 	}
-	day, version, e := p.calendar.Baseline(ctx, id, in.From)
-	if e != nil {
-		return nil, personalProblem(e)
-	}
-	return &api.ListScheduleItemsOutput{Body: api.ScheduleItemListResponse{Items: items, BaselineLocalDay: day, BaselineVersion: version}}, nil
+	return &api.ListScheduleItemsOutput{Body: result}, nil
 }
 func (p *Personal) CreateScheduleItem(ctx context.Context, in *api.CreateScheduleItemInput) (*api.ScheduleMutationOutput, error) {
 	id := auth.UserID(ctx)
