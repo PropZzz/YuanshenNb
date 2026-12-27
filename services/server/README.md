@@ -15,7 +15,7 @@ docker compose up -d postgres
 进入 `services/server`，将 Go 放入 `PATH`。本工作区自带的 Go 可按下面方式启用；已安装 Go 的机器可跳过这一行：
 
 ```powershell
-$env:Path = (Resolve-Path ..\..\.appdata\toolchains\go\bin).Path + ';' + $env:Path
+. ../../scripts/enable-go.ps1
 go version
 go mod download
 ```
