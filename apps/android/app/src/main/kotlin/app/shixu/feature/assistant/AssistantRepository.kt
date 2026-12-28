@@ -110,8 +110,8 @@ class AssistantRepository internal constructor(
 }
 
 private suspend fun executeBusinessCommand(schedules: ScheduleRepository, workspaces: WorkspaceRepository, command: AssistantCommand, key: String, refreshAfterSave: Boolean = true, requireConflictFree: Boolean = false): ApiResult<UUID> = when (command) {
-        is AssistantCommand.Create -> schedules.createItem(command.request, refreshAfterSave = refreshAfterSave, idempotencyKey = key, requireConflictFree = requireConflictFree).mapSuccess { it.item.id }
-        is AssistantCommand.Update -> schedules.updateItem(command.id, command.request, command.expectedUpdatedAt, refreshAfterSave, requireConflictFree).mapSuccess { it.item.id }
+        is AssistantCommand.Create -> schedules.createItem(command.request, refreshAfterSave = refreshAfterSave, idempotencyKey = key, requireConflictFree = requireConflictFree || command.request.allowOverlap != true).mapSuccess { it.item.id }
+        is AssistantCommand.Update -> schedules.updateItem(command.id, command.request, command.expectedUpdatedAt, refreshAfterSave, requireConflictFree || command.request.allowOverlap != true).mapSuccess { it.item.id }
         is AssistantCommand.Rescue -> schedules.applyRescueOption(
             day = command.options.day, baselineVersion = command.options.baselineVersion, strategy = command.plan.strategy,
             triggerReason = command.request.triggerReason, urgentTask = command.request.urgentTask,

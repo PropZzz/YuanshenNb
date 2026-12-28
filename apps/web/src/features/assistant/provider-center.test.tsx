@@ -69,7 +69,7 @@ it("does not mistake a failed provider load for an empty saved list", async () =
   expect(screen.queryByLabelText("服务密钥（API Key）")).not.toBeInTheDocument();
 });
 
-it("shows each saved model's vision, audio, ASR and text capabilities", async () => {
+it("shows configured transcription without guessing model capabilities", async () => {
   savedItems.push(
     { ...saved, id: "audio", name: "音频模型", supportsVision: false, supportsAudio: true },
     { ...saved, id: "asr", name: "转写模型", supportsVision: false, asrBaseUrl: "https://asr.example.com/v1", asrModel: "whisper-1", asrApiKeyMask: "asr-****1234" },
@@ -77,10 +77,10 @@ it("shows each saved model's vision, audio, ASR and text capabilities", async ()
   );
   mount(); await screen.findByText("我的模型");
   const row = (name: string) => within(screen.getByText(name).closest("li")!);
-  expect(row("我的模型").getByText("图文")).toBeInTheDocument();
-  expect(row("音频模型").getByText("语音")).toBeInTheDocument();
+  expect(row("我的模型").queryByText("图文")).not.toBeInTheDocument();
+  expect(row("音频模型").queryByText("语音")).not.toBeInTheDocument();
   expect(row("转写模型").getByText("语音转文字")).toBeInTheDocument();
-  expect(row("文本模型").getByText("纯文本")).toBeInTheDocument();
+  expect(row("文本模型").queryByText("纯文本")).not.toBeInTheDocument();
 });
 
 it("reveals only newly typed keys and clears both inputs and visibility when canceled", async () => {

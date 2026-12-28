@@ -112,31 +112,23 @@ internal fun SettingsFocusPreferenceCard(
                 Switch(autoStart, { onSave(it, leadMinutes) }, enabled = enabled)
             }
             HairlineDivider()
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Text(
+                "提前提示时长",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    "提前提示时长",
-                    style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.weight(.75f),
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.weight(1.9f),
-                ) {
-                    listOf(3L, 5L, 10L, 15L, leadMinutes).distinct().sorted()
-                        .forEach { minutes ->
-                            GlacierChoicePill(
-                                "${minutes}分",
-                                leadMinutes == minutes,
-                                { onSave(autoStart, minutes) },
-                                enabled = enabled,
-                            )
-                        }
-                }
+                listOf(3L, 5L, 10L, 15L, leadMinutes).distinct().sorted()
+                    .forEach { minutes ->
+                        GlacierChoicePill(
+                            "${minutes}分",
+                            leadMinutes == minutes,
+                            { onSave(autoStart, minutes) },
+                            enabled = enabled,
+                        )
+                    }
             }
             error?.let {
                 Row(

@@ -74,3 +74,28 @@ func TestToolOutputBudgetIsStructuredAndDeterministic(t *testing.T) {
 		t.Fatal("nondeterministic output")
 	}
 }
+
+func TestScheduleToolResultOmitsPrivateFields(t *testing.T) {
+	owner, id := uuid.New(), uuid.New()
+	item := api.ScheduleItemDTO{ID: id, UserID: owner, Title: "Study", Notes: "sensitive notes", Presentation: &api.SchedulePresentation{GoalTitle: "private goal"}}
+	text := string(boundedToolResult([]api.ScheduleItemDTO{item}))
+	for _, v := range []string{owner.String(), "sensitive notes", "private goal", "updatedAt", "createdAt"} {
+		if strings.Contains(text, v) {
+			t.Fatal("unneeded calendar metadata sent to model")
+		}
+	}
+	for _, v := range []string{id.String(), "Study", "startAt", "endAt", "flexibility"} {
+		if !strings.Contains(text, v) {
+			t.Fatal("missing planning context")
+		}
+	}
+}
+
+func TestProposalStatesExcludePrivateDetails(t *testing.T) {
+	item := api.ScheduleItemDTO{Notes: "saved-only"}
+	p := api.AssistantActionProposal{ID: uuid.New(), Kind: "cancel_schedule", Status: "pending", Summary: "cancel meeting", Item: &item}
+	raw := string(boundedToolResult(proposalStates([]api.AssistantActionProposal{p})))
+	if strings.Contains(raw, "saved-only") || !strings.Contains(raw, "cancel meeting") || !strings.Contains(raw, "pending") || p.Item.Notes != "saved-only" {
+		t.Fatal("unexpected proposal projection")
+	}
+}

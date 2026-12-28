@@ -40,10 +40,7 @@ func modelHistory(history []api.AssistantMessageDTO) []historyMessage {
 			content += "\n语音转写：" + m.Transcript
 		}
 		if len(m.ActionProposals) > 0 {
-			states := make([]proposalState, 0, len(m.ActionProposals))
-			for _, p := range m.ActionProposals {
-				states = append(states, proposalState{p.ID, p.Kind, p.Status, p.Summary, p.AppliedResourceID})
-			}
+			states := proposalStates(m.ActionProposals)
 			raw, _ := json.Marshal(states)
 			content += "\n提案状态：" + string(raw)
 		}
@@ -68,9 +65,31 @@ func modelHistory(history []api.AssistantMessageDTO) []historyMessage {
 	return append([]historyMessage{{Role: "system", Content: historyOmittedNotice}}, out...)
 }
 
+// Full cards stay in the user's timeline. A model turn only needs the confirmation state.
+func proposalStates(proposals []api.AssistantActionProposal) []proposalState {
+	states := make([]proposalState, 0, len(proposals))
+	for _, p := range proposals {
+		states = append(states, proposalState{p.ID, p.Kind, p.Status, p.Summary, p.AppliedResourceID})
+	}
+	return states
+}
+
 // boundedToolResult retains valid JSON structure instead of slicing serialized
 // bytes. Only the model-facing copy is reduced; persisted proposals stay intact.
 func boundedToolResult(value any) json.RawMessage {
+	// Schedule DTOs also contain private notes, owner IDs and presentation
+	// metadata. Only expose the fields used for time planning and tool references.
+	if items, ok := value.([]api.ScheduleItemDTO); ok {
+		rows := make([]map[string]any, 0, len(items))
+		for _, item := range items {
+			row := map[string]any{"id": item.ID, "title": item.Title, "category": item.Category, "cognitiveLoad": item.CognitiveLoad, "flexibility": item.Flexibility, "status": item.Status, "startAt": item.StartAt, "endAt": item.EndAt, "durationMinutes": item.DurationMinutes}
+			if item.DeadlineAt != nil {
+				row["deadlineAt"] = item.DeadlineAt
+			}
+			rows = append(rows, row)
+		}
+		value = rows
+	}
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return json.RawMessage(`{"error":"tool result could not be encoded"}`)

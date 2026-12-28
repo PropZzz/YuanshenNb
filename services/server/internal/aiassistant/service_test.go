@@ -83,7 +83,7 @@ func TestPostgresAssistantReadOnlyOwnershipHistoryAndTerminalState(t *testing.T)
 		t.Fatalf("media leaked into history %s", raw)
 	}
 	p := out.ActionProposals[0]
-	created, err := svc.calendar.Create(ctx, user, p.CreateDraft.CreateScheduleItemRequest)
+	created, _, err := svc.calendar.CreateWithKey(ctx, user, p.ID.String(), p.CreateDraft.CreateScheduleItemRequest)
 	if err != nil {
 		t.Fatal(err)
 	}

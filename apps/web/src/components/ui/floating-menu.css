@@ -54,9 +54,12 @@
 .assistant-popover-menu.assistant-add-menu { width: 210px; }
 .assistant-popover-menu.ui-floating-menu[data-align="left"] { right: auto; }
 .reference-time-popover.ui-floating-menu { padding: 16px; animation: none; }
+.ui-select-fit { width: max-content; min-width: min(144px, 100vw - 24px); }
+.ui-select-fit .ui-floating-option { white-space: nowrap; }
+.reference-time-popover.ui-floating-menu[data-picker="date"] { width: 352px; }
 .date-picker-calendar { display: grid; gap: 10px; min-width: 0; font-variant-numeric: tabular-nums; }
 .date-picker-month-selects { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 6px; flex: 1; min-width: 0; }
-.reference-month-heading .date-picker-month-selects .ui-select-trigger { display: inline-flex; width: 100%; height: auto; border-radius: 9px; }
+.reference-month-heading .date-picker-month-selects .ui-select-trigger { display: inline-flex; gap: 4px; padding-inline: 5px; width: 100%; height: auto; border-radius: 9px; }
 .reference-month-heading { gap: 6px; }
 .date-picker-selection { margin: 0; padding-top: 8px; border-top: 1px solid var(--rc-outline-variant); font-size: 12px; color: var(--rc-on-surface-variant); }
 .date-picker-today { justify-self: start; min-height: 34px; border-radius: 9px; padding: 5px 10px; color: var(--rc-primary); font-size: 12px; }

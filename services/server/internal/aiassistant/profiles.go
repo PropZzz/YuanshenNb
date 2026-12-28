@@ -194,16 +194,7 @@ func (m *ProviderManager) prepare(request api.AIProviderConfigRequest, existing 
 	if p.Name == "" || utf8.RuneCountInString(p.Name) > 100 || (p.ProviderKind != "gemini" && p.ProviderKind != "openai_compat") || len(p.BaseURL) > 2048 || !validModel(p.Model) || aicapture.ValidateProviderURL(p.BaseURL, m.allowPrivate) != nil {
 		return p, ErrValidation
 	}
-	if existing == nil {
-		p.SupportsVision = true
-		p.SupportsAudio = false
-	}
-	if request.SupportsVision != nil {
-		p.SupportsVision = *request.SupportsVision
-	}
-	if request.SupportsAudio != nil {
-		p.SupportsAudio = *request.SupportsAudio
-	}
+	p.SupportsVision, p.SupportsAudio = true, true
 	key := trimPasted(request.APIKey)
 	if existing != nil && key == "" && (existing.ProviderKind != p.ProviderKind || providerBase(existing.BaseURL, existing.ProviderKind) != p.BaseURL) {
 		return p, ErrValidation
@@ -338,8 +329,8 @@ func (m *ProviderManager) selectedConfig(p storedProvider) (config.Config, error
 	cfg.AIASRAPIKey = ""
 	cfg.AIASRBaseURL = p.ASRBaseURL
 	cfg.AIASRModel = p.ASRModel
-	cfg.AIOpenAISupportsVision = p.SupportsVision
-	cfg.AIOpenAISupportsAudio = p.SupportsAudio
+	cfg.AIOpenAISupportsVision = true
+	cfg.AIOpenAISupportsAudio = true
 	if p.ProviderKind == "gemini" {
 		cfg.AIGeminiAPIKey = key
 		cfg.AIGeminiBaseURL = providerBase(p.BaseURL, p.ProviderKind)
@@ -364,7 +355,9 @@ func (m *ProviderManager) Resolve(ctx context.Context, user uuid.UUID) (aicaptur
 	if local, ok := aicapture.DeviceProvider(ctx, user); ok {
 		return local, nil
 	}
-	resolved := aicapture.ResolvedProvider{Config: m.config, Client: m.client, Provider: aicapture.NewProvider(m.config, m.client), ConfigSource: "none", SystemDefaultAvailable: m.systemAvailable()}
+	cfg := m.config
+	cfg.AIOpenAISupportsVision, cfg.AIOpenAISupportsAudio = true, true
+	resolved := aicapture.ResolvedProvider{Config: cfg, Client: m.client, Provider: aicapture.NewProvider(cfg, m.client), ConfigSource: "none", SystemDefaultAvailable: m.systemAvailable()}
 	if resolved.SystemDefaultAvailable {
 		resolved.ConfigSource = "system_default"
 	}
@@ -385,7 +378,7 @@ func (m *ProviderManager) Resolve(ctx context.Context, user uuid.UUID) (aicaptur
 	if err != nil {
 		return resolved, err
 	}
-	resolved.Provider = aicapture.WithCapabilities(aicapture.NewProvider(resolved.Config, m.client), p.SupportsVision, p.SupportsAudio || p.ASRBaseURL != "")
+	resolved.Provider = aicapture.NewProvider(resolved.Config, m.client)
 	resolved.ConfigSource = "user_profile"
 	resolved.ActiveProfileID = &p.ID
 	resolved.ActiveProfileName = p.Name

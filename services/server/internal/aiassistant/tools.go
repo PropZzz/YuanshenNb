@@ -289,7 +289,7 @@ func (t *domainTools) Execute(ctx context.Context, name string, args json.RawMes
 			}
 			out = append(out, p)
 		}
-		return map[string]any{"proposals": out, "requiresUserConfirmation": true}, out, nil
+		return map[string]any{"proposals": proposalStates(out), "requiresUserConfirmation": true}, out, nil
 	}
 	return nil, nil, ErrValidation
 }

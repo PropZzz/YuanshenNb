@@ -100,6 +100,7 @@ for (const theme of ["light", "dark"] as const) test(`AI assistant ${theme}: con
   expect(businessWrites).toEqual([]);
   await modal.getByRole("button", { name: "推后 30 分钟", exact: true }).click();
   await expect.poll(() => reviews.length).toBe(1);
+  expect(reviews[0].text ?? "").toBe("");
   expect(reviews[0].previousDrafts?.[0].startAt).toBe("2026-12-07T01:30:00.000Z");
   await expect(modal.getByRole("button", { name: "确认执行", exact: true })).toBeEnabled();
   expect(businessWrites).toEqual([]);
@@ -119,6 +120,21 @@ for (const theme of ["light", "dark"] as const) test(`AI assistant ${theme}: con
   await page.screenshot({ animations: "disabled", path: path.join(output, `assistant-experience-${info.project.name}-${theme}.png`) });
   expect(await modal.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (theme === "light") {
+    await page.route("**/schedule/items", route => {
+      expect(route.request().headers()["x-require-conflict-free"]).toBe("true");
+      return route.fulfill({status:409,json:{type:"about:blank",title:"Conflict",status:409,code:"CONFLICT_SCHEDULE_OVERLAP",detail:"time overlaps an existing schedule"}});
+    }, {times:1});
+    const confirm = modal.getByRole("button", {name:"确认执行",exact:true});
+    await confirm.click();
+    await expect(modal.getByRole("alert").filter({hasText:"本次没有新建日程"})).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    await expect(ghost).toHaveCount(0);
+    await page.screenshot({animations:"disabled",path:path.resolve("../../.appdata/qa/unified/assistant-conflict-"+info.project.name+".png")});
+    await modal.getByRole("button",{name:"重新核对时段"}).click();
+    await expect(confirm).toBeEnabled();
+    expect(businessWrites).toHaveLength(0);
+  }
   await modal.getByRole("button", { name: "确认执行", exact: true }).click();
   await expect(modal.getByText("已执行", { exact: true })).toBeVisible();
   await expect(page.locator(".assistant-calendar-ghost")).toHaveCount(0);
@@ -140,6 +156,7 @@ for (const theme of ["light", "dark"] as const) test(`AI assistant ${theme}: con
   await expect(page.getByRole("dialog", { name: "AI 助手设置", exact: true })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "管理全部 API 与习惯设置…", exact: true }).click();
   const settings = page.getByRole("dialog", { name: "AI 助手设置", exact: true });
+  await settings.getByText("排程偏好",{exact:true}).click();
   const habits = settings.getByRole("region", { name: "我的排程习惯" });
   await habits.getByRole("button", { name: "午休 12:30–14:00 不排会", exact: true }).click();
   await habits.getByRole("checkbox", { name: /语音录完自动发送/ }).check();

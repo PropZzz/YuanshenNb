@@ -275,3 +275,21 @@ func TestThinkTagFilterStripsSplitThinkingBlocksAndPreservesAngles(t *testing.T)
 		t.Fatalf("unclosed think leaked: %q", got)
 	}
 }
+
+func TestMediaRejection(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		message  string
+		rejected bool
+	}{
+		{400, "This model does not support image_url", true},
+		{422, "Unsupported input_audio", true},
+		{400, "模型不支持语音", true},
+		{401, "unsupported audio", false},
+		{400, "invalid image size", false},
+	} {
+		if (mediaRejection(tc.status, []byte(tc.message)) == ErrUnsupportedMedia) != tc.rejected {
+			t.Error(tc)
+		}
+	}
+}

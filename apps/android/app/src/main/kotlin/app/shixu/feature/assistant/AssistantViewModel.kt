@@ -49,6 +49,7 @@ data class AssistantState(
     val proposalErrors: Map<UUID, String> = emptyMap(),
     val receipts: Map<UUID, ActionReceipt> = emptyMap(),
     val error: String? = null,
+    val mediaNotice: String? = null,
     val feedback: String? = null,
     val recovery: AssistantRecovery? = null,
     val preferences: AssistantPreferencesDTO? = null,
@@ -223,6 +224,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         }
     }
     private fun current(key: String, conversation: UUID? = state.value.conversationId) = state.value.account?.key == key && state.value.conversationId == conversation
+    fun dismissMediaNotice() { mutableState.update { it.copy(mediaNotice = null) } }
     fun reportError(message: String) { mutableState.update { it.copy(error = message) } }
     fun setText(value: String) { if (!busy) mutableState.update { it.copy(text = value.take(12000), error = null) } }
     fun refresh() {
@@ -387,7 +389,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                             if (content.length > 64_000) throw IOException("助手回复超过长度限制")
                             mutableState.update { it.copy(streamingContent = content) }
                         }
-                        AssistantStreamEvent.Type.error -> throw IOException(ErrorMessageMapper.messageFor(ErrorCode.entries.firstOrNull { it.value == payload.code }, payload.message))
+                        AssistantStreamEvent.Type.error -> throw IOException(if (payload.message == "assistant_media_unsupported") payload.message else ErrorMessageMapper.messageFor(ErrorCode.entries.firstOrNull { it.value == payload.code }, payload.message))
                         AssistantStreamEvent.Type.done -> {
                             val result = payload.response ?: throw IOException("助手缺少完整结果")
                             if (result.userMessage.sessionId != id || result.assistantMessage.sessionId != id || result.userMessage.role != AssistantMessageDTO.Role.user || result.assistantMessage.role != AssistantMessageDTO.Role.assistant) throw IOException("助手结果与当前对话不一致")
@@ -411,6 +413,12 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         }
     }
     private fun recoverSendFailure(pending: PendingAssistantTurn, failure: ApiResult<*>?, message: String? = null) {
+        if (pending.media.isNotEmpty() && (message == "assistant_media_unsupported" || (failure as? ApiResult.HttpError)?.problem?.detail == "assistant_media_unsupported")) {
+            restoreTurn(pending, null)
+            val kind = pending.media.map { if (it.kind == "image") "图片" else "语音" }.distinct().joinToString("或")
+            mutableState.update { it.copy(mediaNotice = "当前模型不支持${kind}输入。请移除附件后发送文字，或切换模型。") }
+            return
+        }
         val apiIssue = (failure as? ApiResult.HttpError)?.httpCode in setOf(401, 403, 502, 503) || message.orEmpty().let { it.contains("模型") || it.contains("密钥") || it.contains("API") }
         val detail = when (failure) {
             is ApiResult.HttpError -> "${failure.failureMessage()}（HTTP ${failure.httpCode}）"
@@ -609,7 +617,7 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
         mutableState.update { it.copy(executing = proposal.id, error = null) }
         actionOperation = viewModelScope.launch {
             try {
-                val result = repository.reviewDraft(AICaptureParseRequest(clientNow = OffsetDateTime.now(snapshot.account.zone), timezone = snapshot.account.zone.id, previousDrafts = listOf(draft), text = "核对已编辑字段，保留日程内容与时段并检查冲突和精力"))
+                val result = repository.reviewDraft(AICaptureParseRequest(clientNow = OffsetDateTime.now(snapshot.account.zone), timezone = snapshot.account.zone.id, previousDrafts = listOf(draft)))
                 coroutineContext.ensureActive()
                 if (!current(key, session)) return@launch
                 val checked = (result as? ApiResult.Success)?.data?.drafts?.singleOrNull()

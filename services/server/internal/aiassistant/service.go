@@ -418,17 +418,72 @@ func (s *Service) UpdateProposal(ctx context.Context, user, session, message, pr
 		}
 		return out, ErrConflict
 	}
+	// A status acknowledgement must refer to a real write by this account.
+	// Exact replays above intentionally do not depend on later resource changes.
+	if in.Status == "applied" && (in.AppliedResourceID == nil || *in.AppliedResourceID == uuid.Nil) {
+		return out, ErrValidation
+	}
+	if in.Status == "reverted" {
+		if out.AppliedResourceID == nil {
+			return out, ErrConflict
+		}
+		var completed bool
+		switch out.Kind {
+		case "create_schedule":
+			e = tx.QueryRow(ctx, "SELECT status='cancelled' FROM schedule_items WHERE id=$1 AND user_id=$2 AND idempotency_key=$3 FOR SHARE", *out.AppliedResourceID, user, proposal.String()).Scan(&completed)
+		case "apply_rescue":
+			e = tx.QueryRow(ctx, "SELECT status='reverted' FROM rescue_snapshots WHERE id=$1 AND user_id=$2 AND idempotency_key=$3 FOR SHARE", *out.AppliedResourceID, user, proposal.String()).Scan(&completed)
+		default:
+			return out, ErrConflict
+		}
+		if errors.Is(e, pgx.ErrNoRows) || e == nil && !completed {
+			return out, ErrConflict
+		}
+		if e != nil {
+			return out, e
+		}
+	}
+	if in.Status == "applied" && out.Kind != "create_schedule" {
+		var valid bool
+		resource := *in.AppliedResourceID
+		switch out.Kind {
+		case "update_schedule", "cancel_schedule":
+			if out.Item == nil || out.Item.ID != resource {
+				return out, ErrConflict
+			}
+			if out.Kind == "cancel_schedule" {
+				e = tx.QueryRow(ctx, "SELECT status='cancelled' FROM schedule_items WHERE id=$1 AND user_id=$2 FOR SHARE", resource, user).Scan(&valid)
+			} else {
+				e = tx.QueryRow(ctx, "SELECT updated_at<>$3 FROM schedule_items WHERE id=$1 AND user_id=$2 FOR SHARE", resource, user, out.Item.UpdatedAt).Scan(&valid)
+			}
+		case "apply_rescue":
+			e = tx.QueryRow(ctx, "SELECT true FROM rescue_snapshots WHERE id=$1 AND user_id=$2 AND idempotency_key=$3 FOR SHARE", resource, user, proposal.String()).Scan(&valid)
+		case "confirm_meeting":
+			if out.WorkspaceID == nil {
+				return out, ErrConflict
+			}
+			e = tx.QueryRow(ctx, "SELECT status<>'draft' FROM meeting_proposals WHERE id=$1 AND organizer_id=$2 AND workspace_id=$3 AND idempotency_key=$4 FOR SHARE", resource, user, *out.WorkspaceID, proposal.String()).Scan(&valid)
+		default:
+			return out, ErrValidation
+		}
+		if errors.Is(e, pgx.ErrNoRows) {
+			return out, ErrNotFound
+		}
+		if e != nil {
+			return out, e
+		}
+		if !valid {
+			return out, ErrConflict
+		}
+	}
 	if in.Status == "applied" && out.Kind == "create_schedule" {
 		// The client may have shifted/reviewed the draft before its explicit
 		// business write. Snapshot the owned saved row, never the old model draft
 		// or client metadata, so history, navigation and undo use actual times.
-		if in.AppliedResourceID == nil || *in.AppliedResourceID == uuid.Nil {
-			return out, ErrValidation
-		}
 		draft := &api.CaptureDraft{MissingFields: []string{}, Conflicts: []api.CaptureConflict{}, SuggestedAction: "create_direct"}
 		var reminder int
 		e = tx.QueryRow(ctx, `SELECT title,notes,category,cognitive_load,flexibility,start_at,end_at,deadline_at,reminder_minutes,presentation
- FROM schedule_items WHERE id=$1 AND user_id=$2 FOR SHARE`, *in.AppliedResourceID, user).Scan(
+ FROM schedule_items WHERE id=$1 AND user_id=$2 AND idempotency_key=$3 FOR SHARE`, *in.AppliedResourceID, user, proposal.String()).Scan(
 			&draft.Title, &draft.Notes, &draft.Category, &draft.CognitiveLoad, &draft.Flexibility,
 			&draft.StartAt, &draft.EndAt, &draft.DeadlineAt, &reminder, &draft.Presentation)
 		if errors.Is(e, pgx.ErrNoRows) {

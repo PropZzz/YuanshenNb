@@ -230,3 +230,20 @@ it("highlights image drag targets and restores the thumbnail after a failed send
   expect(screen.getByRole("img").getAttribute("src")).toContain("data:image/jpeg;base64,");
   expect(writes.filter(path => path.endsWith("/schedule/items"))).toHaveLength(0);
 });
+
+it("keeps the draft and attachment when the model rejects image input", async () => {
+  const fetcher = vi.mocked(fetch).getMockImplementation()!;
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => request.url.endsWith("/messages/stream")
+    ? Response.json({ status: 422, type: "about:blank", title: "Unprocessable Entity", code: "VALIDATION_FAILED", detail: "assistant_media_unsupported" }, { status: 422 })
+    : fetcher(request)));
+  mount(); await screen.findByText("这是跨端保存的历史");
+  const input = screen.getByLabelText("给调度助手的消息");
+  fireEvent.change(input, { target: { value: "添加图中的会议" } });
+  fireEvent.drop(document.querySelector(".assistant-composer")!, { dataTransfer: { files: [new File(["png"], "shot.png", { type: "image/png" })] } });
+  await screen.findByRole("img", { name: "待发送图片 1" });
+  await userEvent.click(screen.getByRole("button", { name: "发送" }));
+  await screen.findByText(/当前模型不支持图片输入/);
+  await userEvent.click(screen.getByRole("button", { name: "知道了" }));
+  expect((input as HTMLTextAreaElement).value).toBe("添加图中的会议");
+  await screen.findByRole("button", { name: "移除附件 1" });
+});

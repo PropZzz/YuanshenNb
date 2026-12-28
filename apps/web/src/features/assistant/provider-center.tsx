@@ -50,7 +50,7 @@ function ProviderWorkspace() {
     setForm({ name: item.name, providerKind: item.providerKind, baseUrl: item.baseUrl, model: item.model, supportsVision: item.supportsVision, supportsAudio: item.supportsAudio, asrBaseUrl: item.asrBaseUrl, asrModel: item.asrModel });
   }
   function body(): ProviderConfig {
-    return { ...form, name: form.name.trim(), baseUrl: providerBase(form.baseUrl, form.providerKind), model: cleanField(form.model), apiKey: cleanField(form.apiKey ?? "") || undefined, asrApiKey: cleanField(form.asrApiKey ?? "") || undefined };
+    return { ...form, supportsVision: true, supportsAudio: true, name: form.name.trim(), baseUrl: providerBase(form.baseUrl, form.providerKind), model: cleanField(form.model), apiKey: cleanField(form.apiKey ?? "") || undefined, asrApiKey: cleanField(form.asrApiKey ?? "") || undefined };
   }
   function validate() {
     const config = body();
@@ -78,9 +78,6 @@ function ProviderWorkspace() {
     {providers.isSuccess && providers.data.items.length === 0 && <p className="assistant-muted">还没有个人模型配置，点击“添加模型配置”选择模板。</p>}
     <ul className="assistant-provider-list" aria-label="已保存模型配置">{providers.data?.items.map(item => <li key={item.id} data-active={item.isActive}>
       <div><div className="assistant-provider-card-heading"><strong>{item.name}</strong>{item.isActive && <span className="badge badge-success">使用中</span>}</div><p>{item.model} · {item.apiKeyMask}</p><small>{item.baseUrl}</small><div className="assistant-provider-capabilities" aria-label="配置能力">
-        {item.supportsVision && <span className="badge badge-info">图文</span>}
-        {item.supportsAudio && <span className="badge badge-info">语音</span>}
-        {!item.supportsVision && !item.supportsAudio && <span className="badge">纯文本</span>}
         {item.asrBaseUrl && item.asrModel && item.asrApiKeyMask && <span className="badge badge-info">语音转文字</span>}
       </div></div>
       <div className="assistant-actions"><Button size="sm" variant="outline" disabled={busy || item.isActive} onClick={() => command.mutate({ kind: "activate", id: item.id })}>启用</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`编辑 ${item.name}`} onClick={() => edit(item)}>编辑</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`测试 ${item.name}`} onClick={() => test.mutate({ providerId: item.id })}>测试</Button><Button size="sm" variant="ghost" disabled={busy} aria-label={`删除 ${item.name}`} onClick={() => setDeleting(item.id)}>删除</Button></div>
@@ -95,7 +92,6 @@ function ProviderWorkspace() {
         <label className="field assistant-provider-field-wide">服务地址<input required type="url" autoComplete="off" spellCheck={false} value={form.baseUrl} onBlur={() => { const baseUrl = providerBase(form.baseUrl, form.providerKind); if (baseUrl !== form.baseUrl) patch({ baseUrl }); }} onChange={event => patch({ baseUrl: cleanAddress(event.target.value) })} /></label>
         <label className="field assistant-provider-field-wide">模型名称或接入点 ID<input required maxLength={200} value={form.model} onChange={event => patch({ model: event.target.value })} /><small>{form.baseUrl === "https://api.chat.csu.edu.cn/v1" ? "学校接口可填 GLM、DeepSeek 或 Qwen，注意大小写。" : form.providerKind === "gemini" ? "使用 Gemini 原生 generateContent，服务地址无需追加 /v1beta。" : "使用 Chat Completions，保留服务商提供的版本路径，无需追加 /chat/completions。"}</small></label>
         <ProviderSecretField label="服务密钥（API Key）" value={form.apiKey ?? ""} visible={keyVisible} onToggle={() => setKeyVisible(value => !value)} placeholder={editing ? `${mask} · 留空保留原密钥` : "输入服务商密钥"} onChange={apiKey => patch({ apiKey })} />
-        <div className="assistant-actions assistant-provider-field-wide assistant-provider-options"><label><input type="checkbox" checked={!!form.supportsVision} onChange={event => patch({ supportsVision: event.target.checked })} />支持图片</label><label><input type="checkbox" checked={!!form.supportsAudio} onChange={event => patch({ supportsAudio: event.target.checked })} />支持原生音频</label></div>
         <details className="assistant-provider-field-wide assistant-provider-asr"><summary>语音转文字服务（选填）</summary><div className="assistant-form-fields"><label className="field">语音服务地址<input type="url" autoComplete="off" value={form.asrBaseUrl ?? ""} onChange={event => patch({ asrBaseUrl: event.target.value })} /></label><label className="field">语音模型名称<input value={form.asrModel ?? ""} onChange={event => patch({ asrModel: event.target.value })} /></label><ProviderSecretField label="语音服务密钥" value={form.asrApiKey ?? ""} visible={asrKeyVisible} onToggle={() => setASRKeyVisible(value => !value)} placeholder={asrMask ? `${asrMask} · 留空保留` : "输入独立转写密钥"} onChange={asrApiKey => patch({ asrApiKey })} /></div></details>
         {!editing && <label className="assistant-provider-field-wide assistant-provider-options"><input type="checkbox" checked={!!form.activate} onChange={event => patch({ activate: event.target.checked })} />保存后立即启用</label>}
       </fieldset>
