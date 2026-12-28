@@ -20,6 +20,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface AssistantDataSource {
+    fun streamDevice(id: UUID, request: AssistantSendMessageRequest, model: DeviceModel): Flow<AssistantStreamEvent> =
+        error("当前版本不支持本机调度")
     val accounts: Flow<CaptureSession?>
     val assistantInvalidations: Flow<AssistantInvalidation> get() = kotlinx.coroutines.flow.emptyFlow()
     val workspaceNames: Flow<Map<UUID, String>> get() = kotlinx.coroutines.flow.flowOf(emptyMap())
@@ -65,6 +67,7 @@ class AssistantRepository internal constructor(
     private val versionForResource: (UUID) -> String? = { null },
     override val assistantInvalidations: Flow<AssistantInvalidation> = kotlinx.coroutines.flow.emptyFlow(),
     private val reviewCapture: suspend (AICaptureParseRequest) -> ApiResult<AICaptureParseResponse> = { ApiResult.HttpError(503, null, "日程复核暂不可用") },
+    private val deviceStream: AssistantStreamClient? = null,
     private val executeCommand: suspend (AssistantCommand, String) -> ApiResult<UUID>,
 ) : AssistantDataSource {
     @Inject constructor(api: AssistantApi, capture: QuickCaptureRepository, schedules: ScheduleRepository, workspaces: WorkspaceRepository, stream: AssistantStreamClient, realtime: RealtimeSyncCoordinator) : this(
@@ -74,7 +77,7 @@ class AssistantRepository internal constructor(
             AssistantActionProposal.Kind.create_schedule -> schedules.undoAssistantCreate(resource, proposal.createDraft?.startAt, proposal.createDraft?.endAt, version)
             AssistantActionProposal.Kind.apply_rescue -> schedules.undoRescueSnapshot(resource).mapSuccess { Unit }
             else -> ApiResult.HttpError(409, null, "此提案不支持撤销")
-        } }, { command, key, strict -> executeBusinessCommand(schedules, workspaces, command, key, refreshAfterSave = false, requireConflictFree = strict) }, schedules::createdItemVersion, realtime.assistantInvalidations, capture::parse,
+        } }, { command, key, strict -> executeBusinessCommand(schedules, workspaces, command, key, refreshAfterSave = false, requireConflictFree = strict) }, schedules::createdItemVersion, realtime.assistantInvalidations, capture::parse, stream,
         { command, key -> executeBusinessCommand(schedules, workspaces, command, key) },
     )
     override suspend fun capabilities() = loadCapabilities()
@@ -87,6 +90,8 @@ class AssistantRepository internal constructor(
     override suspend fun reviewDraft(request: AICaptureParseRequest) = reviewCapture(request)
     override suspend fun messages(id: UUID) = safeApiCall { api.listAssistantMessages(id.toString()) }
     override suspend fun send(id: UUID, request: AssistantSendMessageRequest) = safeApiCall { api.sendAssistantMessage(id.toString(), request) }
+    override fun streamDevice(id: UUID, request: AssistantSendMessageRequest, model: DeviceModel) =
+        requireNotNull(deviceStream).streamDevice(id, request, model)
     override fun streamMessage(id: UUID, request: AssistantSendMessageRequest) = messageStream?.invoke(id, request) ?: super.streamMessage(id, request)
     override suspend fun mark(session: UUID, message: UUID, proposal: UUID, request: AssistantUpdateProposalRequest) =
         safeApiCall { api.updateAssistantProposal(session.toString(), message.toString(), proposal.toString(), request) }

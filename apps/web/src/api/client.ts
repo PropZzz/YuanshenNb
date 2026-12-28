@@ -36,7 +36,11 @@ export function createApiClient(clientOptions: CreateApiClientOptions = {}) {
     return auth.status === "authenticated" && auth.user?.id === session.ownerId && auth.sessionEpoch === session.epoch;
   }
 
-  const client = createClient<paths>({
+  type Route = "/api/v1/assistant/sessions/{id}/messages/stream";
+  type Operation = paths[Route]["post"];
+  type DeviceEnvelope = {directProtocol:"openai_compat"|"gemini";input:ApiComponents["AssistantSendMessageRequest"]}|{replyId:string;raw:string};
+  type Extended = Omit<paths, Route> & Record<Route, {post: Omit<Operation,"requestBody"> & {requestBody:{content:{"application/json":ApiComponents["AssistantSendMessageRequest"]|DeviceEnvelope}}}}>;
+  const client = createClient<Extended>({
     baseUrl,
     credentials: "include",
     fetch: (input: RequestInfo | URL, init?: RequestInit) => {

@@ -30,6 +30,7 @@ type AssistantStreamHandler struct {
 	heartbeat    time.Duration
 	registry     huma.Registry
 	schema       *huma.Schema
+	pending      sync.Map
 }
 
 func NewAssistantStreamHandler(service assistantStreamer, auth func(huma.Context, func(huma.Context)), maxBodyBytes int64) *AssistantStreamHandler {
@@ -76,6 +77,28 @@ func (h *AssistantStreamHandler) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	// The envelope cannot be mistaken for a normal message by pre-direct servers.
+	var device struct {
+		DirectProtocol string
+		Input          json.RawMessage
+		ReplyID        string
+		Raw            string
+	}
+	if json.Unmarshal(raw, &device) != nil {
+		writeAssistantStreamProblem(w, api.NewProblem(400, api.ErrBadRequest, "invalid JSON request body"))
+		return
+	}
+	if device.ReplyID != "" {
+		h.acceptDeviceReply(w, user, id, device.ReplyID, device.Raw)
+		return
+	}
+	if device.DirectProtocol != "" {
+		if device.DirectProtocol != "openai_compat" && device.DirectProtocol != "gemini" {
+			writeAssistantStreamProblem(w, api.NewProblem(422, api.ErrValidationFailed, "unsupported device protocol"))
+			return
+		}
+		raw = device.Input
+	}
 	var value any
 	if json.Unmarshal(raw, &value) != nil {
 		writeAssistantStreamProblem(w, api.NewProblem(400, api.ErrBadRequest, "invalid JSON request body"))
@@ -107,6 +130,9 @@ func (h *AssistantStreamHandler) serve(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	writer := streamWriter{w: w, controller: controller, cancel: cancel, ctx: ctx}
+	if device.DirectProtocol != "" {
+		ctx = h.deviceContext(ctx, user, id, device.DirectProtocol, &writer)
+	}
 	stop := make(chan struct{})
 	stopped := make(chan struct{})
 	go func() {

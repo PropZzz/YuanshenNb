@@ -37,15 +37,21 @@ function decodeEvent(data: string, eventName: string): AssistantStreamEvent | un
 }
 
 /** Only a complete, framed done event can commit this turn to the query cache. */
-export async function consumeAssistantStream(stream: ReadableStream<Uint8Array>, signal: AbortSignal, onEvent: (event: AssistantStreamEvent) => void): Promise<ApiComponents["AssistantSendMessageResponse"]> {
+export async function consumeAssistantStream(stream: ReadableStream<Uint8Array>, signal: AbortSignal, onEvent: (event: AssistantStreamEvent) => void, device?: (data:string)=>Promise<void>): Promise<ApiComponents["AssistantSendMessageResponse"]> {
   signal.throwIfAborted();
   const reader = stream.getReader(), decoder = new TextDecoder("utf-8", { fatal: true });
   let line = "", eventName = "", data: string[] = [], frameSize = 0, skipLF = false;
   let result: ApiComponents["AssistantSendMessageResponse"] | undefined;
   const cancel = () => { void reader.cancel(signal.reason).catch(() => {}); };
   signal.addEventListener("abort", cancel, { once: true });
+  let pending:Promise<void>|undefined;
   function receiveLine() {
     if (line === "") {
+      if(eventName==="device_request"){
+        if(!device||pending)throw protocolError();
+        pending=device(data.join("\n"));
+        data=[];eventName="";frameSize=0;return;
+      }
       const event = data.length ? decodeEvent(data.join("\n"), eventName) : undefined;
       data = []; eventName = ""; frameSize = 0;
       if (event) {
@@ -66,7 +72,7 @@ export async function consumeAssistantStream(stream: ReadableStream<Uint8Array>,
     for (const character of text) {
       if (skipLF) { skipLF = false; if (character === "\n") continue; }
       if (character === "\r" || character === "\n") { receiveLine(); skipLF = character === "\r"; if (result) return; }
-      else { line += character; if (++frameSize > 2 * 1024 * 1024) throw protocolError(); }
+      else { line += character; if (++frameSize > (device?10:2) * 1024 * 1024) throw protocolError(); }
     }
   }
   try {
@@ -76,6 +82,7 @@ export async function consumeAssistantStream(stream: ReadableStream<Uint8Array>,
       if (chunk.done) { receiveText(decoder.decode()); break; }
       try { receiveText(decoder.decode(chunk.value, { stream: true })); }
       catch (cause) { if (cause instanceof TypeError) throw protocolError(); throw cause; }
+      if(pending){await pending;pending=undefined;}
     }
     signal.throwIfAborted();
     if (!result) throw new Error("流式连接已中断，未收到完整结果，请刷新历史核对后继续");

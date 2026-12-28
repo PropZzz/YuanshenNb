@@ -89,7 +89,7 @@ fun AssistantSheetContent(
             recording ||
             state.recording
     val account = state.account
-    val caps = state.capabilities
+    val caps = viewModel.activeCapabilities(state)
     val motion = rememberAssistantMotionEnabled()
     val listState = rememberLazyListState()
     val glass = LocalShixuGlassTokens.current
@@ -160,6 +160,7 @@ fun AssistantSheetContent(
                 title = if (providers) "助手设置" else "AI 调度助手",
                 subtitle =
                     if (providers) null
+                    else if (state.direct) if (state.scheduling) "本机直连 · 智能调度" else "本机直连"
                     else if (state.loading) "正在连接…"
                     else
                         caps?.let {
@@ -197,7 +198,7 @@ fun AssistantSheetContent(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                    } else {
+                    } else if (!state.direct || state.scheduling) {
                         GlacierChoicePill(
                             label = "新对话",
                             selected = false,
@@ -301,6 +302,21 @@ fun AssistantSheetContent(
                 Text("请先在主界面登录。", color = colors.error)
                 return@Column
             }
+            if (!providers) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("服务器", "本机直连").forEachIndexed { index, label ->
+                        GlacierChoicePill(label = label, selected = state.direct == (index == 1),
+                            enabled = !busy && viewModel.localChat.job == null,
+                            onClick = { viewModel.switchConnection(index == 1) })
+                    }
+                }
+                if (state.direct && state.scheduling) {
+                    TextButton(onClick = { viewModel.scheduleDirect(false) }, enabled = !busy) { Text("返回直连设置") }
+                } else if (state.direct) {
+                    key(account.key) { DirectPanel(viewModel.localChat) { viewModel.scheduleDirect(true) } }
+                    return@Column
+                }
+            }
             state.error?.let {
                 Text("提示：$it", color = colors.error, style = MaterialTheme.typography.bodySmall)
             }
@@ -317,7 +333,9 @@ fun AssistantSheetContent(
                             Text("重试这一句")
                         }
                     if (state.recovery == AssistantRecovery.CHECK_API)
-                        TextButton(onClick = { providers = true }, enabled = !busy) { Text("助手设置") }
+                        TextButton(onClick = { if (state.direct) viewModel.scheduleDirect(false) else providers = true }, enabled = !busy) {
+                            Text(if (state.direct) "检查直连设置" else "助手设置")
+                        }
                     if (state.conversationId != null)
                         TextButton(
                             onClick = viewModel::reconcileHistory,

@@ -23,6 +23,7 @@ import { AssistantToolbar } from "./assistant-toolbar";
 import { AssistantPopover } from "./assistant-popover";
 import { QuickProviderSetup } from "./quick-provider-setup";
 import { assistantFailure } from "./experience";
+import { ConnectionMode, DirectPanel, localChat } from "./direct-panel";
 import "./assistant.css";
 
 const quickQuestions = ["看看我今天精力适合做什么", "把高优微任务排进今天精力高峰", "复盘我最近 7 天专注与排程表现", "今天突发任务，帮我重排"];
@@ -33,10 +34,24 @@ const emptyStream = () => ({ transcript: "", content: "", tools: [] as LiveTool[
 export function AssistantModal({ open, onOpenChange, returnFocusTo }: { open: boolean; onOpenChange: (open: boolean) => void; returnFocusTo?: HTMLElement | null }) {
   const user = useAuthStore(state => state.user), epoch = useAuthStore(state => state.sessionEpoch);
   if (!open || !user) return null;
-  return <AssistantWorkspace key={`${user.id}:${epoch}`} timezone={user.timezone} onClose={() => onOpenChange(false)} returnFocusTo={returnFocusTo} />;
+  return <ChatMode key={`${user.id}:${epoch}`} timezone={user.timezone} onClose={() => onOpenChange(false)} returnFocusTo={returnFocusTo} />;
 }
-function AssistantWorkspace({ timezone, onClose, returnFocusTo }: { timezone: string; onClose: () => void; returnFocusTo?: HTMLElement | null }) {
-  const navigate = useNavigate(), capabilities = useCaptureCapabilities(), sessions = useAssistantSessions(), turns = useAssistantTurns(), preferences = useAssistantPreferences();
+type WorkspaceProps = { timezone:string; onClose:()=>void; returnFocusTo?:HTMLElement|null };
+function ChatMode({timezone,onClose,returnFocusTo}:WorkspaceProps) {
+  const [direct,setDirect]=useState(localChat.direct);
+  const change=(v:boolean)=>{localChat.direct=v;setDirect(v);};
+  const [scheduling,setScheduling]=useState(localChat.scheduling);
+  function schedule(value:boolean){localChat.scheduling=value;setScheduling(value);}
+  if(direct&&!scheduling)return <DirectPanel schedule={()=>schedule(true)} session={localChat} change={change} onClose={onClose} returnFocusTo={returnFocusTo}/>;
+  return <AssistantWorkspace direct={direct} back={()=>schedule(false)} change={change} timezone={timezone} onClose={onClose} returnFocusTo={returnFocusTo} />;
+}
+function AssistantWorkspace({ timezone, onClose, returnFocusTo,change,direct,back }: WorkspaceProps & {direct:boolean;back:()=>void;change:(v:boolean)=>void}) {
+  const navigate = useNavigate(), remote = useCaptureCapabilities(), sessions = useAssistantSessions(), turns = useAssistantTurns(), preferences = useAssistantPreferences();
+  const capabilities = direct ? { ...remote, isPending:false, isError:false, data:{
+    enabled:true, supportsText:true, supportsImage:true, supportsAudio:true, supportedAudioMimeTypes:["audio/wav","audio/mpeg"],
+    maxAttachments:3,maxImageBytes:4194304,maxAudioBytes:4194304,maxAudioSeconds:60,
+    configSource:"none" as const, provider:localChat.config.kind,activeProfileName:localChat.config.model,systemDefaultAvailable:false
+  }} : remote;
   const cache = useQueryClient();
   function autoSendAllowed() {
     const auth = useAuthStore.getState();
@@ -105,9 +120,9 @@ function AssistantWorkspace({ timezone, onClose, returnFocusTo }: { timezone: st
       let sessionId = id;
       if (!sessionId) { const session = await turns.create.mutateAsync(); sessionId = session.id; if (!mounted.current) return; setSelectedId(sessionId); }
       controller.signal.throwIfAborted();
-      const result = await turns.stream.mutateAsync({ id: sessionId, body: { text: value.trim(), attachments: media.map(({ kind, mimeType, dataBase64 }) => ({ kind, mimeType, dataBase64 })), clientNow: new Date().toISOString(), timezone, ...(Object.keys(context).length ? { uiContext: context } : {}) }, signal: controller.signal, onEvent: receiveEvent });
+      const result = await turns.stream.mutateAsync({ device:direct, id: sessionId, body: { text: value.trim(), attachments: media.map(({ kind, mimeType, dataBase64 }) => ({ kind, mimeType, dataBase64 })), clientNow: new Date().toISOString(), timezone, ...(Object.keys(context).length ? { uiContext: context } : {}) }, signal: controller.signal, onEvent: receiveEvent });
       if (mounted.current && media.length) setSentMedia(previous => ({ ...previous, [result.userMessage.id]: media }));
-    } catch (cause) { if (mounted.current) { setText(pending.text); setAttachments(pending.attachments); setNeedsHistoryCheck(true); const failure = assistantFailure(cause); setRecovery(controller.signal.aborted ? "history" : failure.action); setError(controller.signal.aborted ? "已停止生成。请刷新历史核对本轮状态后继续。" : failure.message); } }
+    } catch (cause) { if (mounted.current) { setText(pending.text); setAttachments(pending.attachments); setNeedsHistoryCheck(true); const failure = assistantFailure(cause); setRecovery(controller.signal.aborted ? "history" : direct && failure.action==="settings" ? "retry" : failure.action); setError(controller.signal.aborted ? "已停止生成。请刷新历史核对本轮状态后继续。" : failure.message); } }
     finally { inFlight.current = false; if (activeTurn.current === controller) activeTurn.current = null; if (mounted.current) { setPendingTurn(undefined); setLive(emptyStream()); } }
   }
   function receiveEvent(event: AssistantStreamEvent) {
@@ -173,7 +188,9 @@ function AssistantWorkspace({ timezone, onClose, returnFocusTo }: { timezone: st
   if (legacy) return <AICaptureModal open onOpenChange={next => { if (!next) onClose(); }} />;
   return <>
     <AssistantSurface onClose={close} returnFocusTo={returnFocusTo}>
-      <AssistantToolbar id={id} sessions={sessions.data?.items ?? []} capabilities={capabilities.data} timezone={timezone} busy={busy || recording} onNew={() => void newSession()} onSelect={value => { setSelectedId(value); setDeleting(undefined); setSentMedia({}); setAutoTurn(undefined); }} onDelete={setDeleting} onSettings={() => setSettings(true)} onRefresh={() => { void messages.refetch(); void sessions.refetch(); }} />
+      {direct && <div className="assistant-actions"><strong>{localChat.config.model.slice(0,18)} · 对话同步到时序</strong><Button size="sm" variant="ghost" disabled={busy||recording||!!text.trim()||!!attachments.length} onClick={back}>返回直连设置</Button></div>}
+      <ConnectionMode direct={direct} disabled={busy||recording||!!text.trim()||!!attachments.length} change={change}/>
+      <AssistantToolbar deviceModel={direct?localChat.config.model:undefined} id={id} sessions={sessions.data?.items ?? []} capabilities={capabilities.data} timezone={timezone} busy={busy || recording} onNew={() => void newSession()} onSelect={value => { setSelectedId(value); setDeleting(undefined); setSentMedia({}); setAutoTurn(undefined); }} onDelete={setDeleting} onSettings={() => setSettings(true)} onRefresh={() => { void messages.refetch(); void sessions.refetch(); }} />
       {deleting && <div className="assistant-actions"><span>删除“{sessions.data?.items.find(session => session.id === deleting)?.title ?? "此对话"}”及历史？</span><Button variant="danger" size="sm" disabled={busy} onClick={() => turns.remove.mutate(deleting, { onSuccess: () => { if (deleting === id) setSelectedId(undefined); setDeleting(undefined); }, onError: cause => setError(errorMessage(cause)) })}>确认删除对话</Button><Button variant="ghost" size="sm" onClick={() => setDeleting(undefined)}>保留</Button></div>}
       <div className="assistant-conversation" role="log" aria-label="调度对话" aria-live="polite">
         {(messages.isPending && !!id || sessions.isPending) && <p role="status" className="assistant-muted">正在读取对话…</p>}

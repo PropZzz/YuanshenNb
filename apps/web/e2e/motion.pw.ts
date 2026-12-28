@@ -4,6 +4,18 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { emptyReviewSummary } from '../src/features/review/__fixtures__/summary';
 
+async function expectCalendarReady(page: import('@playwright/test').Page) {
+ const toolbar = page.getByRole('region', { name: '日历控制栏' });
+ if ((page.viewportSize()?.width ?? 0) <= 600) {
+  const view = toolbar.getByRole('combobox', {name:'切换日历视图'});
+  await expect(view).toBeVisible();
+  await expect(view).toHaveText('日视图');
+  await expect(toolbar).toHaveAttribute('data-view','day');
+ } else {
+  await expect(toolbar.getByRole('button', {name:'月视图', exact:true})).toBeVisible();
+ }
+}
+
 // Isolated motion fixtures: no production data and no successful write responses.
 const user={id:'motion-fixture',email:'motion@example.com',displayName:'动效验收',timezone:'Asia/Shanghai',themeMode:'light',createdAt:'2026-11-23T00:00:00Z',updatedAt:'2026-11-23T00:00:00Z'};
 async function prepare(page:Page){
@@ -63,7 +75,7 @@ test('navigation selection stays behind the content and follows the collapsed ra
   expect(plate.y + plate.height).toBeLessThanOrEqual(link.y + link.height + 1);
  };
  await assertBounds();
- await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ await expectCalendarReady(page);
  await page.evaluate(() => document.fonts.ready);
  const output = path.resolve('.impeccable/review/navigation-motion');
  await mkdir(output, { recursive: true });
@@ -204,7 +216,7 @@ test('mobile drawer follows the pointer, settles, cancels and dismisses from its
 
 test('page changes animate only content and query-only drawers leave the page still',async({page},info)=>{
  const {writes,errors}=await prepare(page);await page.goto('/calendar');
- await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
+ await expectCalendarReady(page);
  expect(await page.locator('.route-surface').evaluate(el=>el.getAnimations().length)).toBe(0);
  expect(await page.locator('.route-surface').evaluate(el=>getComputedStyle(el).viewTransitionName)).toBe('none');
  const nav=page.getByRole('navigation',{name:info.project.name==='desktop'?'主导航':'移动端导航'});
@@ -226,7 +238,7 @@ test('rapid navigation keeps the latest destination and fallback handles browser
  await page.emulateMedia({reducedMotion:'no-preference'});
  const {writes,errors}=await prepare(page);await page.goto('/calendar');
  const selector=info.project.name==='desktop'?'.sidebar-navigation':'.mobile-navigation';
- await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
+ await expectCalendarReady(page);
  await page.evaluate(selector=>{
   const link=(to:string)=>(document.querySelector(`${selector} a[href="${to}"]`) as HTMLAnchorElement).click();
   link('/profile');link('/energy');link('/profile');
@@ -249,7 +261,7 @@ test('rapid navigation keeps the latest destination and fallback handles browser
   };
  });
  await page.goto('/calendar');
- await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
+ await expectCalendarReady(page);
  await page.locator(selector).getByRole('link',{name:'我的',exact:true}).click();
  await expect(page).toHaveURL(/\/profile$/);
  await expect(page.locator(selector).getByRole('link',{name:'我的',exact:true})).toHaveAttribute('aria-current','page');
@@ -314,7 +326,7 @@ test('navigation keeps rendering while a lazy destination is loading', async ({ 
   await route.continue();
  });
  await page.goto('/calendar');
- await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ await expectCalendarReady(page);
  const nav = page.getByRole('navigation', { name: info.project.name === 'desktop' ? '主导航' : '移动端导航' });
  try {
   await nav.getByRole('link', { name: '团队', exact: true }).click();
@@ -339,7 +351,7 @@ test('navigation keeps rendering while a lazy destination is loading', async ({ 
  } finally {
   release();
  }
- await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ await expectCalendarReady(page);
  expect(writes).toEqual([]); expect(errors).toEqual([]);
 });
 
@@ -352,7 +364,7 @@ test('route navigation commits without waiting for a browser snapshot callback',
   });
  });
  await page.goto('/calendar');
- await expect(page.getByRole('button', { name: '月视图', exact: true })).toBeVisible();
+ await expectCalendarReady(page);
  const selector = info.project.name === 'desktop' ? '.sidebar-navigation' : '.mobile-navigation';
  const destination = await page.evaluate(selector => {
   (document.querySelector(`${selector} a[href="/profile"]`) as HTMLAnchorElement).click();
@@ -374,7 +386,7 @@ test('page motion animates only content while scrolled navigation stays live',as
   };
  });
  await page.goto('/calendar?view=day');
- await expect(page.getByRole('button',{name:'月视图',exact:true})).toBeVisible();
+ await expectCalendarReady(page);
  await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
  expect(await page.evaluate(()=>window.scrollY)).toBeGreaterThan(0);
  const nav=page.getByRole('navigation',{name:info.project.name==='desktop'?'主导航':'移动端导航'});

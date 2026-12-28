@@ -55,3 +55,12 @@ it.each([["P1D","17"],["PT24H","16"]])("ICS 跨回拨日 %s 按日历日或经�
  const [row] = parseIcsImport(`BEGIN:VEVENT\nSUMMARY:值班\nDTSTART;TZID=America/New_York:20261031T120000\nDURATION:${duration}\nEND:VEVENT`,"Asia/Shanghai");
  expect(row.payload?.endAt).toBe(`2026-11-01T${hour}:00:00.000Z`);
 });
+
+it.each([["01:10","02:10"],["00:30","01:30"]])("课表仅拦截回拨日有歧义的课程 %s–%s",(start,end)=>{
+ const courses=parseCourseTable([["课程名称","星期","周次","节次"],["值班","周日","1-2","1-2"]]);
+ const rows=expandCourseTable(courses,"2026-10-26",{"1-2":{start,end}},"America/New_York");
+ expect(rows[0].payload).toBeUndefined();
+ expect(rows[0].error).toContain("2026-11-01");
+ expect(rows[0].error).toContain("偏移");
+ expect(rows[1].payload?.startAt).toContain("2026-11-08");
+});

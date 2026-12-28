@@ -1,8 +1,9 @@
+import { useAuthStore } from "@/stores/auth-store";
 import { selectOption } from "@/test/select-option";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ScheduleImport } from "./schedule-import";
@@ -136,4 +137,40 @@ it("does not publish a late workbook load after the import surface unmounts",asy
  const script=await waitFor(()=>{const found=document.querySelector('script[src="/vendor/xlsx.full.min.js"]');expect(found).not.toBeNull();return found!;});
  view.unmount();vi.stubGlobal("XLSX",xlsx);fireEvent.load(script);await new Promise(resolve=>setTimeout(resolve,30));
  expect(screen.queryByText("Excel 日期序列")).toBeNull();script.remove();
+});
+
+it("discards a pending import on account change and gives the next account fresh keys",async()=>{
+ const login=(id:string)=>useAuthStore.getState().setSession(id,{id,displayName:id,email:id+"@example.com",timezone:"Asia/Shanghai",themeMode:"light",createdAt:"2026-11-19T00:00:00Z",updatedAt:"2026-11-19T00:00:00Z"});
+ const keys:(string|null)[]=[];
+ let release!:(response:Response)=>void;
+ const first=new Promise<Response>(resolve=>{release=resolve;});
+ const saved=()=>Response.json({item:{id:"created"}},{status:201});
+ vi.stubGlobal("fetch",vi.fn(async(req:Request)=>{
+  keys.push(req.headers.get("Idempotency-Key"));
+  return keys.length===1?first:saved();
+ }));
+ const user=userEvent.setup();
+ const upload=async()=>{
+  await user.upload(await screen.findByLabelText("导入文件"),new File(["标题,日期,开始时间,结束时间\n第一行,2026-11-20,09:00,10:00\n第二行,2026-11-20,11:00,12:00"],"rows.csv",{type:"text/csv"}));
+  await screen.findByText("第一行");
+  await user.click(screen.getByRole("button",{name:/确认导入/}));
+ };
+ try{
+  login("one");
+  mount();
+  await upload();
+  await waitFor(()=>expect(keys).toHaveLength(1));
+  act(()=>login("two"));
+  expect(screen.queryByText("第一行")).toBeNull();
+  await act(async()=>{release(saved());await first;});
+  expect(keys).toHaveLength(1);
+  await upload();
+  await screen.findByText(/已成功导入 2 条/);
+  expect(keys).toHaveLength(3);
+  expect(keys.every(Boolean)).toBe(true);
+  expect(new Set(keys).size).toBe(3);
+ }finally{
+  cleanup();
+  useAuthStore.getState().clearSession();
+ }
 });

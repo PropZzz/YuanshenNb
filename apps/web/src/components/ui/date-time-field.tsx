@@ -1,3 +1,4 @@
+import { revealOption } from "./reveal-option";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 import { AnimatePresence, useReducedMotion } from "motion/react";
@@ -85,7 +86,7 @@ export function DateTimeField({
           ? max
           : (old + (event.key === "ArrowDown" ? 1 : max)) % (max + 1);
     (kind === "hour" ? setHour : setMinute)(next);
-    event.currentTarget.querySelector(`[data-value="${next}"]`)?.scrollIntoView?.({ block: "nearest" });
+    revealOption(event.currentTarget.querySelector<HTMLElement>(`[data-value="${next}"]`));
   }
 
   return (
@@ -126,18 +127,18 @@ export function DateTimeField({
             onOpenAutoFocus={event => {
               event.preventDefault();
               if (picker === "date") {
-                popup.current?.querySelector<HTMLElement>('[data-calendar-day][tabindex="0"]')?.focus();
+                popup.current?.querySelector<HTMLElement>('[data-calendar-day][tabindex="0"]')?.focus({ preventScroll: true });
                 return;
               }
-              popup.current?.querySelector<HTMLElement>('[role="listbox"]')?.focus();
+              popup.current?.querySelector<HTMLElement>('[role="listbox"]')?.focus({ preventScroll: true });
               popup.current
                 ?.querySelectorAll<HTMLElement>('[aria-selected="true"]')
-                .forEach(option => option.scrollIntoView?.({ block: "nearest", inline: "nearest" }));
+                .forEach(option => revealOption(option, true));
             }}
             onCloseAutoFocus={event => {
               if (opener.current?.isConnected) {
                 event.preventDefault();
-                opener.current.focus();
+                opener.current.focus({ preventScroll: true });
               }
             }}
           ><m.div ref={popup} data-picker={visiblePicker} className="reference-time-popover ui-floating-menu"
@@ -176,6 +177,7 @@ export function DateTimeField({
                       <span>{kind === "hour" ? "小时" : "分钟"}</span>
                       <div
                         role="listbox"
+                        aria-activedescendant={`${id}-${kind}-${kind === "hour" ? hour : minute}`}
                         aria-label={kind === "hour" ? "小时" : "分钟"}
                         tabIndex={0}
                         onKeyDown={event => moveTime(event, kind)}
@@ -185,6 +187,8 @@ export function DateTimeField({
                             key={n}
                             type="button"
                             role="option"
+                            tabIndex={-1}
+                            id={`${id}-${kind}-${n}`}
                             data-value={n}
                             aria-label={`${n} ${kind === "hour" ? "时" : "分"}`}
                             aria-selected={(kind === "hour" ? hour : minute) === n}

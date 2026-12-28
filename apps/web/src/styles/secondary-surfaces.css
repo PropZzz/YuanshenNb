@@ -67,6 +67,22 @@ html .field .reference-time-field:focus-within {
   outline:2px solid var(--rc-detail-accent);
   outline-offset:1px;
 }
+/* The composite field paints one focus ring. Keep tab focus on its buttons distinct. */
+html .field .reference-time-field:focus-within {
+  box-shadow:none;
+  border-color:transparent;
+}
+html .field .reference-time-field > input:is(:focus,:focus-visible) {
+  outline:none;
+  box-shadow:none;
+  border:0;
+  background:transparent;
+}
+html .field .reference-time-field > button:focus-visible {
+  outline:none;
+  background:var(--rc-detail-selected);
+  color:var(--rc-detail-accent);
+}
 html :is(.secondary-surface,.settings-page) :is(input[type=checkbox],input[type=radio]) {
   accent-color:var(--rc-detail-accent);
 }

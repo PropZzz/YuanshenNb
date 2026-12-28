@@ -1,3 +1,4 @@
+import { secureOperationId } from "./secure-operation-id";
 import { importTimeLabel } from "./clock-options";
 import { Select } from "@/components/ui/select";
 import { useEffect, useId, useRef, useState } from "react";
@@ -20,8 +21,18 @@ import { attributeFromText } from "./schedule-presentation";
 import { loadWorkbookParser, preferredWorkbookSheet, readWorkbookBytes, workbookTable, type ImportWorkbook, type WorkbookParser } from "./schedule-workbook";
 import { prepareImportTable, recognizeImportSource, type ImportSource } from "./schedule-import-detection";
 
-type RowResult={state:"saved"|"failed"|"uncertain";message?:string};
-export function ScheduleImport({open=true,onClose,existing=[],referenceDay}:{open?:boolean;onClose:()=>void;existing?:ApiComponents["ScheduleItemDTO"][];referenceDay?:string}){
+type RowResult={state:"saved"|"failed"|"uncertain";message?:string;unconfirmed?:boolean};
+type ImportProps = {open?:boolean;onClose:()=>void;existing?:ApiComponents["ScheduleItemDTO"][];referenceDay?:string};
+export function ScheduleImport(props:ImportProps) {
+ const session = useAuthStore(s=>JSON.stringify([s.user?.id,s.sessionEpoch]));
+ return <SessionImport key={session} {...props}/>;
+}
+
+function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps){
+ // A new preview owns new row objects. Never persist account data or reuse
+ // an operation key for a changed payload with the same spreadsheet index.
+ const keys = useRef(new WeakMap<ImportPreviewRow,string>());
+ const submitting = useRef(false);
  const timezone=useAuthStore(s=>s.user?.timezone??"Asia/Shanghai"),invalidate=useInvalidateSchedule(),id=useId(),input=useRef<HTMLInputElement>(null),generation=useRef(0);
  const [file,setFile]=useState<File>(),[encoding,setEncoding]=useState("auto"),[table,setTable]=useState<string[][]>(),[mapping,setMapping]=useState<ImportMapping>(),[rows,setRows]=useState<ImportPreviewRow[]>([]),[selected,setSelected]=useState<Set<string>>(new Set()),[results,setResults]=useState<Record<string,RowResult>>({}),[busy,setBusy]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState<unknown>(),[status,setStatus]=useState(""),[visible,setVisible]=useState(100);
  const [format,setFormat]=useState("auto"),[contentType,setContentType]=useState("auto"),[courses,setCourses]=useState<ImportCourse[]>([]),[firstMonday,setFirstMonday]=useState(""),[sectionTimes,setSectionTimes]=useState<SectionTimes>({});
@@ -64,14 +75,65 @@ export function ScheduleImport({open=true,onClose,existing=[],referenceDay}:{ope
  function changeSheet(name:string){if(sourceLocked||!workbook)return;generation.current++;clearSource();setSheetName(name);setFirstMonday("");setSectionTimes({});try{configureTable(workbookTable(workbook.book,name,workbook.parser));}catch(cause){setError(cause);setStatus("工作表尚未导入，请检查内容。");}}
  function select(row:ImportPreviewRow,checked:boolean){setSelected(previous=>{const next=new Set(previous);if(checked)next.add(row.id);else next.delete(row.id);return next;});}
  const eligible=rows.filter(row=>row.payload&&!row.duplicate&&results[row.id]?.state!=="saved"&&results[row.id]?.state!=="uncertain"),count=eligible.filter(row=>selected.has(row.id)).length,saved=Object.values(results).filter(result=>result.state==="saved").length,failed=Object.values(results).filter(result=>result.state==="failed").length;
- const unknown=Object.values(results).some(result=>result.state==="uncertain"),sourceLocked=busy||reading||saved>0||unknown,excel=source?.format==="xls"||source?.format==="xlsx";
+ const unknown=Object.values(results).some(result=>result.state==="uncertain"||result.unconfirmed),sourceLocked=busy||reading||saved>0||unknown,excel=source?.format==="xls"||source?.format==="xlsx";
  const coursePreviewReady=courses.length>0&&rows.length>0;
+ const courseNeedsReview=coursePreviewReady&&rows.some(row=>row.error);
  function chooseFile(next:File){if(busy||saved>0||unknown)return;setFormat("auto");setEncoding("auto");setContentType("auto");setAdvanced(false);void process(next,"auto","auto","auto");}
  function changeCourse(monday:string,times:SectionTimes){setFirstMonday(monday);setSectionTimes(times);autoCoursePreview(courses,monday,times);}
- async function confirm(){if(busy||!count)return;setBusy(true);setError(undefined);const pending=eligible.filter(row=>selected.has(row.id)),identity=useAuthStore.getState().user?.id;let successCount=saved,failureCount=0,uncertainCount=0;
-  try{for(const row of pending){if(useAuthStore.getState().user?.id!==identity){setError(new Error("账号已切换，剩余条目未提交。请在当前账号重新检查预览。"));break;}try{const response=unwrap(await apiClient.POST("/api/v1/schedule/items",{body:row.payload!}));if(!response.item?.id)throw new Error("服务端响应缺少保存确认");successCount++;setResults(previous=>({...previous,[row.id]:{state:"saved"}}));setSelected(previous=>{const next=new Set(previous);next.delete(row.id);return next;});}catch(cause){const uncertain=!(cause instanceof ApiError);if(uncertain){uncertainCount++;setSelected(previous=>{const next=new Set(previous);next.delete(row.id);return next;});}else failureCount++;setResults(previous=>({...previous,[row.id]:{state:uncertain?"uncertain":"failed",message:uncertain?"结果未确认，请先刷新日历核对，避免重复创建。":errorMessage(cause)}}));if(uncertain)break;}}
-   setStatus(`已成功导入 ${successCount} 条${failureCount?`，${failureCount} 条导入失败。请检查错误后重试失败条目；已成功的日程不会再次提交。`:uncertainCount?`，${uncertainCount} 条结果未确认。请先核对日历，剩余条目尚未提交。`:"。日历已刷新。"}`);if(successCount>0&&courses.length&&useAuthStore.getState().user?.id===identity){try{localStorage.setItem(courseStorageKey(),JSON.stringify(sectionTimes));}catch{/* Saving the timetable does not depend on local preferences. */}}await invalidate();
-  }finally{setBusy(false);}
+ async function confirm(){
+  if(submitting.current||reading||!count)return;
+  submitting.current=true;
+  setBusy(true);
+  setError(undefined);
+  const pending=eligible.filter(row=>selected.has(row.id));
+  const {user,sessionEpoch}=useAuthStore.getState();
+  const current=()=>{
+   const auth=useAuthStore.getState();
+   return active.current && auth.user?.id===user?.id && auth.sessionEpoch===sessionEpoch;
+  };
+  let successCount=saved,failureCount=0,uncertainCount=0;
+  try{
+   for(const row of pending){
+    if(!current())return;
+    const key=keys.current.get(row)??secureOperationId();
+    keys.current.set(row,key);
+    try{
+     const response=unwrap(await apiClient.POST("/api/v1/schedule/items",{
+      body:row.payload!,params:{header:{"Idempotency-Key":key}},
+     }));
+     if(!current())return;
+     if(!response.item?.id)throw new Error("服务端响应缺少保存确认");
+     successCount++;
+     setResults(previous=>({...previous,[row.id]:{state:"saved"}}));
+     select(row,false);
+    }catch(cause){
+     if(!current())return;
+     if(!(cause instanceof ApiError)){
+      uncertainCount++;
+      select(row,false);
+      setResults(previous=>({...previous,[row.id]:{state:"uncertain",message:"结果未确认，请先刷新日历核对，避免重复创建。"}}));
+      break;
+     }
+     failureCount++;
+     const unconfirmed=cause.status>=500||cause.status===408;
+     setResults(previous=>({...previous,[row.id]:{state:"failed",unconfirmed:unconfirmed||previous[row.id]?.unconfirmed,
+      message:unconfirmed?"保存结果未确认，可在此重试同一条日程，避免重复创建。":errorMessage(cause)}}));
+    }
+   }
+   const summary=[`已成功导入 ${successCount} 条`];
+   if(failureCount)summary.push(`${failureCount} 条导入失败，可重试失败条目`);
+   if(uncertainCount)summary.push("1 条结果未确认，请先核对日历，剩余条目尚未提交");
+   setStatus(summary.join("，")+"。");
+   if(successCount>0&&courses.length&&current()){
+    try{localStorage.setItem(courseStorageKey(),JSON.stringify(sectionTimes));}catch{/* Preferences are optional. */}
+   }
+   if(current())await invalidate();
+  }catch(cause){
+   if(current())setError(cause);
+  }finally{
+   submitting.current=false;
+   setBusy(false);
+  }
  }
  function remap(value:string,key:ImportField){if(!mapping||sourceLocked)return;setMapping({...mapping,[key]:value});setRows([]);setSelected(new Set());setResults({});setStatus("字段对应已更改，请更新预览后确认。");}
  return <Drawer edge="right" open={open} onOpenChange={open=>{if(!open&&!busy&&!reading)onClose();}} title="导入日程" className="calendar-drawer calendar-import-drawer" footer={<div className="calendar-drawer-actions"><Button disabled={!count||reading} pending={busy} onClick={()=>void confirm()}><FileUp size={16}/>{failed?`重试失败条目（${count}）`:`确认导入${count?`（${count} 条）`:""}`}</Button><Button variant="ghost" disabled={busy||reading} onClick={onClose}>{saved&&!failed?"完成":"取消"}</Button></div>}>
@@ -86,12 +148,12 @@ export function ScheduleImport({open=true,onClose,existing=[],referenceDay}:{ope
 
   {courses.length>0&&<section className="calendar-field-group calendar-course-options">
    <h3>{coursePreviewReady?"已识别课表 · 日程已自动生成":"已识别课表 · 填写上课时段"}</h3>
-   <p className="calendar-field-note">已找到 {courses.length} 条课程，{coursePreviewReady?"星期、周次、节次和上课时段已匹配，核对预览后即可确认导入。":"星期、周次和节次已自动匹配。填写一次，以后导入可复用。"}</p>
+   <p className="calendar-field-note">已找到 {courses.length} 条课程，{courseNeedsReview?"有课程时间需要核对，错误条目不会导入。":coursePreviewReady?"星期、周次、节次和上课时段已匹配，核对预览后即可确认导入。":"星期、周次和节次已自动匹配。填写一次，以后导入可复用。"}</p>
    <p className="calendar-field-note">第1周从 {firstMonday} 开始。{anchorSource==="file"?"日期来自课表。":"文件未注明开学日期，暂以日历当前周为第1周；如有不同，请在下方修改。"}</p>
    <details className="calendar-course-date"><summary>调整第1周日期</summary><DateTimeField timezone={timezone} label="学期第一周周一" type="date" value={firstMonday} disabled={sourceLocked} onChange={value=>changeCourse(value,sectionTimes)}/></details>
    <div className="calendar-course-time-header"><span>节次</span><span>开始时间</span><span>结束时间</span></div>
    {[...new Set(courses.map(course=>course.sections))].map(section=><div className="calendar-course-time-row" key={section}><strong>第 {section} 节</strong>{(["start","end"] as const).map(kind=><DateTimeField key={kind} label={`第 ${section} 节${kind==="start"?"开始":"结束"}时间`} type="time" value={courseSectionTime(section,sectionTimes)?.[kind]??sectionTimes[section]?.[kind]??""} disabled={sourceLocked} onChange={value=>changeCourse(firstMonday,{...sectionTimes,[section]:{start:courseSectionTime(section,sectionTimes)?.start??sectionTimes[section]?.start??"",end:courseSectionTime(section,sectionTimes)?.end??sectionTimes[section]?.end??"",[kind]:value}})}/>)}</div>)}
-   <p className="calendar-field-note">{coursePreviewReady?"课程日期和时间已填好，可直接核对下方预览；需要调整时可修改上方时段。":"时段填写完成后自动生成预览，点击下方“确认导入”保存。"}</p>
+   <p className="calendar-field-note">{courseNeedsReview?"请查看下方预览中的日期和原因，其他周次仍可单独导入。":coursePreviewReady?"课程日期和时间已填好，可直接核对下方预览；需要调整时可修改上方时段。":"时段填写完成后自动生成预览，点击下方“确认导入”保存。"}</p>
   </section>}
   <p className="calendar-import-status" role="status" aria-live="polite">{reading?"正在本机读取文件…":status}</p><InlineError error={error}/>
   {!!rows.length&&table&&mapping&&table.slice(1).some(row=>!row[Number(mapping.end)]&&!row[Number(mapping.duration)])&&<p className="calendar-field-note">未填结束时间和时长的条目暂按 60 分钟预览，请核对后再导入。</p>}

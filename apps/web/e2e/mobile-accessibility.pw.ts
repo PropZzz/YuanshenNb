@@ -118,7 +118,7 @@ for (const width of [390, 360]) for (const theme of ["light", "dark"]) {
         expect(helpFits.pageWidth).toBeLessThanOrEqual(helpFits.viewport);
         await page.screenshot({ path: `.impeccable/review/shortcuts-${width}-${theme}.png` });
         await page.keyboard.press("Escape"); await expect(shortcuts).toHaveCount(0);
-        await page.locator(".calendar-toolbar-actions").getByRole("button", { name: "新增日程", exact: true }).click();
+        await page.getByRole("region", { name: "日历控制栏" }).getByRole("button", { name: "新增日程", exact: true }).click();
         const editor = page.getByRole("dialog", { name: "新增日程", exact: true });
         await expect(editor).toHaveAttribute("data-motion-state", "open");
         await page.keyboard.press("Escape"); await expect(editor).toHaveCount(0);

@@ -3,23 +3,24 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { assertSuccess, unwrap } from "@/api/unwrap";
 import { useAuthStore } from "@/stores/auth-store";
+import { deviceRound, type DeviceBody } from "./device-round";
 import { consumeAssistantStream, type AssistantStreamEvent } from "./assistant-stream";
 
 export type Proposal = ApiComponents["AssistantActionProposal"];
 export type Message = ApiComponents["AssistantMessageDTO"];
 export type ProviderConfig = ApiComponents["AIProviderConfigRequest"];
 
-export async function streamAssistantMessage(id: string, body: ApiComponents["AssistantSendMessageRequest"], signal: AbortSignal, onEvent: (event: AssistantStreamEvent) => void) {
+export async function streamAssistantMessage(id: string, body: ApiComponents["AssistantSendMessageRequest"], signal: AbortSignal, onEvent: (event: AssistantStreamEvent) => void, device?:DeviceBody) {
   signal.throwIfAborted();
   if (new Blob([JSON.stringify(body)]).size > 6 * 1024 * 1024) throw new Error("附件总量超过 6 MiB，请移除部分附件后重试");
-  const response = await apiClient.POST("/api/v1/assistant/sessions/{id}/messages/stream", { params: { path: { id } }, body, signal, parseAs: "stream", headers: { Accept: "text/event-stream" } });
+  const response = await apiClient.POST("/api/v1/assistant/sessions/{id}/messages/stream", { params: { path: { id } }, body: device ? {directProtocol:device.config.kind,input:body} : body, signal, parseAs: "stream", headers: { Accept: "text/event-stream" } });
   signal.throwIfAborted();
   const stream = unwrap(response);
   if (!stream || !response.response.headers.get("Content-Type")?.toLowerCase().startsWith("text/event-stream")) {
     void stream?.cancel().catch(() => {});
     throw new Error("服务端暂未提供流式回复，请刷新历史核对后继续");
   }
-  const result = await consumeAssistantStream(stream, signal, onEvent);
+  const result = await consumeAssistantStream(stream, signal, onEvent, device ? data=>deviceRound(id,data,device,signal) : undefined);
   if (result.userMessage.sessionId !== id || result.assistantMessage.sessionId !== id || !result.userMessage.id || !result.assistantMessage.id || result.userMessage.id === result.assistantMessage.id) throw new Error("流式回复格式异常，请刷新历史核对后继续");
   return result;
 }
@@ -116,14 +117,17 @@ export function useAssistantTurns() {
     cache.setQueryData<ApiComponents["AssistantMessageListResponse"]>([...identity.root, "messages", id], old => ({ items: [...(old?.items ?? []).filter(message => message.id !== result.userMessage.id && message.id !== result.assistantMessage.id), result.userMessage, result.assistantMessage] }));
     void cache.invalidateQueries({ queryKey: [...identity.root, "sessions"] });
   }, onError: (_, { id }) => { void cache.invalidateQueries({ queryKey: [...identity.root, "messages", id] }); } });
-  const stream = useMutation({ retry: false, networkMode: "always", mutationFn: async ({ id, body, signal, onEvent }: { id: string; body: ApiComponents["AssistantSendMessageRequest"]; signal: AbortSignal; onEvent: (event: AssistantStreamEvent) => void }) => {
+  const stream = useMutation({ retry: false, networkMode: "always", mutationFn: async ({ id, body, signal, onEvent, device }: { device?:boolean; id: string; body: ApiComponents["AssistantSendMessageRequest"]; signal: AbortSignal; onEvent: (event: AssistantStreamEvent) => void }) => {
     identity.assertCurrent();
     const requestController = new AbortController(); controller.current = requestController;
     const abort = () => requestController.abort(signal.reason);
     signal.addEventListener("abort", abort, { once: true });
     if (signal.aborted) abort();
     try {
-      const result = await streamAssistantMessage(id, body, requestController.signal, event => { identity.assertCurrent(); onEvent(event); });
+      const local=device ? (await import("./direct-panel")).localChat : undefined;
+      identity.assertCurrent();
+      if(device && !local?.config.key)throw new Error("请重新连接本机模型");
+      const result = await streamAssistantMessage(id, body, requestController.signal, event => { identity.assertCurrent(); onEvent(event); },local && {config:local.config,check:identity.assertCurrent});
       identity.assertCurrent(); requestController.signal.throwIfAborted(); return result;
     } finally { signal.removeEventListener("abort", abort); if (controller.current === requestController) controller.current = null; }
   }, onSuccess: (result, { id }) => {

@@ -270,3 +270,96 @@ test("fold drag preserves the second occurrence",async ({page,context,baseURL},i
   }
   await expect.poll(()=>patch).toEqual({startAt:"2026-11-01T06:30:00.000Z",endAt:"2026-11-01T07:00:00.000Z",version:row.updatedAt});
 });
+
+test("retry import replays only the row committed before a 503",async ({page,context,baseURL})=>{
+  await installCalendar(context,baseURL);
+  const keys:(string|null)[]=[];
+  const stored=new Map<string,string>();
+  await page.route("**/api/v1/schedule/items",async route=>{
+    const req=route.request();
+    if(req.method()!=="POST"||new URL(req.url()).origin!==new URL(baseURL!).origin) return route.fallback();
+    const key=req.headers()["idempotency-key"]??null;
+    keys.push(key);
+    const id=key&&stored.get(key)||"row-"+keys.length;
+    stored.set(key??id,id);
+    if(keys.length===2) return route.fulfill({status:503,json:{code:"SERVICE_UNAVAILABLE",status:503,title:"Service Unavailable",detail:"请稍后重试",type:"about:blank"}});
+    await route.fulfill({status:keys.length===3?200:201,json:{item:{...req.postDataJSON(),id}}});
+  });
+  await page.goto("/calendar?day=2026-11-20&import=1");
+  await page.getByLabel("导入文件").setInputFiles({name:"two.csv",mimeType:"text/csv",buffer:Buffer.from("标题,日期,开始时间,结束时间\n甲,2026-11-20,09:00,10:00\n乙,2026-11-20,11:00,12:00")});
+  await page.getByRole("button",{name:/确认导入/}).click();
+  await page.getByRole("button",{name:/重试失败条目/}).click();
+  await expect(page.getByText(/已成功导入 2 条/)).toBeVisible();
+  expect(stored.size).toBe(2);
+  expect(keys).toHaveLength(3);
+  expect(keys[1]).toBeTruthy();
+  expect(keys[0]).not.toBe(keys[1]);
+  expect(keys[2]).toBe(keys[1]);
+});
+
+test("retry import course excludes only the ambiguous Sunday",async({page,context,baseURL},info)=>{
+  await installCalendar(context,baseURL,"America/New_York");
+  const starts:string[]=[];
+  await page.route("**/api/v1/schedule/items",async route=>{
+    const req=route.request();
+    if(req.method()!=="POST"||new URL(req.url()).origin!==new URL(baseURL!).origin)return route.fallback();
+    starts.push(req.postDataJSON().startAt);
+    await route.fulfill({status:201,json:{item:{...req.postDataJSON(),id:"course"}}});
+  });
+  await page.goto("/calendar?day=2026-10-26&import=1");
+  await page.getByLabel("导入文件").setInputFiles({name:"course.tsv",mimeType:"text/tab-separated-values",buffer:Buffer.from("课程名称\t星期\t周次\t节次\n值班\t周日\t1-2\t1-2")});
+  await page.getByText("调整第1周日期",{exact:true}).click();
+  await page.getByLabel("学期第一周周一",{exact:true}).fill("2026-10-26");
+  await page.getByLabel("第 1-2 节开始时间",{exact:true}).fill("01:15");
+  await page.getByLabel("第 1-2 节结束时间",{exact:true}).fill("02:15");
+  const preview=page.locator(".calendar-import-preview");
+  await expect(preview).toContainText("2026-11-01");
+  await expect(preview).toContainText("偏移");
+  await expect(preview.locator(".has-error input")).toBeDisabled();
+  await preview.scrollIntoViewIfNeeded();
+  await page.screenshot({path:path.resolve("../../.appdata/qa/unified",info.project.name+"-course-retry.png")});
+  await page.getByRole("button",{name:/确认导入/}).click();
+  await expect(page.getByText(/已成功导入 1 条/)).toBeVisible();
+  expect(starts).toEqual(["2026-11-08T06:15:00.000Z"]);
+});
+
+test("picker stability in course import", async ({page,context,baseURL},info)=>{
+  await installCalendar(context,baseURL);
+  await page.goto("/calendar?day=2026-10-26&import=1");
+  await page.getByLabel("导入文件").setInputFiles({name:"course.tsv",mimeType:"text/tab-separated-values",buffer:Buffer.from("课程名称\t星期\t周次\t节次\n数学\t周一\t1-2\t1-2\n物理\t周二\t1-2\t3-4\n英语\t周三\t1-2\t5-6")});
+  await page.getByText("调整第1周日期",{exact:true}).click();
+  const time=page.getByLabel("第 1-2 节开始时间",{exact:true});
+  await time.fill("08:30");
+  await expect(time).toHaveCSS("outline-style","none");
+  await expect(time.locator("..")).toHaveCSS("outline-style","solid");
+  await page.screenshot({path:path.resolve("../../.appdata/qa/unified",info.project.name+"-section.png")});
+  await page.getByRole("button",{name:"选择第 1-2 节开始时间",exact:true}).click();
+  await expect(page.getByRole("listbox",{name:"分钟"})).toBeVisible();
+  await page.screenshot({path:path.resolve("../../.appdata/qa/unified",info.project.name+"-time.png")});
+  await expect(page.getByRole("option",{name:"30 分",exact:true})).toBeInViewport();
+  const minutes=page.getByRole("listbox",{name:"分钟"});
+  const beforeWheel=await minutes.evaluate(e=>e.scrollTop);
+  await minutes.hover();
+  await page.mouse.wheel(0,120);
+  await expect.poll(()=>minutes.evaluate(e=>e.scrollTop)).toBeGreaterThan(beforeWheel);
+  await minutes.press("ArrowDown");
+  await expect(page.getByRole("option",{name:"31 分",exact:true})).toBeInViewport();
+  await page.getByRole("button",{name:"确认时间"}).click();
+  await expect(time).toHaveValue("08:31");
+  await page.getByRole("button",{name:"选择学期第一周周一日期"}).click();
+  await page.getByRole("combobox",{name:"年份"}).click();
+  const list=page.locator(".ui-select-menu[data-floating-open=true] .ui-floating-list");
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("option",{selected:true})).toBeInViewport();
+  const top=await list.evaluate(e=>e.scrollTop);
+  const box=(await list.boundingBox())!;
+  await page.mouse.move(box.x+40,box.y+36);
+  await page.mouse.move(box.x+40,box.y+42,{steps:5});
+  expect(await list.evaluate(e=>e.scrollTop)).toBe(top);
+  await page.getByRole("option",{name:"2027 年",exact:true}).click();
+  await page.getByRole("combobox",{name:"月份"}).click();
+  await page.getByRole("option",{name:"11 月",exact:true}).click();
+  await page.locator('[data-calendar-day="2027-11-01"]').click();
+  await page.getByRole("button",{name:"确认日期"}).click();
+  await expect(page.getByLabel("学期第一周周一",{exact:true})).toHaveValue("2027-11-01");
+});

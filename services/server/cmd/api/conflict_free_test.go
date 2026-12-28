@@ -76,6 +76,32 @@ func TestPostgresConflictFreeScheduleHTTP(t *testing.T) {
 		return out.Item
 	}
 	strict := map[string]string{"X-Require-Conflict-Free": "true"}
+	t.Run("ImportRetryAfterLostResponse", func(t *testing.T) {
+		headers := map[string]string{"Idempotency-Key": "import-row-1"}
+		body := input(start.Add(72 * time.Hour))
+		post := func(token string, status int) api.ScheduleItemDTO {
+			t.Helper()
+			res := call("POST", "/schedule/items", token, body, headers)
+			if res.Code != status {
+				t.Fatalf("expected %d, got %d: %s", status, res.Code, res.Body)
+			}
+			return decode(res)
+		}
+		// A proxy loses the first successful response after commit.
+		original := post(owner.AccessToken, 201)
+		independent := post(other.AccessToken, 201)
+		replay := post(owner.AccessToken, 200)
+		if replay.ID != original.ID || independent.ID == original.ID || independent.UserID == original.UserID {
+			t.Fatal("import replay did not respect owner boundaries")
+		}
+		body.Title = "changed row"
+		expect(call("POST", "/schedule/items", owner.AccessToken, body, headers), 409)
+		var count int
+		err := pool.QueryRow(t.Context(), "SELECT count(*) FROM schedule_items WHERE idempotency_key=$1", headers["Idempotency-Key"]).Scan(&count)
+		if err != nil || count != 2 {
+			t.Fatalf("expected one row per owner, got %d: %v", count, err)
+		}
+	})
 	t.Run("FoldImportAndMove", func(t *testing.T) {
 		for i, offset := range []string{"-04:00", "-05:00"} {
 			at, err := time.Parse(time.RFC3339, "2026-11-01T01:15:17"+offset)

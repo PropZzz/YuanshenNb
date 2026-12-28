@@ -49,3 +49,4 @@ apps/android/captures/
 *.keystore
 key.properties
 apps/web/.appdata/
+apps/web/*.tsbuildinfo

@@ -20,6 +20,55 @@ class AssistantViewModelTest {
     @Before fun before() { Dispatchers.setMain(dispatcher) }
     @After fun after() { Dispatchers.resetMain() }
 
+    @Test fun `scheduling requires local setup and cannot fall back to server`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle()
+        vm.switchConnection(true)
+        vm.scheduleDirect(true)
+        assertFalse(vm.state.value.scheduling)
+        vm.localChat.key = "test-key"
+        vm.localChat.editing = false
+        vm.scheduleDirect(true)
+        assertTrue(vm.activeCapabilities(vm.state.value)?.enabled == true)
+        vm.configure(null, "query calendar", true)
+        advanceUntilIdle()
+        assertEquals(0, source.sendCalls)
+        assertEquals("query calendar", vm.state.value.text)
+        vm.switchConnection(false)
+        assertFalse(vm.state.value.direct)
+        vm.switchConnection(true)
+        assertTrue(vm.state.value.scheduling)
+        source.accounts.value = CaptureSession("other:2", ZoneId.of("UTC"))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.scheduling)
+        assertEquals("", vm.localChat.key)
+    }
+
+    @Test fun `direct chat never auto sends a server turn and expires with the account`() = runTest(dispatcher) {
+        val source = FakeAssistantSource()
+        val vm = AssistantViewModel(source, InMemoryActionReceiptStore())
+        advanceUntilIdle()
+        vm.switchConnection(true)
+        vm.localChat.key = "local-only"
+        vm.configure(null, "local draft", true)
+        vm.send()
+        advanceUntilIdle()
+        assertTrue(vm.state.value.direct)
+        assertEquals("local draft", vm.localChat.draft)
+        assertEquals(0, source.sendCalls)
+        vm.switchConnection(false)
+        assertFalse(vm.state.value.direct)
+        assertNotEquals("local draft", vm.state.value.text)
+        vm.switchConnection(true)
+        val old = vm.localChat
+        source.accounts.value = CaptureSession("other:2", ZoneId.of("UTC"))
+        advanceUntilIdle()
+        assertFalse(vm.state.value.direct)
+        assertTrue(old.key.isEmpty())
+        assertTrue(vm.localChat.draft.isEmpty())
+    }
+
     @Test fun `unconfigured assistant keeps draft and directs user to setup without sending`() = runTest(dispatcher) {
         val source = FakeAssistantSource().apply { assistantEnabled = false }
         val vm = AssistantViewModel(source, InMemoryActionReceiptStore())

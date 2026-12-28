@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/google/uuid"
@@ -160,6 +161,23 @@ func (m *ProviderManager) mutation(ctx context.Context, user uuid.UUID, run func
 	return nil
 }
 
+func trimPasted(value string) string {
+	return strings.TrimFunc(value, func(r rune) bool {
+		return unicode.IsSpace(r) || strings.ContainsRune("\u200b\u200c\u200d\u2060\ufeff", r)
+	})
+}
+
+func providerBase(raw, kind string) string {
+	base := strings.TrimRight(trimPasted(raw), "/")
+	if tail, ok := strings.CutPrefix(base, "https\\://"); ok {
+		base = "https://" + tail
+	}
+	if kind == "gemini" {
+		return strings.TrimSuffix(base, "/v1beta")
+	}
+	return strings.TrimSuffix(base, "/chat/completions")
+}
+
 func validModel(value string) bool {
 	return strings.TrimSpace(value) != "" && len(value) <= 200 && !strings.ContainsAny(value, "\r\n?#")
 }
@@ -171,8 +189,8 @@ func (m *ProviderManager) prepare(request api.AIProviderConfigRequest, existing 
 	}
 	p.Name = strings.TrimSpace(request.Name)
 	p.ProviderKind = request.ProviderKind
-	p.BaseURL = strings.TrimRight(strings.TrimSpace(request.BaseURL), "/")
-	p.Model = strings.TrimSpace(request.Model)
+	p.BaseURL = providerBase(request.BaseURL, p.ProviderKind)
+	p.Model = trimPasted(request.Model)
 	if p.Name == "" || utf8.RuneCountInString(p.Name) > 100 || (p.ProviderKind != "gemini" && p.ProviderKind != "openai_compat") || len(p.BaseURL) > 2048 || !validModel(p.Model) || aicapture.ValidateProviderURL(p.BaseURL, m.allowPrivate) != nil {
 		return p, ErrValidation
 	}
@@ -186,8 +204,11 @@ func (m *ProviderManager) prepare(request api.AIProviderConfigRequest, existing 
 	if request.SupportsAudio != nil {
 		p.SupportsAudio = *request.SupportsAudio
 	}
-	key := strings.TrimSpace(request.APIKey)
-	if len(key) > 4096 || strings.ContainsAny(key, "\r\n") {
+	key := trimPasted(request.APIKey)
+	if existing != nil && key == "" && (existing.ProviderKind != p.ProviderKind || providerBase(existing.BaseURL, existing.ProviderKind) != p.BaseURL) {
+		return p, ErrValidation
+	}
+	if len(key) > 4096 || strings.ContainsAny(key, " \t\r\n\u200b\u200c\u200d\u2060\ufeff") {
 		return p, ErrValidation
 	}
 	if key != "" {
@@ -203,7 +224,10 @@ func (m *ProviderManager) prepare(request api.AIProviderConfigRequest, existing 
 	}
 	p.ASRBaseURL = strings.TrimRight(strings.TrimSpace(request.ASRBaseURL), "/")
 	p.ASRModel = strings.TrimSpace(request.ASRModel)
-	asrKey := strings.TrimSpace(request.ASRAPIKey)
+	asrKey := trimPasted(request.ASRAPIKey)
+	if existing != nil && asrKey == "" && p.ASRBaseURL != "" && existing.ASRBaseURL != p.ASRBaseURL {
+		return p, ErrValidation
+	}
 	if len(asrKey) > 4096 || strings.ContainsAny(asrKey, "\r\n") {
 		return p, ErrValidation
 	}
@@ -318,12 +342,12 @@ func (m *ProviderManager) selectedConfig(p storedProvider) (config.Config, error
 	cfg.AIOpenAISupportsAudio = p.SupportsAudio
 	if p.ProviderKind == "gemini" {
 		cfg.AIGeminiAPIKey = key
-		cfg.AIGeminiBaseURL = p.BaseURL
+		cfg.AIGeminiBaseURL = providerBase(p.BaseURL, p.ProviderKind)
 		cfg.AIGeminiModel = p.Model
 		cfg.AIOpenAIAPIKey = ""
 	} else {
 		cfg.AIOpenAIAPIKey = key
-		cfg.AIOpenAIBaseURL = p.BaseURL
+		cfg.AIOpenAIBaseURL = providerBase(p.BaseURL, p.ProviderKind)
 		cfg.AIOpenAIModel = p.Model
 		cfg.AIGeminiAPIKey = ""
 	}
@@ -337,6 +361,9 @@ func (m *ProviderManager) selectedConfig(p storedProvider) (config.Config, error
 }
 
 func (m *ProviderManager) Resolve(ctx context.Context, user uuid.UUID) (aicapture.ResolvedProvider, error) {
+	if local, ok := aicapture.DeviceProvider(ctx, user); ok {
+		return local, nil
+	}
 	resolved := aicapture.ResolvedProvider{Config: m.config, Client: m.client, Provider: aicapture.NewProvider(m.config, m.client), ConfigSource: "none", SystemDefaultAvailable: m.systemAvailable()}
 	if resolved.SystemDefaultAvailable {
 		resolved.ConfigSource = "system_default"
@@ -440,13 +467,22 @@ func probeProvider(ctx context.Context, client *http.Client, cfg config.Config) 
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 			return false, model, "Provider connection timed out"
 		}
+		if errors.Is(err, aicapture.ErrUnsafeURL) {
+			return false, model, "服务器无法解析域名或解析到受限地址，请检查 DNS 和网络环境。"
+		}
 		return false, model, "Provider connection failed or endpoint was blocked"
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		switch resp.StatusCode {
-		case 401, 403:
-			return false, model, "Provider rejected authentication"
+		case 401:
+			return false, model, "HTTP 401：服务商未接受密钥，请确认密钥有效且与所选协议匹配。"
+		case 403:
+			return false, model, "HTTP 403：服务商拒绝访问，请核对模型权限和服务器出口 IP 限制。"
+		case 404:
+			return false, model, "HTTP 404：接口或模型不存在，请检查服务地址、版本路径和模型名称。"
+		case 400, 422:
+			return false, model, "服务商不接受请求参数，请检查模型名称和接口协议。"
 		case 429:
 			return false, model, "Provider rate limit reached"
 		default:

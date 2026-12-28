@@ -27,9 +27,10 @@ export function importPayload(title:string,startAt:string,endAt:string,notes="",
 }
 function clock(value:string){const match=value.trim().replace(/：/g,":").match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);if(!match||Number(match[1])>23||Number(match[2])>59||Number(match[3]??0)>59)throw new Error("时间格式应为 HH:mm");return {minute:`${match[1].padStart(2,"0")}:${match[2]}`,seconds:Number(match[3]??0)};}
 function date(value:string){const match=value.trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})日?$/);if(!match)throw new Error("日期格式应为 YYYY-MM-DD 或 YYYY年M月D日");return `${match[1]}-${match[2].padStart(2,"0")}-${match[3].padStart(2,"0")}`;}
-function wallInstant(wall:string, seconds:number, zone:string, ics=false) {
+export function wallInstant(wall:string, seconds:number, zone:string, source:"ics"|"course"|"table"="table") {
  const choices=clockOptions(wall,zone);
- if(!ics && choices.length>1) throw new Error("该时间出现两次，请使用带时区偏移的完整时间，例如 "+wall+":00"+choices[0].label.slice(3).replace("−","-"));
+ if(source==="course" && choices.length>1) throw new Error(wall.slice(11)+" 出现两次。请单独导入该次课程，在表格中注明时区偏移（"+choices.map(choice=>choice.label).join(" 或 ")+"）。");
+ if(source==="table" && choices.length>1) throw new Error("该时间出现两次，请使用带时区偏移的完整时间，例如 "+wall+":00"+choices[0].label.slice(3).replace("−","-"));
  // ICS local DATE-TIME denotes the first occurrence during a fold.
  const at=choices[0]?.value??localDateTimeToISO(wall,zone);
  return new Date(Date.parse(at)+seconds*1000).toISOString();
@@ -66,7 +67,7 @@ function icsTime(value:string,key:string,timezone:string,days=0):string{
  if(seconds>59)throw new Error("ICS 秒数无效");
  const zone=match[7]?"UTC":key.match(/TZID=([^;:]+)/i)?.[1]?.replace(/^"|"$/g,"")??timezone;
  const wall=`${days?shiftDay(day,days):day}T${match[4]??"00"}:${match[5]??"00"}`;
- return wallInstant(wall,seconds,zone,true);
+ return wallInstant(wall,seconds,zone,"ics");
 }
 export function parseIcsImport(text:string,timezone:string):ImportPreviewRow[]{
  const lines=text.replace(/\r?\n[ \t]/g,"").split(/\r?\n/);const records:Record<string,{key:string;value:string}>[]=[];let current:Record<string,{key:string;value:string}>|undefined;

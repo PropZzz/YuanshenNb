@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent } from "react";
+import { useActiveOption } from "./reveal-option";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type KeyboardEvent } from "react";
 import { Check, ChevronDown } from "@/components/ui/reference-icons";
 import { cn } from "@/lib/utils";
 import { FloatingMenu, useFloatingDismiss } from "./floating-menu";
@@ -29,9 +30,7 @@ export function Select({ options, value, defaultValue = "", onValueChange, place
     return () => form?.removeEventListener("reset", reset);
   }, [defaultValue]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  useLayoutEffect(() => {
-    if (open) panel.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "center" });
-  }, [open, active]);
+  useActiveOption(panel, open, active);
   function show(last = false) {
     if (trigger.current?.matches(":disabled")) return;
     setActive(selected >= 0 && !options[selected].disabled ? selected : last ? lastEnabled : options.findIndex(option => !option.disabled));
@@ -83,7 +82,6 @@ export function Select({ options, value, defaultValue = "", onValueChange, place
       <div className="ui-floating-list">{options.map((option, index) => <div key={option.value} id={`${id}-option-${index}`} role="option"
         aria-selected={current === option.value} aria-disabled={option.disabled || undefined} data-highlighted={index === active} data-index={index} data-value={option.value}
         className="ui-floating-option" onMouseDown={event => event.preventDefault()}
-        onPointerMove={() => { if (!option.disabled) setActive(index); }}
         onClick={event => { event.preventDefault(); event.stopPropagation(); choose(index); }}>
         <span><span>{option.label}</span>{option.description && <small>{option.description}</small>}</span>
         {current === option.value && <Check size={14} aria-hidden="true" />}
