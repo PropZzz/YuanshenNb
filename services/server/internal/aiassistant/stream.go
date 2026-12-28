@@ -15,6 +15,24 @@ import (
 	"github.com/shixu-app/server/internal/api"
 )
 
+var ErrUnsupportedMedia = errors.New("assistant media unsupported")
+
+// Never expose raw provider errors, which may contain user content.
+func mediaRejection(status int, raw []byte) error {
+	if status != 400 && status != 422 && status != 415 {
+		return aicapture.ErrUpstream
+	}
+	msg := strings.ToLower(string(raw))
+	if strings.Contains(msg, "image") || strings.Contains(msg, "audio") || strings.Contains(msg, "图片") || strings.Contains(msg, "语音") || strings.Contains(msg, "音频") {
+		for _, hint := range []string{"unsupported", "not support", "doesn't support", "only support", "not allowed", "not enabled", "不支持", "仅支持"} {
+			if strings.Contains(msg, hint) {
+				return ErrUnsupportedMedia
+			}
+		}
+	}
+	return aicapture.ErrUpstream
+}
+
 const maxStreamBytes = 2 << 20
 
 // thinkTagFilter strips inline <think>...</think> and <thinking>...</thinking>
@@ -169,7 +187,8 @@ func agentStreamRequest(ctx context.Context, client *http.Client, endpoint strin
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return nil, aicapture.ErrUpstream
+		raw, _ := io.ReadAll(io.LimitReader(response.Body, 16384))
+		return nil, mediaRejection(response.StatusCode, raw)
 	}
 	limited := &io.LimitedReader{R: response.Body, N: maxStreamBytes + 1}
 	reader := bufio.NewReader(limited)

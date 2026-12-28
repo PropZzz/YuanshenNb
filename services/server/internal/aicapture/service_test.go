@@ -93,7 +93,7 @@ func TestServiceValidationRateAndPriorDraftIsolation(t *testing.T) {
 	req := validInput()
 	prior := api.CaptureDraft{CreateScheduleItemRequest: toCreate(parsed.Drafts[0]), MissingFields: []string{}, Conflicts: []api.CaptureConflict{{Title: "private-forged-conflict"}}, SuggestedAction: "trigger_rescue"}
 	req.PreviousDrafts = []api.CaptureDraft{prior}
-	req.Text = ""
+	req.Text = "Review the meeting duration"
 	id := uuid.New()
 	out, err := svc.Parse(context.Background(), id, req)
 	if err != nil || len(out.Drafts) != 1 {
@@ -103,7 +103,7 @@ func TestServiceValidationRateAndPriorDraftIsolation(t *testing.T) {
 		t.Fatal("editable prior draft was lost")
 	}
 	if strings.TrimSpace(p.input.Text) == "" {
-		t.Fatal("prior-only edit forwarded an empty provider content part")
+		t.Fatal("edit instruction lost")
 	}
 	if strings.Contains(systemPrompt(p.input), "private-forged-conflict") {
 		t.Fatal("client enrichment forwarded to model")
@@ -147,5 +147,32 @@ func TestServiceValidationRateAndPriorDraftIsolation(t *testing.T) {
 	}
 	if _, err = disabled.Parse(context.Background(), uuid.New(), validInput()); !errors.Is(err, ErrDisabled) {
 		t.Fatal(err)
+	}
+}
+
+func TestReviewedDraftNeedsNoModel(t *testing.T) {
+	parsed, err := decodeModel([]byte(validModelJSON))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := validInput()
+	req.Text = ""
+	original := toCreate(parsed.Drafts[0])
+	original.AllowOverlap = true
+	original.Notes = "keep this local"
+	req.PreviousDrafts = []api.CaptureDraft{{CreateScheduleItemRequest: original, SuggestedAction: "trigger_rescue", Conflicts: []api.CaptureConflict{{Title: "stale"}}}}
+	for _, provider := range []Provider{disabledProvider{}, &fakeProvider{err: ErrUpstream}} {
+		s := NewService(nil, provider, time.Second, 12)
+		out, err := s.Parse(t.Context(), uuid.New(), req)
+		if err != nil || len(out.Drafts) != 1 {
+			t.Fatalf("review used provider: %v", err)
+		}
+		d := out.Drafts[0]
+		if d.Notes != original.Notes || !d.StartAt.Equal(original.StartAt) || d.AllowOverlap || len(d.Conflicts) != 0 || d.SuggestedAction != "create_direct" {
+			t.Fatal("changed edits or trusted prior approval")
+		}
+		if p, ok := provider.(*fakeProvider); ok && p.calls != 0 {
+			t.Fatal("sent edited fields to provider")
+		}
 	}
 }

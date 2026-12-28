@@ -111,11 +111,6 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Text(profile.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                            val capsText = listOfNotNull(
-                                "图文".takeIf { profile.supportsVision },
-                                "语音".takeIf { profile.supportsAudio || (profile.asrBaseUrl.isNotBlank() && profile.asrModel.isNotBlank()) },
-                            ).joinToString(" · ").ifBlank { "文字" }
-                            ProviderCapability(capsText)
                         }
                         FlowRow(
                             modifier = Modifier.fillMaxWidth(),
@@ -188,8 +183,6 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
                             if (form.editingId == null) "访问密钥" else "访问密钥（留空保留现有密钥）",
                             form.apiKey, busy, showKey, { showKey = !showKey },
                         ) { text -> viewModel.updateForm { it.copy(apiKey = text) } }
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text("支持图片", Modifier.weight(1f)); Switch(form.supportsVision, { enabled -> viewModel.updateForm { it.copy(supportsVision = enabled) } }, enabled = !busy, modifier = Modifier.semantics { contentDescription = "支持图片" }) }
-                        Row(verticalAlignment = Alignment.CenterVertically) { Text("支持语音输入", Modifier.weight(1f)); Switch(form.supportsAudio, { enabled -> viewModel.updateForm { it.copy(supportsAudio = enabled) } }, enabled = !busy, modifier = Modifier.semantics { contentDescription = "支持语音输入" }) }
                         TextButton(onClick = { showAsr = !showAsr; showAsrKey = false }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                             Text("语音识别设置", Modifier.weight(1f), maxLines = 1, softWrap = false)
                             Icon(if (showAsr) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
@@ -242,12 +235,6 @@ fun AssistantProviderContent(state: AssistantState, viewModel: AssistantViewMode
     }
 }
 
-@Composable
-private fun ProviderCapability(label: String) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, contentColor = MaterialTheme.colorScheme.onSecondaryContainer, shape = CircleShape) {
-        Text(label, Modifier.padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.labelSmall)
-    }
-}
 
 @Composable
 private fun ProviderField(label: String, value: String, busy: Boolean, onChange: (String) -> Unit) {

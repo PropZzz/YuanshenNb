@@ -23,6 +23,8 @@ func assistantProblem(e error) error {
 		return nil
 	}
 	switch {
+	case errors.Is(e, aiassistant.ErrUnsupportedMedia):
+		return api.NewProblem(422, api.ErrValidationFailed, "assistant_media_unsupported")
 	case errors.Is(e, aiassistant.ErrNotFound):
 		return api.NewProblem(404, api.ErrNotFound, "assistant resource was not found")
 	case errors.Is(e, aiassistant.ErrValidation), errors.Is(e, aicapture.ErrValidation):

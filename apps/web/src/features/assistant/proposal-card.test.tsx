@@ -40,7 +40,7 @@ it.each([
   await screen.findByText("已执行");
   expect(calls.some(call => call.path === path && call.method === method)).toBe(true);
   const mutation = calls.find(call => call.path === path && call.method === method)!;
-  expect(mutation.strict).toBeNull();
+  expect(mutation.strict).toBe(method==="PATCH"?"true":null);
   if (method === "POST") expect(mutation.key).toBe("p");
   else expect(mutation.expected).toBe(item.updatedAt);
 });
@@ -51,14 +51,16 @@ it("writes only after explicit confirmation then persists proposal state", async
   expect(calls).toHaveLength(0);
   await userEvent.click(screen.getByRole("button", { name: "确认执行" })); await screen.findByText("已执行");
   expect(calls.map(c => c.path)).toEqual(["/api/v1/schedule/items", "/api/v1/assistant/sessions/session/messages/message/proposals/p"]);
-  expect(calls[0].strict).toBeNull();
+  expect(calls[0].strict).toBe("true");
 });
 it("rechecks a quick time shift before allowing explicit execution", async () => {
   const original = vi.mocked(fetch).getMockImplementation()!;
   let shifted: typeof createDraft | undefined;
   vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
     if (request.url.endsWith("/parse")) {
-      shifted = (await request.json()).previousDrafts[0];
+      const body = await request.json();
+      expect(body.text ?? "").toBe("");
+      shifted = body.previousDrafts[0];
       return Response.json({ transcript: "", drafts: [shifted], warnings: [] });
     }
     return original(request);

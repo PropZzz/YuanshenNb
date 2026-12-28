@@ -314,6 +314,7 @@ private fun EnergyOverloadGlassBanner(alert: OverloadAlert, onReduceLoad: (() ->
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun DriversBreakdownSection(drivers: EnergyDrivers, diagnostics: EnergySourceDiagnostics) {
     val semantic = LocalShixuSemanticColors.current
@@ -333,12 +334,13 @@ private fun DriversBreakdownSection(drivers: EnergyDrivers, diagnostics: EnergyS
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Text(
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     text = "影响因素",
                     style = MaterialTheme.typography.titleMedium,
                     color = colors.onSurface,

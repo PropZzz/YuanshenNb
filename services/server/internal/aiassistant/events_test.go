@@ -80,12 +80,17 @@ func TestPostgresAssistantPublishesCommittedInvalidationsOnly(t *testing.T) {
 	if _, err = pool.Exec(ctx, "UPDATE ai_assistant_messages SET action_proposals=$1 WHERE id=$2", raw, out.AssistantMessage.ID); err != nil {
 		t.Fatal(err)
 	}
-	created, err := s.calendar.Create(ctx, user, api.CreateScheduleItemRequest{Title: "private", Category: api.CategoryRoutine, CognitiveLoad: api.LoadLow, Flexibility: api.FlexibilityFlexible, StartAt: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC), EndAt: time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC)})
+	created, _, err := s.calendar.CreateWithKey(ctx, user, proposal.ID.String(), api.CreateScheduleItemRequest{Title: "private", Category: api.CategoryRoutine, CognitiveLoad: api.LoadLow, Flexibility: api.FlexibilityFlexible, StartAt: time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC), EndAt: time.Date(2026, 12, 7, 11, 0, 0, 0, time.UTC)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	resource := created.ID
 	for _, status := range []string{"applied", "reverted"} {
+		if status == "reverted" {
+			if err = s.calendar.Delete(ctx, user, resource); err != nil {
+				t.Fatal(err)
+			}
+		}
 		in := api.AssistantUpdateProposalRequest{Status: status, AppliedResourceID: &resource}
 		if _, err = s.UpdateProposal(ctx, user, session.ID, out.AssistantMessage.ID, proposal.ID, in); err != nil {
 			t.Fatal(err)

@@ -38,3 +38,8 @@ Web / Android 助手可选服务器或本机直连，默认服务器。直连仅
 ### 生产更新 2026-12-28 17:47 CST
 已授权上线 https://121.196.242.174/ ，版本 e3f066b-working-20261228T1738 为工作区构建，发布包 SHA256 6fa6462ad0892286ac7e89fa4049eed0c77f9ccbf3f6196fda1086899b46efe7。systemd shixu-api + Nginx，独立 shixu-postgres 容器，原 shixu_v2 / shixu_pg_data，不要新建 Compose 生产库。原环境、JWT、AI 加密配置与 TLS 保留。Android BuildConfig 指向同一 HTTPS，服务器 latest-app.apk 与本地签名调试包同哈希。
 备份 /opt/ruanchuang/v2/backups/e3f066b-working-20261228T1738/ 含 pre.dump（已隔离恢复）、final.dump、旧版归档、配置及 rollback.sh。旧版已在隔离库启动验证，未在生产执行回滚。25 表计数一致，1 账号、108 日程、1 AI 配置；迁移均为 10。隔离 smoke-prod 17 项全过，外网严格 TLS、首页/日历/JS/CSS、health、匿名 401×5 通过。修正手机视图与新增日程测试定位和 smoke 时钟偏差，Web 904、构建预览 39 通过 / 3 桌面跳过，部署脚本 31 通过。未验证真机离线数据，学校上游 403 独立待解决。后续核对证书续期及提案状态与业务写入一致性。
+
+### 本地后续，未部署
+- 编辑草稿仅上传 previousDrafts 时由 Go 校验并重算冲突和精力，不再请求模型；日程查询工具限制发送字段。双端单条确认对未同意的重叠沿用严格写入检查，Android 相关 140 项通过。
+- 提案回执核对资源归属、幂等键、版本变化及撤销结果；隔离 PostgreSQL 下 aiassistant、aicapture、cmd/api 三包 -race 通过。Web 冲突后收起预览、禁止重复确认并提供重新核对，助手与采集 158 项通过。需前后端配套发布，未修改生产。
+提案返回模型端只含摘要与确认状态。模拟 API 的桌面/手机明暗 Playwright 4/4，覆盖 409 重新核对、预览移除及显式确认；截图 .appdata/qa/unified/assistant-conflict-{desktop,mobile}.png。最后两包定向竞态通过，临时库已停。

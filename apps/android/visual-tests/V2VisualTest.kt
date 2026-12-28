@@ -597,6 +597,34 @@ class V2VisualTest {
         }
 
     @Test
+    fun settingsAdaptiveControls() {
+        for (width in listOf(320, 390)) for (scale in listOf(1f, 2f)) {
+            render("settings-controls-$width-$scale") {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
+                    Column(Modifier.width(width.dp).padding(16.dp)) {
+                        Column(Modifier.padding(16.dp)) { WorkTimeControl("工作开始", 540L) {} }
+                        SettingsFocusPreferenceCard(true, 7, true, false, null) { _, _ -> }
+                    }
+                }
+            }
+            for (label in listOf("-30m", "+30m", "提前提示时长", "15分")) {
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                val node = compose.onNodeWithText(label, useUnmergedTree = true)
+                node
+                    .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult) { it(results) }
+                val bounds = node.fetchSemanticsNode().boundsInRoot
+                val layout = results.single()
+                check(layout.run {
+                    lineCount == 1 && !isLineEllipsized(0) && getLineEnd(0) == label.length &&
+                        getLineRight(0) - getLineLeft(0) <= bounds.width + 1f &&
+                        getLineBottom(0) - getLineTop(0) <= bounds.height + 1f
+                }) { "$width/$scale $label bounds=$bounds layout=$layout" }
+            }
+        }
+    }
+
+    @Test
     fun settingsLight() =
         render("settings-light") {
             Column(

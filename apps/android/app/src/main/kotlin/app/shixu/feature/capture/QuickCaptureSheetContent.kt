@@ -278,6 +278,7 @@ private fun QuickCaptureCardItem(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
+                    modifier = Modifier.weight(1f),
                     text = "更多选项（${ShixuFormatters.categoryLabel(card.category)} · ${ShixuFormatters.cognitiveLoadLabel(card.cognitiveLoad)}）",
                     style = MaterialTheme.typography.labelLarge,
                     color = colors.onSurfaceVariant,
@@ -381,6 +382,7 @@ private fun QuickCaptureCardItem(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CaptureTimeRow(
     label: String,
@@ -405,12 +407,11 @@ private fun CaptureTimeRow(
             ),
         shape = shape,
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 11.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

@@ -157,72 +157,33 @@ test("settings timezone hover keeps scroll position and time fields have one foc
   await expect(list.getByRole("option").first()).toBeInViewport();
 });
 
-test("direct chat keeps messages local to the provider across mode switches", async ({ page }) => {
+test("assistant opens directly in the schedule conversation", async ({ page }) => {
   await fixture(page, "light", "gray", false);
-  const leaks: string[] = [];
-  let calls = 0;
-  page.on("request", request => {
-    if (new URL(request.url()).hostname === "api.chat.csu.edu.cn") return;
-    if (/dummy-local-key|local-only-question/.test(JSON.stringify([request.url(), request.headers(), request.postData()]))) {
-      leaks.push(request.method());
-    }
-  });
-  await page.route("https://api.chat.csu.edu.cn/**", route => {
-    calls++;
-    return route.fulfill({ status: 200, contentType: "text/event-stream",
-      body: 'data: {"choices":[{"delta":{"content":"模拟回答"}}]}\n\ndata: [DONE]\n\n' });
-  });
   await page.goto("/calendar?day=2026-12-10");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("打开 AI 调度助手").click();
-  await button("本机直连").click();
-  const key = page.getByLabel("本机 API Key");
-  await key.fill("dummy-local-key");
-  await button("测试并连接").click();
-  await page.getByLabel("直连消息").fill("local-only-question");
-  await button("发送").click();
-  await expect(page.getByText("模拟回答", { exact: true })).toBeVisible();
-  await button("服务器").click();
-  await expect(page.getByText("模拟回答", { exact: true })).toHaveCount(0);
-  await button("本机直连").click();
-  await expect(page.getByText("模拟回答", { exact: true })).toBeVisible();
-  await button("清除本机密钥和对话").click();
-  await expect(key).toHaveValue("");
-  expect(calls).toBe(2);
-  expect(leaks).toEqual([]);
+  await expect(page.getByLabel("给调度助手的消息")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(服务器|本机直连)$/ })).toHaveCount(0);
 });
 
-test("direct chat scheduling keeps credentials local and never retries on server", async ({ page }) => {
+test("year and month stay on a single line", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
   await fixture(page, "light", "gray", false);
-  const session = { id:"b1854406-b9fc-44f7-9a07-34367ff7a286", title:"日程验证", updatedAt:"2026-12-10T00:00:00Z" };
-  await page.route("**/assistant/sessions", r=>r.fulfill({json:{items:[session]}}));
-  const bodies: string[] = [];
-  await page.route("**/assistant/sessions/*/messages/stream", r=>{
-    bodies.push(r.request().postData() ?? "");
-    const frame = { id:session.id, stream:true, body:{messages:[],tools:[{type:"function"}]} };
-    return r.fulfill({contentType:"text/event-stream",body:"event: device_request\ndata: "+JSON.stringify(frame)+"\n\n"});
-  });
-  let tools = 0;
-  await page.route("https://api.chat.csu.edu.cn/**",r=>{
-    if(r.request().postDataJSON().tools){
-      tools++;
-      return r.fulfill({status:403,body:""});
-    }
-    return r.fulfill({contentType:"text/event-stream",body:'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n'});
-  });
   await page.goto("/calendar?day=2026-12-10");
-  const button = (name:string)=>page.getByRole("button",{name,exact:true});
-  await button("打开 AI 调度助手").click();
-  await button("本机直连").click();
-  await page.getByLabel("本机 API Key").fill("dummy-local-key");
-  await button("测试并连接").click();
-  await button("开启智能调度").click();
-  await page.getByLabel("给调度助手的消息").fill("查询日程");
-  await button("发送").click();
-  await expect(page.getByRole("dialog").getByText(/403/)).toBeVisible();
-  await expect(page.getByLabel("给调度助手的消息")).toHaveValue("查询日程");
-  expect(tools).toBe(1);
-  expect(bodies).toHaveLength(1);
-  expect(bodies[0]).not.toContain("dummy-local-key");
-  expect(JSON.parse(bodies[0])).toMatchObject({directProtocol:"openai_compat",input:{text:"查询日程"}});
+  await revealCalendarTools(page);
+  await page.getByRole("button", { name: "选择跳转日期", exact: true }).click();
+  for (const name of ["年份", "月份"]) {
+    const trigger = page.getByRole("combobox", { name, exact: true });
+    await trigger.click();
+    const menu = page.getByRole("listbox", { name });
+    const selected = menu.getByRole("option", { selected: true });
+    await expect(selected).toHaveCount(1);
+    await expect(menu.getByRole("option", { selected: false }).first()).toBeAttached();
+    expect(await trigger.locator("> span").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await menu.locator('[role="option"] > span').evaluateAll(labels => labels.every(el =>
+      el.scrollWidth <= el.clientWidth && el.firstElementChild!.getClientRects().length === 1
+    ))).toBe(true);
+    await selected.click();
+    await expect(menu).toHaveCount(0);
+  }
 });

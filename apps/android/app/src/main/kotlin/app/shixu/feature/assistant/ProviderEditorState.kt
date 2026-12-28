@@ -42,7 +42,7 @@ data class ProviderEditorState(
     fun request(): AIProviderConfigRequest = AIProviderConfigRequest(
         baseUrl = baseUrl.trim(), model = model.trim(), name = name.trim(),
         providerKind = AIProviderConfigRequest.ProviderKind.entries.first { it.value == providerKind },
-        activate = activate, apiKey = apiKey.trim().ifBlank { null }, supportsVision = supportsVision, supportsAudio = supportsAudio,
+        activate = activate, apiKey = apiKey.trim().ifBlank { null }, supportsVision = true, supportsAudio = true,
         asrBaseUrl = asrBaseUrl.trim(), asrModel = asrModel.trim(), asrApiKey = asrApiKey.trim().ifBlank { null },
     )
     companion object {

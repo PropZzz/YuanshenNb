@@ -7,6 +7,7 @@ import { FloatingMenu, useFloatingDismiss } from "./floating-menu";
 export interface SelectOption { value: string; label: string; description?: string; disabled?: boolean }
 export interface SelectProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, "value" | "defaultValue" | "onChange" | "children"> {
   options: SelectOption[];
+  fitMenuContent?: boolean;
   value?: string;
   defaultValue?: string;
   onValueChange?: (value: string) => void;
@@ -14,7 +15,7 @@ export interface SelectProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement
   variant?: "default" | "soft" | "compact";
 }
 
-export function Select({ options, value, defaultValue = "", onValueChange, placeholder = "请选择", variant = "default", name, disabled, className, onKeyDown, onBlur, ...props }: SelectProps) {
+export function Select({ fitMenuContent = false, options, value, defaultValue = "", onValueChange, placeholder = "请选择", variant = "default", name, disabled, className, onKeyDown, onBlur, ...props }: SelectProps) {
   const [local, setLocal] = useState(defaultValue), [open, setOpen] = useState(false), [active, setActive] = useState(-1);
   const trigger = useRef<HTMLButtonElement>(null), panel = useRef<HTMLDivElement>(null), hidden = useRef<HTMLInputElement>(null);
   const id = useId(), listId = `${id}-list`, current = value ?? local;
@@ -78,7 +79,7 @@ export function Select({ options, value, defaultValue = "", onValueChange, place
       <ChevronDown className="ui-select-chevron" size={16} aria-hidden="true" />
     </button>
     {name && <input ref={hidden} type="hidden" name={name} value={current} disabled={disabled} form={props.form} />}
-    <FloatingMenu open={open} triggerRef={trigger} panelRef={panel} onClose={close} matchTriggerWidth id={listId} role="listbox" label={props["aria-label"]} className="ui-select-menu">
+    <FloatingMenu open={open} triggerRef={trigger} panelRef={panel} onClose={close} matchTriggerWidth={!fitMenuContent} id={listId} role="listbox" label={props["aria-label"]} className={cn("ui-select-menu", fitMenuContent && "ui-select-fit")}>
       <div className="ui-floating-list">{options.map((option, index) => <div key={option.value} id={`${id}-option-${index}`} role="option"
         aria-selected={current === option.value} aria-disabled={option.disabled || undefined} data-highlighted={index === active} data-index={index} data-value={option.value}
         className="ui-floating-option" onMouseDown={event => event.preventDefault()}

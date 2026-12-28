@@ -111,18 +111,26 @@ func (s *Service) allow(user uuid.UUID, now time.Time) bool {
 }
 func (s *Service) Parse(ctx context.Context, user uuid.UUID, request api.AICaptureParseRequest) (api.AICaptureParseResponse, error) {
 	out := api.AICaptureParseResponse{Drafts: []api.CaptureDraft{}, Warnings: []string{}}
-	resolved, err := s.resolve(ctx, user)
-	if err != nil {
-		return out, err
-	}
-	provider := resolved.Provider
-	if provider == nil || !provider.Capabilities().Text {
-		return out, ErrDisabled
-	}
 	if user == uuid.Nil {
 		return out, ErrValidation
 	}
-	input, loc, err := validateInput(request, provider.Capabilities())
+	// A draft-only request is a deterministic review. It must also work for
+	// device-only accounts and must never route edited notes to a cloud provider.
+	review := strings.TrimSpace(request.Text) == "" && len(request.Attachments) == 0 && len(request.PreviousDrafts) > 0
+	var provider Provider
+	var caps Capabilities
+	if !review {
+		resolved, err := s.resolve(ctx, user)
+		if err != nil {
+			return out, err
+		}
+		provider = resolved.Provider
+		if provider == nil || !provider.Capabilities().Text {
+			return out, ErrDisabled
+		}
+		caps = provider.Capabilities()
+	}
+	input, loc, err := validateInput(request, caps)
 	if err != nil {
 		return out, err
 	}
@@ -140,7 +148,10 @@ func (s *Service) Parse(ctx context.Context, user uuid.UUID, request api.AICaptu
 	}
 	callCtx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
-	result, err := provider.Parse(callCtx, input)
+	result := ParseResult{Drafts: input.PreviousDrafts}
+	if !review {
+		result, err = provider.Parse(callCtx, input)
+	}
 	if err != nil {
 		if errors.Is(callCtx.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded) {
 			return out, ErrTimeout
@@ -199,9 +210,6 @@ func validateInput(r api.AICaptureParseRequest, c Capabilities) (ParseInput, *ti
 		return in, nil, ErrValidation
 	}
 	in = ParseInput{Text: r.Text, ClientNow: r.ClientNow.UTC(), Timezone: r.Timezone, PreviousDrafts: []RawDraft{}, Attachments: []Attachment{}}
-	if strings.TrimSpace(in.Text) == "" && len(r.Attachments) == 0 && len(r.PreviousDrafts) > 0 {
-		in.Text = "Apply the reviewed edits in previousDrafts and return the complete updated draft set, preserving all supplied editable fields."
-	}
 	for _, a := range r.Attachments {
 		validMIME := slices.Contains([]string{"image/jpeg", "image/png", "image/webp", "audio/mp4", "audio/m4a", "audio/mpeg", "audio/webm", "audio/ogg", "audio/wav"}, a.MimeType)
 		if !validMIME || (a.Kind != "image" && a.Kind != "audio") || !strings.HasPrefix(a.MimeType, a.Kind+"/") || (a.Kind == "image" && !c.Image) || (a.Kind == "audio" && !c.Audio) {

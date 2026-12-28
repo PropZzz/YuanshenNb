@@ -442,8 +442,11 @@ func agentRequest(ctx context.Context, client *http.Client, endpoint string, pay
 	}
 	defer response.Body.Close()
 	raw, e := io.ReadAll(io.LimitReader(response.Body, (2<<20)+1))
-	if e != nil || len(raw) > 2<<20 || response.StatusCode < 200 || response.StatusCode >= 300 {
+	if e != nil || len(raw) > 2<<20 {
 		return nil, aicapture.ErrUpstream
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return nil, mediaRejection(response.StatusCode, raw)
 	}
 	return raw, nil
 }

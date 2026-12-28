@@ -65,17 +65,18 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
   const reverted = !revertedUnsynced && (status === "reverted" || proposal.status === "reverted" || receipt?.state === "reverted");
   const saved = receipt?.state === "saved", uncertain = receipt?.state === "uncertain";
   const applied = !reverted && !saved && (status === "applied" || proposal.status === "applied" || receipt?.state === "marked" || reverting || revertedUnsynced), dismissed = status === "dismissed" || proposal.status === "dismissed";
-  const stale = !Number.isFinite(freshAt) || clock - freshAt > 5 * 60_000;
+  const [reviewRequired, setReviewRequired] = useState(false);
+  const stale = reviewRequired || !Number.isFinite(freshAt) || clock - freshAt > 5 * 60_000;
   const refresh = useMutation({ retry: false, mutationFn: async (changedRow?: DraftRow) => {
     assertActive(); if (operation.current || group?.isRunning()) return; operation.current = true; setError("");
     try {
     const draftRow = changedRow ?? row;
     if (draftRow) {
-      const out = await parse.mutateAsync({ text: "请核对这些已编辑字段，保留字段并重新检查冲突与精力建议", previousDrafts: [draftRow.draft], clientNow: new Date().toISOString(), timezone });
-      assertActive(); if (!out.drafts[0]) throw new Error("未收到核对后的草稿，请重试"); setRow({ ...draftRow, draft: out.drafts[0], changed: false }); setFreshAt(Date.now());
+      const out = await parse.mutateAsync({ previousDrafts: [draftRow.draft], clientNow: new Date().toISOString(), timezone });
+      assertActive(); if (!out.drafts[0]) throw new Error("未收到核对后的草稿，请重试"); setRow({ ...draftRow, draft: out.drafts[0], changed: false }); setReviewRequired(false); setFreshAt(Date.now());
     } else if (proposal.rescueRequest) {
       const out = unwrap(await apiClient.POST("/api/v1/schedule/rescue/options", { body: proposal.rescueRequest }));
-      assertActive(); setRescue(out); setStrategy(out.options.find(option => option.feasible)?.strategy); setFreshAt(Date.now());
+      assertActive(); setRescue(out); setReviewRequired(false); setStrategy(out.options.find(option => option.feasible)?.strategy); setFreshAt(Date.now());
     } else onAskRefresh(`请重新查询当前日程与团队情况，重新生成“${proposal.summary}”的待确认提案。`);
     } finally { operation.current = false; }
   }, onError: cause => { try { assertActive(); setError(errorMessage(cause)); } catch { /* Ignore late work. */ } } });
@@ -88,7 +89,7 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
     if (!identity.ownerId) throw new Error("请先登录");
     if (!saved && status !== "pending" || dismissed || applied || reverted) return;
     if (!saved) {
-      if (!Number.isFinite(freshAt) || Date.now() - freshAt > 5 * 60_000) throw new Error("建议已有一段时间，请刷新方案后重新确认");
+      if (reviewRequired || !Number.isFinite(freshAt) || Date.now() - freshAt > 5 * 60_000) throw new Error("建议已有一段时间，请刷新方案后重新确认");
       if (hard) throw new Error("存在硬冲突，请重新安排时间或请求救援");
       if (unavailable) throw new Error("请先核对草稿或时间重叠，再确认执行");
       if (proposal.item) {
@@ -106,14 +107,18 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
       switch (proposal.kind) {
         case "create_schedule": {
           if (!row || row.changed) throw new Error("请先更新草稿");
-          const out = unwrap(await apiClient.POST("/api/v1/schedule/items", { body: { ...createBody(row.draft), ...(batch ? { allowOverlap: false } : {}) }, params: { header: { "Idempotency-Key": proposal.id, ...(batch ? { "X-Require-Conflict-Free": true } : {}) } } }));
+          const allowOverlap = !batch && row.draft.conflicts.length > 0 && row.draft.allowOverlap === true;
+          const out = unwrap(await apiClient.POST("/api/v1/schedule/items", {
+            body: { ...createBody(row.draft), allowOverlap },
+            params: { header: { "Idempotency-Key": proposal.id, ...(!allowOverlap ? { "X-Require-Conflict-Free": true } : {}) } },
+          }));
           if (!out.item?.id) throw new Error("未收到保存回执，请核对日历");
           setAppliedFocus({ startAt: out.item.startAt ?? row.draft.startAt, endAt: out.item.endAt ?? row.draft.endAt, itemId: out.item.id });
           return { resourceId: out.item.id, ...(out.item.updatedAt ? { resourceVersion: out.item.updatedAt } : {}) };
         }
         case "update_schedule": {
           if (!proposal.item || !proposal.update) throw new Error("缺少调整信息");
-          const out = unwrap(await apiClient.PATCH("/api/v1/schedule/items/{id}", { params: { path: { id: proposal.item.id }, header: { "X-Expected-Updated-At": proposal.item.updatedAt, ...(batch ? { "X-Require-Conflict-Free": true } : {}) } }, body: { ...proposal.update, allowOverlap: checked } }));
+          const out = unwrap(await apiClient.PATCH("/api/v1/schedule/items/{id}", { params: { path: { id: proposal.item.id }, header: { "X-Expected-Updated-At": proposal.item.updatedAt, ...(batch || !needsOverlap || !checked ? { "X-Require-Conflict-Free": true } : {}) } }, body: { ...proposal.update, allowOverlap: checked } }));
           setAppliedFocus({ startAt: out.item.startAt ?? proposal.update.startAt ?? proposal.item.startAt, endAt: out.item.endAt ?? proposal.update.endAt ?? proposal.item.endAt, itemId: out.item.id });
           return out.item.id;
         }
@@ -140,7 +145,15 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
     assertActive(); setStatus("applied");
     } finally { operation.current = false; }
   }, onSuccess: (_, batch) => { if (!batch) refreshCaches(); }, onError: (cause, batch) => {
-    try { assertActive(); setError(actionError(cause)); if (!batch) refreshCaches(); } catch { /* Ignore late work. */ }
+    try {
+      assertActive();
+      if (cause instanceof ApiError && !saved && (cause.code === "CONFLICT_SCHEDULE_OVERLAP" || cause.code === "STALE_BASELINE_VERSION")) {
+        setReviewRequired(true);
+        setChecked(false);
+        setError(row ? "日历已有变化，本次没有新建日程。请重新核对时段。" : "日历已有变化，本次未执行。请刷新方案。");
+      } else setError(actionError(cause));
+      if (!batch) refreshCaches();
+    } catch { /* Ignore late work. */ }
   } });
   const dismiss = useMutation({ retry: false, mutationFn: async () => {
     assertActive(); if (operation.current || group?.isRunning() || status !== "pending" || identity.ownerId && getReceipt(identity.ownerId, proposal.id)) return;
@@ -217,7 +230,7 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
   const unavailable = hard || (row ? row.changed || row.draft.suggestedAction === "trigger_rescue" || row.draft.suggestedAction === "confirm_overlap" && !row.draft.allowOverlap : needsOverlap && !checked);
   function isBatchEligible(ignoreOwnBusy = false) {
     if (!identity.ownerId || !mounted.current || status !== "pending" || proposal.status !== "pending" || applied || dismissed || reverted || (!ignoreOwnBusy && (operation.current || apply.isPending)) || refresh.isPending || dismiss.isPending || undo.isPending || reconcile.isPending) return false;
-    if (!Number.isFinite(freshAt) || Date.now() - freshAt > 5 * 60_000 || proposal.conflicts.length || getReceipt(identity.ownerId, proposal.id)) return false;
+    if (reviewRequired || !Number.isFinite(freshAt) || Date.now() - freshAt > 5 * 60_000 || proposal.conflicts.length || getReceipt(identity.ownerId, proposal.id)) return false;
     if (proposal.kind === "create_schedule") return !!row && !row.changed && !row.draft.conflicts.length && row.draft.suggestedAction === "create_direct";
     return proposal.kind === "update_schedule" && !!proposal.item && !!proposal.update;
   }
@@ -227,14 +240,14 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
   useEffect(() => { group?.changed(); });
   const when = (start: string, end: string) => `${localDate(start, timezone)} ${localTime(start, timezone)}–${localTime(end, timezone)}`;
   const Icon = kindIcons[proposal.kind];
-  const preview = !applied && !reverted && !dismissed && !saved && !uncertain ? buildGhostPreview(proposal, row?.draft, rescue?.options.find(option => option.strategy === strategy)) : null;
+  const preview = !reviewRequired && !applied && !reverted && !dismissed && !saved && !uncertain ? buildGhostPreview(proposal, row?.draft, rescue?.options.find(option => option.strategy === strategy)) : null;
   useEffect(() => {
     const bridge = useAssistantBridgeStore.getState();
     if (preview && bridge.ghostPreview?.proposalId === proposal.id) bridge.setGhostPreview(preview);
   }, [row?.draft, strategy, rescue, proposal.id]);
   useEffect(() => {
-    if (applied || reverted || dismissed || saved || uncertain) { useAssistantBridgeStore.getState().clearGhostPreview(proposal.id); setPreviewPinned(false); }
-  }, [applied, reverted, dismissed, saved, uncertain, proposal.id]);
+    if (reviewRequired || applied || reverted || dismissed || saved || uncertain) { useAssistantBridgeStore.getState().clearGhostPreview(proposal.id); setPreviewPinned(false); }
+  }, [reviewRequired, applied, reverted, dismissed, saved, uncertain, proposal.id]);
   useEffect(() => () => { useAssistantBridgeStore.getState().clearGhostPreview(proposal.id); }, [proposal.id]);
   function showPreview(pin = false) {
     if (!preview) return;
@@ -296,8 +309,8 @@ export function ProposalCard({ proposal, sessionId, messageId, timezone, reviewe
         else showPreview(true);
       }}>{previewPinned && ghost?.proposalId === proposal.id ? "关闭日历预览" : "在日历预览"}</Button>}
       <Button variant="secondary" pending={apply.isPending} disabled={busy || uncertain || (!saved && (unavailable || stale || proposal.kind === "apply_rescue" && !strategy))} onClick={() => apply.mutate(false)}>{saved ? "同步执行状态" : "确认执行"}</Button>
-      {!saved && !uncertain && <><Button variant={row?.changed ? "secondary" : "outline"} pending={refresh.isPending} disabled={busy} onClick={() => refresh.mutate()}>{row?.changed ? "核对冲突并更新" : row ? "更新草稿" : "刷新方案"}</Button><Button variant="ghost" disabled={busy} onClick={() => dismiss.mutate()}>忽略</Button></>}
-      {stale && !saved && <p className="assistant-muted">建议已过期，刷新后再确认。</p>}
+      {!saved && !uncertain && <><Button variant={reviewRequired || row?.changed ? "secondary" : "outline"} pending={refresh.isPending} disabled={busy} onClick={() => refresh.mutate()}>{reviewRequired && row ? "重新核对时段" : row?.changed ? "核对冲突并更新" : row ? "更新草稿" : "刷新方案"}</Button><Button variant="ghost" disabled={busy} onClick={() => dismiss.mutate()}>忽略</Button></>}
+      {stale && !reviewRequired && !saved && <p className="assistant-muted">建议已过期，刷新后再确认。</p>}
     </div>}
   </article>;
 }

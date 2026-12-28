@@ -256,85 +256,14 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
                         expanded = rhythmExpanded,
                         onToggle = { rhythmExpanded = !rhythmExpanded },
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text =
-                                    "工作开始：${ShixuFormatters.formatMinuteOfDay(draft.workStartMinute)}",
-                                style =
-                                    MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.updateDraft {
-                                            it.copy(
-                                                workStartMinute =
-                                                    (it.workStartMinute - 30L).coerceAtLeast(0L)
-                                            )
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                ) {
-                                    Text("-30m")
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.updateDraft {
-                                            it.copy(
-                                                workStartMinute =
-                                                    (it.workStartMinute + 30L).coerceAtMost(1410L)
-                                            )
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                ) {
-                                    Text("+30m")
-                                }
+                        WorkTimeControl("工作开始", draft.workStartMinute) { delta ->
+                            viewModel.updateDraft {
+                                it.copy(workStartMinute = (it.workStartMinute + delta).coerceIn(0L, 1410L))
                             }
                         }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text =
-                                    "工作结束：${ShixuFormatters.formatMinuteOfDay(draft.workEndMinute)}",
-                                style =
-                                    MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.updateDraft {
-                                            it.copy(
-                                                workEndMinute =
-                                                    (it.workEndMinute - 30L).coerceAtLeast(60L)
-                                            )
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                ) {
-                                    Text("-30m")
-                                }
-                                OutlinedButton(
-                                    onClick = {
-                                        viewModel.updateDraft {
-                                            it.copy(
-                                                workEndMinute =
-                                                    (it.workEndMinute + 30L).coerceAtMost(1440L)
-                                            )
-                                        }
-                                    },
-                                    shape = CircleShape,
-                                ) {
-                                    Text("+30m")
-                                }
+                        WorkTimeControl("工作结束", draft.workEndMinute) { delta ->
+                            viewModel.updateDraft {
+                                it.copy(workEndMinute = (it.workEndMinute + delta).coerceIn(60L, 1440L))
                             }
                         }
 
@@ -370,13 +299,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
                             }
                         }
 
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
                                 "偏好专注时段 (${draft.preferredFocusWindows.size})",
+                                modifier = Modifier.align(Alignment.CenterVertically),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                             TextButton(onClick = viewModel::addDefaultFocusWindow) {
@@ -390,12 +319,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
                         }
 
                         draft.preferredFocusWindows.forEachIndexed { idx, win ->
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                             ) {
                                 Text(
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                     text =
                                         "${ShixuFormatters.formatMinuteOfDay(win.startMinute)} ~ ${
                                 ShixuFormatters.formatMinuteOfDay(win.endMinute)
@@ -700,4 +630,23 @@ private fun AccordionGlassSection(
         ) {
             sectionContent()
         }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WorkTimeControl(label: String, minute: Long, onAdjust: (Long) -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = "$label：${ShixuFormatters.formatMinuteOfDay(minute)}",
+            modifier = Modifier.align(Alignment.CenterVertically),
+            style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
+        )
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = { onAdjust(-30L) }, shape = CircleShape) { Text("-30m") }
+            OutlinedButton(onClick = { onAdjust(30L) }, shape = CircleShape) { Text("+30m") }
+        }
+    }
 }

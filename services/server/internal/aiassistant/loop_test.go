@@ -198,6 +198,17 @@ func TestPostgresAssistantProposalRevertedStateMachine(t *testing.T) {
 	}
 	for _, initial := range []string{"pending", "applied", "dismissed", "reverted"} {
 		message, proposal, resource := uuid.New(), uuid.New(), uuid.New()
+		if initial == "applied" {
+			start := time.Now().UTC().Truncate(time.Minute).Add(time.Hour)
+			item, _, e := svc.calendar.CreateWithKey(ctx, user, proposal.String(), api.CreateScheduleItemRequest{Title: "prior write", Category: api.CategoryRoutine, CognitiveLoad: api.LoadLow, Flexibility: api.FlexibilityFlexible, StartAt: start, EndAt: start.Add(time.Hour)})
+			if e != nil {
+				t.Fatal(e)
+			}
+			resource = item.ID
+			if _, e = pool.Exec(ctx, "UPDATE schedule_items SET status='cancelled' WHERE id=$1", resource); e != nil {
+				t.Fatal(e)
+			}
+		}
 		p := api.AssistantActionProposal{ID: proposal, Kind: "create_schedule", Status: initial, AppliedResourceID: &resource}
 		raw, _ := json.Marshal([]api.AssistantActionProposal{p})
 		if _, err = pool.Exec(ctx, `INSERT INTO ai_assistant_messages(id,session_id,user_id,role,content,action_proposals) VALUES($1,$2,$3,'assistant','test',$4)`, message, session.ID, user, raw); err != nil {

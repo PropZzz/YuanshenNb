@@ -149,7 +149,7 @@ fun MeetingWizardSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("尽量避开大家的专注时段", style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                        Text("尽量避开大家的专注时段", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
                         Switch(
                             checked = state.respectFocusShields,
                             onCheckedChange = { checked -> onUpdateWizard { it.copy(respectFocusShields = checked) } },
@@ -316,10 +316,9 @@ private fun GoldenWindowCard(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = "推荐 ${recommendation.rank} · ${ShixuFormatters.formatDateTime(recommendation.startAt, zoneId)}",
