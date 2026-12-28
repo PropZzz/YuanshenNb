@@ -161,3 +161,21 @@ it.each([
 ])("uses the agreed model and capabilities for the %s template", (label, model, supportsVision, supportsAudio) => {
   expect(providerPresets.find(preset => preset.label === label)?.config).toMatchObject({ model, supportsVision, supportsAudio });
 });
+
+it("normalizes pasted school addresses and preserves the protocol base",async()=>{
+  const { providerBase,cleanField,connectionHint }=await import("./provider-connection");
+  expect(providerBase("https\\://api.chat.csu.edu.cn/v1\u200b\u200b","openai_compat")).toBe("https://api.chat.csu.edu.cn/v1");
+  expect(providerBase("https://test.example/v1/chat/completions/","openai_compat")).toBe("https://test.example/v1");
+  expect(providerBase("https://test.example/v1beta/","gemini")).toBe("https://test.example");
+  expect(cleanField("  token\u00a0\u200b")).toBe("token");
+  expect(connectionHint("Provider rejected authentication")).toContain("401 或 403");
+  expect(providerPresets.find(item=>item.label.includes("中南大学"))?.config).toMatchObject({model:"GLM",providerKind:"openai_compat",baseUrl:"https://api.chat.csu.edu.cn/v1"});
+});
+it("requires a fresh key before testing an edited destination",async()=>{
+  mount(); await userEvent.click(await screen.findByRole("button",{name:"编辑 我的模型"}));
+  const url=screen.getByLabelText("服务地址");
+  await userEvent.clear(url);await userEvent.type(url,"https://other.example/v1");
+  await userEvent.click(screen.getByRole("button",{name:"测试连接"}));
+  expect(await screen.findByText(/重新输入对应密钥/)).toBeVisible();
+  expect(requests.some(r=>r.method==="POST")).toBe(false);
+});

@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, useState, type InputHTMLAttributes } from "react";
+import { useActiveOption } from "./reveal-option";
+import { useId, useRef, useState, type InputHTMLAttributes } from "react";
 import { Check } from "@/components/ui/reference-icons";
 import { FloatingMenu, useFloatingDismiss } from "./floating-menu";
 
@@ -11,7 +12,7 @@ export function ComboboxInput({ value, defaultValue = "", options, onValueChange
   const current = value ?? local, filtered = options.filter(option => option.toLowerCase().includes(current.toLowerCase()));
   const close = () => setOpen(false);
   useFloatingDismiss(open, input, panel, close);
-  useLayoutEffect(() => { if (open) panel.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "center" }); }, [open, active]);
+  useActiveOption(panel, open, active);
   function change(next: string) { if (value === undefined) setLocal(next); onValueChange?.(next); }
   function choose(index: number) { if (!filtered[index] || input.current?.matches(":disabled")) return; change(filtered[index]); close(); input.current?.focus({ preventScroll: true }); }
   const visible = open && filtered.length > 0 && !props.disabled;
@@ -34,7 +35,7 @@ export function ComboboxInput({ value, defaultValue = "", options, onValueChange
     <FloatingMenu open={visible} triggerRef={input} panelRef={panel} onClose={close} matchTriggerWidth id={`${id}-list`} role="listbox" label={props["aria-label"]}>
       <div className="ui-floating-list">{filtered.map((option, index) => <div key={option} id={`${id}-${index}`} role="option" aria-selected={option === current}
         data-index={index} data-highlighted={index === active} className="ui-floating-option" onMouseDown={event => event.preventDefault()}
-        onPointerMove={() => setActive(index)} onClick={event => { event.preventDefault(); event.stopPropagation(); choose(index); }}>
+        onClick={event => { event.preventDefault(); event.stopPropagation(); choose(index); }}>
         <span>{option}</span>{option === current && <Check size={14} aria-hidden="true" />}
       </div>)}</div>
     </FloatingMenu>

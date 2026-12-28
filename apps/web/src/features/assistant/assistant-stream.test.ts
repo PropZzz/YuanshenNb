@@ -12,6 +12,19 @@ function stream(text: string, fragmentSize = 1) {
 }
 
 describe("assistant SSE consumption", () => {
+  it("only services device turns with explicit consent and waits for the callback", async () => {
+    const request = 'event: device_request\ndata: {"id":"turn"}\n\n';
+    const input = request + frame("done", {response});
+    const signal = new AbortController().signal;
+    await expect(consumeAssistantStream(stream(input), signal, () => {})).rejects.toThrow();
+    const events:string[]=[];
+    await consumeAssistantStream(stream(input), signal, e=>events.push(e.type), async data=>{
+      await Promise.resolve();
+      events.push(JSON.parse(data).id);
+    });
+    expect(events).toEqual(["turn","done"]);
+    await expect(consumeAssistantStream(stream(input), signal, () => {}, async()=>{throw new Error("device failure");})).rejects.toThrow("device failure");
+  });
   it("decodes split UTF-8, CRLF, comments, multiline data and all six envelope fields", async () => {
     const events: StreamEvent[] = [];
     const trace = { name: "list_schedules", summary: "已查询", durationMs: 120, ok: true };

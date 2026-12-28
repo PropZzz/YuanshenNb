@@ -1,3 +1,4 @@
+import { cleanAddress, cleanField, connectionHint, providerBase } from "./provider-connection";
 import { Select } from "@/components/ui/select";
 import { useId, useState, type FormEvent } from "react";
 import type { ApiComponents } from "@/api/client";
@@ -18,6 +19,8 @@ export const providerPresets: { label: string; config: ProviderConfig }[] = [
   { label: "DeepSeek", config: { name: "我的 DeepSeek", providerKind: "openai_compat", baseUrl: "https://api.deepseek.com", model: "deepseek-chat", supportsVision: false, supportsAudio: false } },
   { label: "豆包 (火山方舟)", config: { name: "我的豆包", providerKind: "openai_compat", baseUrl: "https://ark.cn-beijing.volces.com/api/v3", model: "", supportsVision: false, supportsAudio: false } },
   { label: "自定义 OpenAI 兼容", config: { name: "自定义模型", providerKind: "openai_compat", baseUrl: "", model: "", supportsVision: false, supportsAudio: false } },
+  { label: "中南大学（GLM）", config: { name: "中南大学 · GLM", providerKind: "openai_compat", baseUrl: "https://api.chat.csu.edu.cn/v1", model: "GLM", supportsVision: false, supportsAudio: false } },
+  { label: "自定义 Gemini 原生", config: { name: "自定义 Gemini", providerKind: "gemini", baseUrl: "", model: "", supportsVision: false, supportsAudio: false } },
 ];
 
 export function AIProviderDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -47,11 +50,21 @@ function ProviderWorkspace() {
     setForm({ name: item.name, providerKind: item.providerKind, baseUrl: item.baseUrl, model: item.model, supportsVision: item.supportsVision, supportsAudio: item.supportsAudio, asrBaseUrl: item.asrBaseUrl, asrModel: item.asrModel });
   }
   function body(): ProviderConfig {
-    return { ...form, name: form.name.trim(), baseUrl: form.baseUrl.trim(), model: form.model.trim(), apiKey: form.apiKey?.trim() || undefined, asrApiKey: form.asrApiKey?.trim() || undefined };
+    return { ...form, name: form.name.trim(), baseUrl: providerBase(form.baseUrl, form.providerKind), model: cleanField(form.model), apiKey: cleanField(form.apiKey ?? "") || undefined, asrApiKey: cleanField(form.asrApiKey ?? "") || undefined };
+  }
+  function validate() {
+    const config = body();
+    if (!config.name || !config.model || !config.baseUrl) return "请先填写名称、服务地址和模型名称";
+    if (!editing && !config.apiKey) return "请填写 API Key";
+    if (config.apiKey && /\s|[\u200B-\u200D\u2060\uFEFF]/u.test(config.apiKey)) return "请只填写密钥本身，不含 Bearer 前缀、空格或换行";
+    if (!/^https?:\/\//i.test(config.baseUrl) || /[?#\\\s]/.test(config.baseUrl)) return "请填写完整服务地址，不要附加查询参数或密钥";
+    const original = providers.data?.items.find(item => item.id === editing);
+    if (original && !config.apiKey && (original.providerKind !== config.providerKind || providerBase(original.baseUrl,original.providerKind) !== config.baseUrl)) return "更换服务地址或协议时，请重新输入对应密钥";
+    return "";
   }
   function submit(event: FormEvent) {
     event.preventDefault(); setValidation("");
-    if (!editing && !form.apiKey?.trim()) { setValidation("请填写 API Key"); return; }
+    const error = validate(); if (error) { setValidation(error); return; }
     command.mutate({ kind: "save", id: editing, body: body() }, { onSuccess: () => { reset(providerPresets[0].config, false); setNotice("配置已加密保存"); } });
   }
   return <div className="assistant-provider-center">
@@ -79,20 +92,20 @@ function ProviderWorkspace() {
       <fieldset disabled={busy} className="assistant-form-fields assistant-provider-fields">
         <label className="field">配置名称<input required maxLength={100} value={form.name} onChange={event => patch({ name: event.target.value })} /></label>
         <label className="field">接口协议<Select variant="default" value={form.providerKind} onValueChange={value => patch({ providerKind: value as ProviderConfig["providerKind"] })} options={[{ value: "gemini", label: "Gemini 原生" }, { value: "openai_compat", label: "OpenAI 兼容" }]} /></label>
-        <label className="field assistant-provider-field-wide">服务地址<input required type="url" autoComplete="off" spellCheck={false} value={form.baseUrl} onChange={event => patch({ baseUrl: event.target.value })} /></label>
-        <label className="field assistant-provider-field-wide">模型名称或接入点 ID<input required maxLength={200} value={form.model} onChange={event => patch({ model: event.target.value })} /><small>示例可修改；豆包填写控制台中的模型或接入点 ID。</small></label>
+        <label className="field assistant-provider-field-wide">服务地址<input required type="url" autoComplete="off" spellCheck={false} value={form.baseUrl} onBlur={() => { const baseUrl = providerBase(form.baseUrl, form.providerKind); if (baseUrl !== form.baseUrl) patch({ baseUrl }); }} onChange={event => patch({ baseUrl: cleanAddress(event.target.value) })} /></label>
+        <label className="field assistant-provider-field-wide">模型名称或接入点 ID<input required maxLength={200} value={form.model} onChange={event => patch({ model: event.target.value })} /><small>{form.baseUrl === "https://api.chat.csu.edu.cn/v1" ? "学校接口可填 GLM、DeepSeek 或 Qwen，注意大小写。" : form.providerKind === "gemini" ? "使用 Gemini 原生 generateContent，服务地址无需追加 /v1beta。" : "使用 Chat Completions，保留服务商提供的版本路径，无需追加 /chat/completions。"}</small></label>
         <ProviderSecretField label="服务密钥（API Key）" value={form.apiKey ?? ""} visible={keyVisible} onToggle={() => setKeyVisible(value => !value)} placeholder={editing ? `${mask} · 留空保留原密钥` : "输入服务商密钥"} onChange={apiKey => patch({ apiKey })} />
         <div className="assistant-actions assistant-provider-field-wide assistant-provider-options"><label><input type="checkbox" checked={!!form.supportsVision} onChange={event => patch({ supportsVision: event.target.checked })} />支持图片</label><label><input type="checkbox" checked={!!form.supportsAudio} onChange={event => patch({ supportsAudio: event.target.checked })} />支持原生音频</label></div>
         <details className="assistant-provider-field-wide assistant-provider-asr"><summary>语音转文字服务（选填）</summary><div className="assistant-form-fields"><label className="field">语音服务地址<input type="url" autoComplete="off" value={form.asrBaseUrl ?? ""} onChange={event => patch({ asrBaseUrl: event.target.value })} /></label><label className="field">语音模型名称<input value={form.asrModel ?? ""} onChange={event => patch({ asrModel: event.target.value })} /></label><ProviderSecretField label="语音服务密钥" value={form.asrApiKey ?? ""} visible={asrKeyVisible} onToggle={() => setASRKeyVisible(value => !value)} placeholder={asrMask ? `${asrMask} · 留空保留` : "输入独立转写密钥"} onChange={asrApiKey => patch({ asrApiKey })} /></div></details>
         {!editing && <label className="assistant-provider-field-wide assistant-provider-options"><input type="checkbox" checked={!!form.activate} onChange={event => patch({ activate: event.target.checked })} />保存后立即启用</label>}
       </fieldset>
       {validation && <p role="alert" className="assistant-error">{validation}</p>}
-      <div className="assistant-actions"><Button variant="outline" pending={test.isPending} disabled={command.isPending} onClick={() => { if (!form.name || !form.baseUrl || !form.model) { setValidation("请先填写名称、服务地址和模型名称"); return; } test.mutate({ providerId: editing, config: body() }); }}>测试连接</Button><Button type="submit" variant="secondary" pending={command.isPending} disabled={test.isPending}>保存配置</Button></div>
+      <div className="assistant-actions"><Button variant="outline" pending={test.isPending} disabled={command.isPending} onClick={() => { const error = validate(); if (error) { setValidation(error); return; } test.mutate({ providerId: editing, config: body() }); }}>测试连接</Button><Button type="submit" variant="secondary" pending={command.isPending} disabled={test.isPending}>保存配置</Button></div>
     </form>}
-    {test.data && <p className={test.data.ok ? "assistant-provider-feedback" : "assistant-error"} role={test.data.ok ? "status" : "alert"}>{test.data.ok ? `连接成功 · ${test.data.latencyMs} ms · ${test.data.resolvedModel}` : `连接失败：${test.data.errorMessage}`}</p>}
+    {test.data && <p className={test.data.ok ? "assistant-provider-feedback" : "assistant-error"} role={test.data.ok ? "status" : "alert"}>{test.data.ok ? `连接成功 · ${test.data.latencyMs} ms · ${test.data.resolvedModel}` : `连接失败：${connectionHint(test.data.errorMessage)}`}</p>}
     {notice && <p role="status" className="assistant-provider-feedback">{notice}</p>}
     <InlineError error={command.error ?? test.error} />
-    <p className="assistant-muted">连接失败时，请检查密钥、模型名称和服务地址。</p>
+    <p className="assistant-muted">连接测试由时序服务器发起。仅限校园网或指定 IP 的服务可能无法连接。</p>
   </div>;
 }
 

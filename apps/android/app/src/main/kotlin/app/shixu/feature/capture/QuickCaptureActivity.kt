@@ -84,7 +84,7 @@ class QuickCaptureActivity : ComponentActivity() {
         get() = inputState.assistantMode
         set(value) { inputState.assistantMode = value }
     private fun activeKey(): String? = if (assistantMode) assistant.state.value.account?.key else vm?.state?.value?.session?.key
-    private fun activeCapabilities() = if (assistantMode) assistant.state.value.capabilities else vm?.state?.value?.capabilities
+    private fun activeCapabilities() = if (assistantMode) assistant.activeCapabilities(assistant.state.value) else vm?.state?.value?.capabilities
     private fun error(message: String) { if (assistantMode) assistant.reportError(message) else vm?.reportError(message) }
     private val inputState by lazy { ViewModelProvider(this)[CaptureActivityInput::class.java] }
     private var proxy: CaptureOverlayBridge.Request?

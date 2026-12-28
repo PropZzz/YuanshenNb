@@ -6,6 +6,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
+    // Portaled menus and dialogs must share the focus and scroll-lock registry.
+    dedupe: ["@radix-ui/react-focus-scope"],
     alias: {
       "@": fileURLToPath(new URL("./src", import.meta.url)),
     },

@@ -265,7 +265,8 @@ async function smoke(config) {
       const previous = { ...app };
       // Access JWTs encode second-resolution expiry; cross a second boundary
       // so an otherwise identical refresh is required to produce a new JWT.
-      await delay(1100 - Date.now() % 1000);
+      // Client and API clocks may cross second boundaries at different times.
+      await delay(1100);
       const result = await request('/api/v1/auth/refresh', { method: 'POST', body: { refreshToken: app.refreshToken } });
       remember(app, result);
       tokens(result.data);
@@ -279,7 +280,7 @@ async function smoke(config) {
       tokens(login.data);
       const webCookie = cookie(login), previous = { ...web };
       assert.notEqual(web.refreshToken, app.refreshToken, 'Web login must create an independent session');
-      await delay(1100 - Date.now() % 1000);
+      await delay(1100);
       const refreshed = await request('/api/v1/auth/refresh', { method: 'POST', cookie: webCookie });
       remember(web, refreshed);
       tokens(refreshed.data);

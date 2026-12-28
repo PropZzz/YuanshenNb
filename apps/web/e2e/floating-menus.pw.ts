@@ -38,6 +38,7 @@ for (const theme of ["light", "dark"] as const) for (const tone of ["gray", "jad
   const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
   await fixture(page, theme, tone, true); await page.emulateMedia({ colorScheme: theme });
   await page.goto("/calendar?day=2026-12-10&view=week");
+  await revealCalendarTools(page);
   const railToggle = page.getByRole("button", { name: "切换摘要与救援快照栏" });
   await expect(railToggle).toBeVisible();
   if (await railToggle.getAttribute("aria-pressed") === "false") await railToggle.click();
@@ -128,4 +129,100 @@ test("system accessibility preferences remove blur and movement and strengthen o
   expect(border.actual).toBe(border.expected);
   expect(await menu.evaluate(node => { const canvas = document.createElement("canvas"), context = canvas.getContext("2d")!; context.fillStyle = getComputedStyle(node).backgroundColor; context.fillRect(0, 0, 1, 1); return context.getImageData(0, 0, 1, 1).data[3]; })).toBe(255);
 });
+});
+
+test("settings timezone hover keeps scroll position and time fields have one focus ring",async({page})=>{
+  await fixture(page,"dark","jade",false);
+  await page.goto("/settings");
+  const time=page.getByLabel("工作开始",{exact:true});
+  await time.focus();
+  await expect(time).toHaveCSS("outline-style","none");
+  await expect(time.locator("..")).toHaveCSS("outline-style","solid");
+  const zone=page.getByRole("combobox",{name:"所在时区",exact:true});
+  await zone.click();
+  await zone.fill("");
+  await expect(zone).toHaveValue("");
+  const list=page.locator(".ui-floating-list");
+  await expect(list).toBeVisible();
+  await zone.press("ArrowDown");
+  await zone.press("End");
+  await expect(list.getByRole("option").last()).toBeInViewport();
+  const top=await list.evaluate(e=>e.scrollTop);
+  expect(top).toBeGreaterThan(0);
+  const box=(await list.boundingBox())!;
+  await page.mouse.move(box.x+50,box.y+32);
+  await page.mouse.move(box.x+50,box.y+64,{steps:6});
+  expect(await list.evaluate(e=>e.scrollTop)).toBe(top);
+  await zone.press("Home");
+  await expect(list.getByRole("option").first()).toBeInViewport();
+});
+
+test("direct chat keeps messages local to the provider across mode switches", async ({ page }) => {
+  await fixture(page, "light", "gray", false);
+  const leaks: string[] = [];
+  let calls = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).hostname === "api.chat.csu.edu.cn") return;
+    if (/dummy-local-key|local-only-question/.test(JSON.stringify([request.url(), request.headers(), request.postData()]))) {
+      leaks.push(request.method());
+    }
+  });
+  await page.route("https://api.chat.csu.edu.cn/**", route => {
+    calls++;
+    return route.fulfill({ status: 200, contentType: "text/event-stream",
+      body: 'data: {"choices":[{"delta":{"content":"模拟回答"}}]}\n\ndata: [DONE]\n\n' });
+  });
+  await page.goto("/calendar?day=2026-12-10");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("打开 AI 调度助手").click();
+  await button("本机直连").click();
+  const key = page.getByLabel("本机 API Key");
+  await key.fill("dummy-local-key");
+  await button("测试并连接").click();
+  await page.getByLabel("直连消息").fill("local-only-question");
+  await button("发送").click();
+  await expect(page.getByText("模拟回答", { exact: true })).toBeVisible();
+  await button("服务器").click();
+  await expect(page.getByText("模拟回答", { exact: true })).toHaveCount(0);
+  await button("本机直连").click();
+  await expect(page.getByText("模拟回答", { exact: true })).toBeVisible();
+  await button("清除本机密钥和对话").click();
+  await expect(key).toHaveValue("");
+  expect(calls).toBe(2);
+  expect(leaks).toEqual([]);
+});
+
+test("direct chat scheduling keeps credentials local and never retries on server", async ({ page }) => {
+  await fixture(page, "light", "gray", false);
+  const session = { id:"b1854406-b9fc-44f7-9a07-34367ff7a286", title:"日程验证", updatedAt:"2026-12-10T00:00:00Z" };
+  await page.route("**/assistant/sessions", r=>r.fulfill({json:{items:[session]}}));
+  const bodies: string[] = [];
+  await page.route("**/assistant/sessions/*/messages/stream", r=>{
+    bodies.push(r.request().postData() ?? "");
+    const frame = { id:session.id, stream:true, body:{messages:[],tools:[{type:"function"}]} };
+    return r.fulfill({contentType:"text/event-stream",body:"event: device_request\ndata: "+JSON.stringify(frame)+"\n\n"});
+  });
+  let tools = 0;
+  await page.route("https://api.chat.csu.edu.cn/**",r=>{
+    if(r.request().postDataJSON().tools){
+      tools++;
+      return r.fulfill({status:403,body:""});
+    }
+    return r.fulfill({contentType:"text/event-stream",body:'data: {"choices":[{"delta":{"content":"OK"}}]}\n\ndata: [DONE]\n\n'});
+  });
+  await page.goto("/calendar?day=2026-12-10");
+  const button = (name:string)=>page.getByRole("button",{name,exact:true});
+  await button("打开 AI 调度助手").click();
+  await button("本机直连").click();
+  await page.getByLabel("本机 API Key").fill("dummy-local-key");
+  await button("测试并连接").click();
+  await button("开启智能调度").click();
+  await page.getByLabel("给调度助手的消息").fill("查询日程");
+  await button("发送").click();
+  await expect(page.getByRole("dialog").getByText(/403/)).toBeVisible();
+  await expect(page.getByLabel("给调度助手的消息")).toHaveValue("查询日程");
+  expect(tools).toBe(1);
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).not.toContain("dummy-local-key");
+  expect(JSON.parse(bodies[0])).toMatchObject({directProtocol:"openai_compat",input:{text:"查询日程"}});
 });

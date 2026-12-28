@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -249,5 +250,56 @@ func TestProviderProbeRateLimit(t *testing.T) {
 	}
 	if _, err = manager.Test(context.Background(), user, request); !errors.Is(err, aicapture.ErrRateLimited) {
 		t.Fatalf("probe limit not enforced: %v", err)
+	}
+}
+
+func TestCustomProviderProtocolsAndSafeDiagnostics(t *testing.T) {
+	for _, kind := range []string{"openai_compat", "gemini"} {
+		t.Run(kind, func(t *testing.T) {
+			var status atomic.Int32
+			status.Store(200)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if kind == "gemini" {
+					if r.URL.Path != "/v1beta/models/test:generateContent" || r.Header.Get("x-goog-api-key") != "test-token" || r.Header.Get("Authorization") != "" {
+						t.Error("wrong Gemini protocol")
+					}
+				} else if r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer test-token" || r.Header.Get("x-goog-api-key") != "" {
+					t.Error("wrong OpenAI protocol")
+				}
+				if code := int(status.Load()); code != 200 {
+					w.WriteHeader(code)
+					io.WriteString(w, "test-token")
+					return
+				}
+				io.WriteString(w, "{\"choices\":[{}],\"candidates\":[{}]}")
+			}))
+			defer server.Close()
+			manager, err := NewProviderManager(nil, config.Config{AIAllowPrivateURLs: true}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := "/v1/chat/completions/"
+			if kind == "gemini" {
+				path = "/v1beta/"
+			}
+			form := api.AIProviderConfigRequest{Name: "Custom", ProviderKind: kind, BaseURL: server.URL + path + "\u200b", Model: "test\u200b", APIKey: "test-token\u00a0\u200b"}
+			user := uuid.New()
+			for _, code := range []int{200, 401, 403, 404} {
+				status.Store(int32(code))
+				out, err := manager.Test(context.Background(), user, api.AIProviderTestRequest{Config: &form})
+				if err != nil || out.OK != (code == 200) || strings.Contains(out.ErrorMessage, "test-token") || (code != 200 && !strings.Contains(out.ErrorMessage, strconv.Itoa(code))) {
+					t.Fatalf("status %d: %+v %v", code, out, err)
+				}
+			}
+			saved, err := manager.prepare(form, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			form.BaseURL = "https://different.example.com"
+			form.APIKey = ""
+			if _, err = manager.prepare(form, &saved); !errors.Is(err, ErrValidation) {
+				t.Fatal("old key must not follow a new destination")
+			}
+		})
 	}
 }

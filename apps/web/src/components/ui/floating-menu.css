@@ -28,7 +28,8 @@
   box-shadow: var(--rc-menu-shadow);
   overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; pointer-events: auto;
 }
-.ui-floating-list { max-height: min(280px, 42dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.ui-floating-menu[role="listbox"] { display: flex; flex-direction: column; overflow: hidden; }
+.ui-floating-list { position: relative; min-height: 0; max-height: min(280px, 42dvh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .ui-floating-option, .ui-floating-menu [role="menuitem"], .ui-floating-menu [role="menuitemradio"] {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px;
   padding: 7px 10px; border-radius: 9px; cursor: pointer; text-align: left;

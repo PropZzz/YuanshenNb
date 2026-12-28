@@ -214,3 +214,15 @@
 .assistant-quick-setup summary { color:var(--rc-on-surface-variant); font-size:12px; cursor:pointer; }
 .assistant-recovery { display:grid; gap:6px; justify-items:start; }
 @media (prefers-reduced-motion:reduce) { .assistant-composer textarea { transition:none; } }
+
+.chat-mode { display:flex; flex:none; gap:4px; padding:4px; border-radius:13px; background:var(--rc-detail-inset); margin-bottom:10px }
+.chat-mode button { flex:1; border-radius:10px; min-height:36px; color:var(--rc-on-surface-variant); font-size:13px }
+.chat-mode button[aria-pressed=true] { background:var(--rc-porcelain); color:var(--rc-detail-accent); box-shadow:0 1px 4px #09292516; font-weight:650 }
+.direct-form,.direct-footer { display:grid; gap:12px; min-width:0; padding:0; border:none }
+.direct-form small { color:var(--rc-on-surface-variant); line-height:1.6 }
+.direct-footer { padding:10px 0 14px; border-top:1px solid var(--rc-outline-variant) }
+.direct-footer textarea { resize:none; padding:10px 12px; border-radius:12px; background:var(--rc-detail-inset); color:inherit }
+.direct-log article { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.65 }
+.direct-log article[data-role=user] { align-self:flex-end; max-width:90%; background:var(--rc-detail-selected); border-radius:14px; padding:10px 14px }
+.direct-log .assistant-actions,.direct-footer .assistant-actions { justify-content:space-between }
+.direct-log { gap:14px; padding-block:6px 14px }

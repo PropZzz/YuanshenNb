@@ -78,12 +78,22 @@ for (const theme of ["light", "dark"] as const) {
 
     await visit(page, "/calendar");
     await assertVisualRefinement(page, "/calendar", theme, { guest: true });
-    await page.locator(".calendar-toolbar-actions").getByRole("button", { name: "新增日程", exact: true }).click();
+    await page.getByRole("region", { name: "日历控制栏" }).getByRole("button", { name: "新增日程", exact: true }).click();
     const create = page.getByRole("dialog", { name: "新增日程", exact: true });
     await expect(create).toHaveAttribute("data-motion-state", "open");
     await page.keyboard.press("Escape"); await expect(create).toHaveCount(0);
     for (const view of ["周视图", "月视图", "甘特视图", "日视图"]) {
-      await page.getByRole("button", { name: view, exact: true }).click(); await fits(page);
+      const toolbar = page.getByRole("region", { name: "日历控制栏" });
+      if (page.viewportSize()!.width <= 600) {
+        const select = toolbar.getByRole("combobox", { name: "切换日历视图" });
+        await select.click();
+        await page.getByRole("option", { name: view, exact: true }).click();
+        await expect(select).toHaveText(view);
+      } else {
+        await toolbar.getByRole("button", { name: view, exact: true }).click();
+      }
+      await expect(toolbar).toHaveAttribute("data-view", ({周视图:"week",月视图:"month",甘特视图:"gantt",日视图:"day"} as Record<string,string>)[view]);
+      await fits(page);
     }
     const calendarEvent = page.locator(".map-event").first();
     for (const key of ["Delete", "Backspace"]) {

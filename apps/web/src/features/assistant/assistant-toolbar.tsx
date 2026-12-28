@@ -7,8 +7,8 @@ import { AssistantPopover } from "./assistant-popover";
 import { useAIProviders, useProviderCommand, useRenameAssistantSession } from "./queries";
 import { relativeSessionTime } from "./experience";
 
-export function AssistantToolbar({ id, sessions, capabilities, timezone, busy, onSelect, onNew, onDelete, onSettings, onRefresh }: {
-  id: string; sessions: ApiComponents["AssistantSessionDTO"][]; capabilities?: ApiComponents["AICaptureCapabilitiesResponse"]; timezone: string; busy: boolean;
+export function AssistantToolbar({ deviceModel, id, sessions, capabilities, timezone, busy, onSelect, onNew, onDelete, onSettings, onRefresh }: {
+  deviceModel?:string; id: string; sessions: ApiComponents["AssistantSessionDTO"][]; capabilities?: ApiComponents["AICaptureCapabilitiesResponse"]; timezone: string; busy: boolean;
   onSelect: (id: string) => void; onNew: () => void; onDelete: (id: string) => void; onSettings: () => void; onRefresh: () => void;
 }) {
   const providers = useAIProviders(), command = useProviderCommand(), rename = useRenameAssistantSession();
@@ -41,14 +41,14 @@ export function AssistantToolbar({ id, sessions, capabilities, timezone, busy, o
         <Button variant="ghost" size="icon" aria-label="新建对话" disabled={busy} onClick={onNew}><Plus size={17} /></Button>
       </div>
       <div className="assistant-toolbar-options">
-        <AssistantPopover label="AI API 设置" className="assistant-model-menu" disabled={busy || command.isPending} trigger={<><i data-ready={capabilities?.enabled} aria-hidden="true" /><span>{modelName}</span></>}>{close => <>
+        {deviceModel ? <Button variant="ghost" size="sm" disabled={busy} onClick={onSettings} title={deviceModel}>偏好设置</Button> : <AssistantPopover label="AI API 设置" className="assistant-model-menu" disabled={busy || command.isPending} trigger={<><i data-ready={capabilities?.enabled} aria-hidden="true" /><span>{modelName}</span></>}>{close => <>
           {providers.isPending && <p role="status" className="assistant-muted">正在读取模型…</p>}
           {providers.isError && <><p role="alert" className="assistant-error">模型列表暂时没加载出来</p><Button role="menuitem" variant="ghost" onClick={() => void providers.refetch()}>重新读取模型</Button></>}
           {providers.data?.items.map(provider => <Button key={provider.id} variant="ghost" role="menuitemradio" aria-checked={provider.isActive} onClick={() => command.mutate({ kind: "activate", id: provider.id }, { onSuccess: close })}><span>{provider.name}<small>{provider.supportsVision && "图文 "}{(provider.supportsAudio || !!provider.asrApiKeyMask) && "语音"}{!provider.supportsVision && !provider.supportsAudio && !provider.asrApiKeyMask && "文本"}</small></span>{provider.isActive && <Check size={14} />}</Button>)}
           <Button variant="ghost" role="menuitemradio" aria-checked={providers.data?.configSource === "system_default"} disabled={!providers.data?.systemDefaultAvailable} onClick={() => command.mutate({ kind: "system" }, { onSuccess: close })}><span>系统默认{providers.data && !providers.data.systemDefaultAvailable && <small>暂未提供</small>}</span>{providers.data?.configSource === "system_default" && <Check size={14} />}</Button>
           {command.error && <p role="alert" className="assistant-error">{errorMessage(command.error)}</p>}
           <Button role="menuitem" variant="ghost" className="assistant-menu-manage" onClick={() => { close(); onSettings(); }}>管理全部 API 与习惯设置…</Button>
-        </>}</AssistantPopover>
+        </>}</AssistantPopover>}
         <Button variant="ghost" size="icon" aria-label="刷新对话" disabled={busy} onClick={onRefresh}><RefreshCw size={15} /></Button>
       </div>
     </div>

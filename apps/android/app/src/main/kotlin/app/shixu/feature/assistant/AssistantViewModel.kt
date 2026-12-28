@@ -41,6 +41,8 @@ data class AssistantState(
     val text: String = "",
     val media: List<CaptureMedia> = emptyList(),
     val loading: Boolean = true,
+    val direct: Boolean = false,
+    val scheduling: Boolean = false,
     val sending: Boolean = false,
     val executing: UUID? = null,
     val batch: AssistantBatchProgress? = null,
@@ -71,6 +73,21 @@ data class AssistantState(
 class AssistantViewModel @Inject constructor(private val repository: AssistantDataSource, private val receipts: ActionReceiptStore, private val calendarBridge: AssistantCalendarBridge = AssistantCalendarBridge()) : ViewModel() {
     private val mutableState = MutableStateFlow(AssistantState())
     val state = mutableState.asStateFlow()
+    internal var localChat = DirectSession()
+        private set
+    fun scheduleDirect(enabled: Boolean) {
+        if (!state.value.direct || busy || localChat.job != null || enabled && (localChat.key.isBlank() || localChat.editing)) return
+        mutableState.update { it.copy(scheduling = enabled) }
+    }
+    fun activeCapabilities(snapshot: AssistantState) = if (snapshot.direct && snapshot.scheduling)
+        AICaptureCapabilitiesResponse(AICaptureCapabilitiesResponse.ConfigSource.none, true, 3, 4194304, 60, 4194304,
+            if (localChat.gemini) AICaptureCapabilitiesResponse.Provider.gemini else AICaptureCapabilitiesResponse.Provider.openai_compat,
+            if (localChat.gemini) listOf("audio/mp4", "audio/m4a", "audio/wav", "audio/mpeg") else listOf("audio/wav", "audio/mpeg"),
+            true, true, true, false, activeProfileName = localChat.model)
+        else snapshot.capabilities
+    fun switchConnection(direct: Boolean) {
+        if (!busy && localChat.job == null) mutableState.update { it.copy(direct = direct) }
+    }
     private var operation: Job? = null
     private var providerOperation: Job? = null
     private var preferencesOperation: Job? = null
@@ -87,6 +104,10 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     private val busy get() = state.value.sending || state.value.executing != null || state.value.batch?.running == true || state.value.recording || state.value.providerBusy
     fun setRecording(recording: Boolean) { mutableState.update { it.copy(recording = recording) } }
     fun configure(context: AssistantUIContext?, initialPrompt: String? = null, autoSend: Boolean = false) {
+        if (state.value.direct && !state.value.scheduling) {
+            if (localChat.draft.isEmpty()) localChat.draft = initialPrompt.orEmpty().take(12000)
+            return
+        }
         if (busy || state.value.loading || state.value.account == null) return
         mutableState.update { it.copy(uiContext = context, text = initialPrompt?.take(12000) ?: it.text) }
         if (autoSend && !initialPrompt.isNullOrBlank()) send()
@@ -110,12 +131,14 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
             else mutableState.update { it.copy(loading = false, error = result.failureMessage()) }
         }
     }
-    fun sendPrompt(text: String) { if (!busy && !state.value.loading && state.value.capabilities?.enabled == true) { setText(text); send() } }
+    fun sendPrompt(text: String) { if (!busy && !state.value.loading && activeCapabilities(state.value)?.enabled == true) { setText(text); send() } }
     init {
         viewModelScope.launch { repository.accounts.distinctUntilChanged().collect { account ->
             if (state.value.account?.key != account?.key || state.value.loading) {
                 operation?.cancel(); providerOperation?.cancel(); actionOperation?.cancel(); workspaceObservation?.cancel(); remoteRefresh?.cancel(); preferencesOperation?.cancel(); renameOperation?.cancel()
                 pendingSessions = false; pendingProviders = false; pendingPreferences = false; remotePreferencesInFlight = false; pendingMessages.clear()
+                localChat.clear()
+                localChat = DirectSession()
                 mutableState.value = AssistantState(account = account, loading = account != null)
                 if (account != null) {
                     workspaceObservation = viewModelScope.launch { repository.workspaceNames.collect { names -> if (state.value.account?.key == account.key) mutableState.update { it.copy(workspaceNames = names) } } }
@@ -322,9 +345,11 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
     }
     fun removeMedia(index: Int) { if (!busy) mutableState.update { it.copy(media = it.media.filterIndexed { idx, _ -> idx != index }) } }
     fun send() {
+        if (state.value.direct && !state.value.scheduling) return
         val snapshot = state.value
         val account = snapshot.account ?: return
-        val caps = snapshot.capabilities
+        val caps = activeCapabilities(snapshot)
+        val device = if (snapshot.direct) DeviceModel(localChat.base, localChat.model, localChat.key, localChat.gemini) else null
         if (busy || snapshot.loading) return
         if (caps?.enabled != true) { reportError("请先完成助手设置，或改用手动新建日程"); return }
         if (snapshot.text.isBlank() && snapshot.media.isEmpty()) return
@@ -346,7 +371,8 @@ class AssistantViewModel @Inject constructor(private val repository: AssistantDa
                 val request = AssistantSendMessageRequest(clientNow = OffsetDateTime.now(account.zone), timezone = account.zone.id, text = snapshot.text,
                     attachments = snapshot.media.map { CaptureAttachment(it.dataBase64, CaptureAttachment.Kind.entries.first { e -> e.value == it.kind }, CaptureAttachment.MimeType.entries.first { e -> e.value == it.mimeType }) }, uiContext = snapshot.uiContext)
                 var completed = false
-                repository.streamMessage(id, request).collect { event ->
+                val events = if (device == null) repository.streamMessage(id, request) else repository.streamDevice(id, request, device)
+                events.collect { event ->
                     if (!current(account.key, id) || state.value.pendingTurn?.id != pending.id || completed) return@collect
                     val payload = event.payload
                     when (event.type) {

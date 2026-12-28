@@ -16,7 +16,7 @@ function useDesktopDock() {
   return desktop;
 }
 
-export function AssistantSurface({ children, footer, onClose, returnFocusTo }: { children: ReactNode; footer?: ReactNode; onClose: () => void; returnFocusTo?: HTMLElement | null }) {
+export function AssistantSurface({ children, footer, onClose, returnFocusTo, direct }: { direct?: boolean; children: ReactNode; footer?: ReactNode; onClose: () => void; returnFocusTo?: HTMLElement | null }) {
   const desktop = useDesktopDock(), [wide, setWide] = useState(false);
   const opener = useRef(returnFocusTo ?? document.activeElement as HTMLElement | null);
   return <DialogPrimitive.Root open modal={!desktop} onOpenChange={open => { if (!open) onClose(); }}>
@@ -29,7 +29,7 @@ export function AssistantSurface({ children, footer, onClose, returnFocusTo }: {
           if (document.querySelector('[role="dialog"]:not([data-motion-state="closing"]):not([data-motion-state="closed"])')) { event.preventDefault(); return; }
           if (opener.current?.isConnected) { event.preventDefault(); opener.current.focus({ preventScroll: true }); }
         }}>
-        <header className="assistant-panel-heading"><div><DialogPrimitive.Title>AI 调度助手</DialogPrimitive.Title><DialogPrimitive.Description>查日程、看精力，确认后再执行</DialogPrimitive.Description></div><div className="assistant-actions">
+        <header className="assistant-panel-heading"><div><DialogPrimitive.Title>AI 调度助手</DialogPrimitive.Title><DialogPrimitive.Description>{direct?"本机直连 · 独立文字对话":"查日程、看精力，确认后再执行"}</DialogPrimitive.Description></div><div className="assistant-actions">
           {desktop && <Button variant="ghost" size="icon" aria-label={wide ? "切换侧栏" : "切换宽屏"} title={wide ? "侧栏 · 430px" : "宽屏 · 760px"} onClick={() => setWide(value => !value)}>{wide ? <Minimize2 size={17} /> : <Maximize2 size={17} />}</Button>}
           <Button variant="ghost" size="icon" aria-label="关闭调度助手" onClick={onClose}><X size={19} /></Button>
         </div></header>
