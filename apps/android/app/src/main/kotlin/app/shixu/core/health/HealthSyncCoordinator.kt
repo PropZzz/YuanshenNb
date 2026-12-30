@@ -3,16 +3,11 @@ package app.shixu.core.health
 import app.shixu.core.datastore.SyncPreferencesStore
 import app.shixu.core.network.ShixuJson
 import app.shixu.core.network.TokenStore
-import app.shixu.core.network.generated.models.EnergyTodayResponse
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
@@ -56,8 +51,6 @@ class HealthSyncCoordinator @Inject constructor(
     private val _lastSyncReport = MutableStateFlow<HealthSyncReport?>(null)
     val lastSyncReport: StateFlow<HealthSyncReport?> = _lastSyncReport.asStateFlow()
 
-    private val _latestSyncedEnergy = MutableSharedFlow<EnergyTodayResponse>(extraBufferCapacity = 4)
-    val latestSyncedEnergy: SharedFlow<EnergyTodayResponse> = _latestSyncedEnergy.asSharedFlow()
 
     suspend fun onPermissionsUpdated() {
         // 当用户新授予缺失的 Health Connect 权限后，清除旧 token 以便下次同步自动补拉对应类型 14 天基线
@@ -201,10 +194,6 @@ class HealthSyncCoordinator @Inject constructor(
             BiometricFlushResult.Unauthenticated
         }
 
-        if (flushResult is BiometricFlushResult.Success && flushResult.latestEnergy != null) {
-            syncPreferencesStore.saveCachedEnergyJson(ShixuJson.json.encodeToString(flushResult.latestEnergy))
-            _latestSyncedEnergy.tryEmit(flushResult.latestEnergy)
-        }
 
         val pendingQueueCount = uploadQueue.pendingCount()
         val summary = buildSyncSummary(

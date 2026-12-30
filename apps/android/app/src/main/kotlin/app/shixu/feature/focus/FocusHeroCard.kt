@@ -54,7 +54,7 @@ internal fun FocusHeroCard(
     val glass = LocalShixuGlassTokens.current
     val semantic = LocalShixuSemanticColors.current
     val reducedMotion = rememberReducedMotion()
-    val active = timer.isRunning || timer.progress > 0f
+    val active = timer.hasSession || timer.finished
     val start by
         animateColorAsState(
             if (active) glass.heroGradientStart else glass.glassFill,
@@ -207,7 +207,7 @@ internal fun FocusHeroCard(
                                     )
                             )
                             Text(
-                                if (timer.isRunning) "专注中" else "已暂停",
+                                when { timer.isRunning -> "专注中"; timer.finished -> "计时结束"; else -> "已暂停" },
                                 style = MaterialTheme.typography.labelMedium,
                             )
                         }
@@ -543,7 +543,7 @@ internal fun FocusActionRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val glass = LocalShixuGlassTokens.current
-    val active = timer.isRunning || timer.progress > 0f
+    val active = timer.hasSession || timer.finished
     if (active) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
@@ -563,7 +563,7 @@ internal fun FocusActionRow(
                 )
                 Spacer(Modifier.width(7.dp))
                 Text(
-                    if (timer.isRunning) "暂停" else "继续",
+                    when { timer.isRunning -> "暂停"; timer.finished -> "重新开始"; else -> "继续" },
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     softWrap = false,

@@ -2,3 +2,15 @@
 @media(max-width:1100px){.settings-account-card,.settings-detail-grid{grid-template-columns:minmax(0,1fr);gap:0}.settings-detail-grid{gap:18px}.settings-account-form,.settings-theme-section{padding-left:21px;padding-right:21px}.settings-theme-section{border-left:0;border-top:1px solid var(--rc-line)}.settings-passport{padding:23px 21px;flex-wrap:wrap}.settings-rhythm-card,.settings-workspaces-card{padding:20px}.settings-account-card>*,.settings-detail-grid>*,.settings-theme-options>*,.settings-chronotype>div>*{min-width:0}.settings-chronotype>div{gap:6px}.settings-chronotype label{padding:13px 5px}.settings-chronotype small{font-size:12px}.settings-focus-window{flex-wrap:wrap;gap:6px}.settings-focus-window>.field{flex:1 1 110px}.settings-focus-window>.button{min-height:36px}}
 @media(max-width:779px){.settings-page{gap:20px}.settings-account-card,.settings-detail-grid{grid-template-columns:1fr;gap:18px}.settings-account-card{gap:0}.settings-passport h2{font-size:22px}.settings-avatar{height:56px;width:56px;font-size:25px}.settings-account-form{padding:21px}.settings-account-form .form-grid{grid-template-columns:1fr}.settings-theme-section{padding:20px 21px;border-left:0;border-top:1px solid var(--rc-line)}.settings-rhythm-card,.settings-workspaces-card{padding:20px}.settings-focus-windows .settings-label-row{flex-wrap:wrap}.settings-chronotype label{padding:14px 6px}.settings-chronotype small{font-size:12px}.settings-buffer-field small{line-height:1.8}.settings-rhythm-form>.form-actions .button{margin-left:auto}.settings-theme-preview{height:53px}.settings-account-actions,.settings-rhythm-form>.form-actions{flex-wrap:wrap}}
 @media(max-width:420px){.settings-theme-options,.settings-chronotype>div{grid-template-columns:minmax(0,1fr)}.settings-buffer-field>div{flex-wrap:wrap}}
+
+.settings-heading { display: contents; }
+@media (min-width: 1280px) {
+  .settings-page .settings-heading { display: flex; align-items: center; gap: 20px; }
+  .settings-heading .settings-intro { display: contents; }
+  .settings-heading .settings-intro > div { margin-right: auto; }
+  .settings-heading .settings-jumps { display: flex; gap: 4px; }
+  .settings-heading .settings-jumps a { display: flex; align-items: center; padding: 0 14px; min-height: 40px; color: var(--rc-primary); font-size: 14px; font-weight: 600; border-radius: 10px; }
+  .settings-heading .settings-jumps a:is(:hover,:focus-visible) { background: var(--rc-surface-container-lowest); }
+  .settings-page article[id] { scroll-margin-top: 88px; }
+  .settings-page article[id]:focus-visible { outline: 2px solid var(--rc-primary); outline-offset: 3px; }
+}

@@ -194,7 +194,12 @@ internal fun SelectedDayAgendaHeader(state: CalendarUiState, onOpenDay: (LocalDa
             )
             val count = state.dayItems.size
             Text(
-                text = "共 $count 项安排",
+                text = when {
+                    state.isLoading -> "正在更新日程…"
+                    !state.hasCompleteRange || state.rangeError != null ->
+                        if (count == 0) "当日安排尚未确认" else "本地显示 $count 项，尚未同步"
+                    else -> "共 $count 项安排"
+                },
                 style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

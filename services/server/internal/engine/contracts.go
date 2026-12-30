@@ -633,9 +633,8 @@ func LocalDayWindowUTC(localDay, timezone string) (dayStartUTC, nextDayStartUTC 
 	if err != nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("invalid timezone %q: %w", timezone, err)
 	}
-	dayStartLocal := time.Date(parsed.Year(), parsed.Month(), parsed.Day(), 0, 0, 0, 0, loc)
-	nextDayLocal := dayStartLocal.AddDate(0, 0, 1)
-	return dayStartLocal.UTC(), nextDayLocal.UTC(), nil
+	return StartOfLocalDay(parsed, loc), StartOfLocalDay(parsed.AddDate(0, 0, 1), loc), nil
+
 }
 
 // RescueWindowUTC 计算 48 小时救援乐观锁与搜索影响窗口 [dayStartUTC, dayStartUTC + 48h)。
@@ -681,4 +680,25 @@ func ComputeBaselineVersion(localDay string, items []ScheduleItemSnapshot) strin
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:])[:16]
+}
+
+// StartOfLocalDay takes a civil date parsed in UTC. Midnight can be skipped or repeated. Find the first instant in the civil
+// date, independently for each bound, without adding 24 hours to an instant.
+func StartOfLocalDay(day time.Time, loc *time.Location) time.Time {
+	at := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, loc)
+	target := day.Format(time.DateOnly)
+	before := func(t time.Time) bool { return t.In(loc).Format(time.DateOnly) < target }
+	if !before(at) && before(at.Add(-time.Second)) {
+		return at.UTC()
+	}
+	lo, hi := day.Unix()-36*3600, day.Unix()+36*3600
+	for hi-lo > 1 {
+		mid := lo + (hi-lo)/2
+		if before(time.Unix(mid, 0)) {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return time.Unix(hi, 0).UTC()
 }

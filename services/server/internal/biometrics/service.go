@@ -95,7 +95,7 @@ func LoadInput(ctx context.Context, q schedule.Querier, id uuid.UUID, day string
 		until = end
 	}
 	since := start.AddDate(0, 0, -14)
-	rows, err := q.Query(ctx, "SELECT source_type,metric_type,recorded_at,end_at,numeric_value,unit,metadata,external_id FROM biometric_samples WHERE user_id=$1 AND recorded_at>=$2 AND recorded_at<=$3 ORDER BY recorded_at,external_id", id, since, until)
+	rows, err := q.Query(ctx, "SELECT source_type,metric_type,recorded_at,end_at,numeric_value,unit,metadata,external_id FROM biometric_samples WHERE user_id=$1 AND recorded_at>=$2 AND recorded_at<=$3 AND recorded_at<$4 ORDER BY recorded_at,external_id", id, since, until, end)
 	if err != nil {
 		return engine.EnergyComputeInput{}, err
 	}
@@ -144,7 +144,7 @@ func LoadInput(ctx context.Context, q schedule.Querier, id uuid.UUID, day string
 		return engine.EnergyComputeInput{}, err
 	}
 	moodSince := start.Add(-12 * time.Hour)
-	moodRows, err := q.Query(ctx, "SELECT id,emotion,kind,recorded_at FROM mood_entries WHERE user_id=$1 AND recorded_at>=$2 AND recorded_at<=$3 ORDER BY recorded_at,id", id, moodSince, until)
+	moodRows, err := q.Query(ctx, "SELECT id,emotion,kind,recorded_at FROM mood_entries WHERE user_id=$1 AND recorded_at>=$2 AND recorded_at<=$3 AND recorded_at<$4 ORDER BY recorded_at,id", id, moodSince, until, end)
 	if err != nil {
 		return engine.EnergyComputeInput{}, err
 	}

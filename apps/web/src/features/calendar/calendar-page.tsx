@@ -327,7 +327,11 @@ export function CalendarPage() {
       )}
 
 
-      {energy.data?.overloadAlert && <div className="overload-banner" role="status"><ShieldCheck size={16} /><span>{energy.data.overloadAlert.message}</span><Button variant="ghost" size="sm" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对这天的精力过载和日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: day }, { activeRoute: "/calendar", focusedDay: day })}>让 AI 帮我减负重排</Button></div>}
+      {energy.isError && <div className="calendar-energy-retry">
+        <span role="status">{energy.data ? "精力更新失败，当前显示上次的预测。" : "所选日期的精力预测暂不可用。"}</span>
+        <Button variant="outline" disabled={energy.isFetching} onClick={() => void energy.refetch()}>重试精力预测</Button>
+      </div>}
+      {!energy.isError && energy.data?.overloadAlert && <div className="overload-banner" role="status"><ShieldCheck size={16} /><span>{energy.data.overloadAlert.message}</span><Button variant="ghost" size="sm" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对这天的精力过载和日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: day }, { activeRoute: "/calendar", focusedDay: day })}>让 AI 帮我减负重排</Button></div>}
 
       <div className="calendar-workspace" data-rail-open={railOpen}>
         <RescuePanel

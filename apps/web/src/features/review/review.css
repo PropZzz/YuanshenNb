@@ -3,3 +3,18 @@
 .wearable-sync-channel{min-width:0}.wearable-sync-channel.is-embedded{border-top:1px solid var(--rc-line);padding-top:20px}.wearable-sync-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.wearable-sync-heading h2,.wearable-sync-heading h3{font-size:14px;line-height:1.6}.wearable-source-badge{display:inline-flex;max-width:100%;padding:6px 10px;border-radius:100px;font-size:12px;line-height:1.6;color:var(--rc-on-surface-variant);background:var(--rc-surface-container)}.wearable-source-badge.source-health_connect,.wearable-source-badge.source-ble_gatt{color:var(--rc-energy-peak);background:var(--rc-energy-peak-bg)}.wearable-sync-details{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 24px;margin-top:20px}.wearable-sync-details>div{min-width:0}.wearable-sync-details dt{font-size:12px;line-height:1.8;color:var(--rc-on-surface-variant);margin-bottom:5px}.wearable-sync-details dd{display:grid;gap:5px;font-size:12px;line-height:1.7;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.wearable-sync-details dd strong{font-weight:600}.wearable-sync-details small{font-size:12px;color:var(--rc-on-surface-variant)}.wearable-sync-period,.wearable-sync-boundary{font-size:12px;line-height:1.9;color:var(--rc-on-surface-variant);margin-top:18px;overflow-wrap:anywhere}.wearable-sync-boundary{border-top:1px solid var(--rc-line);padding-top:14px}.is-embedded .wearable-sync-details{grid-template-columns:repeat(2,minmax(0,1fr))}
 @media(max-width:780px){.wearable-sync-details{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 14px}.wearable-sync-heading h2,.wearable-sync-heading h3{font-size:13px}}
 @media(max-width:380px){.wearable-sync-details,.is-embedded .wearable-sync-details{grid-template-columns:minmax(0,1fr)}}
+
+.review-insights { display: contents; }
+@media (min-width: 1360px) {
+  .legacy-review .review-insights {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .legacy-review .review-insights > .legacy-review-charts[data-adjusted] { display: contents; }
+  .legacy-review .review-insights .review-energy-trend[data-samples="few"] > svg { max-height: 248px; }
+  .review-insights .legacy-attribution { grid-column: 1 / -1; }
+  .review-insights .legacy-workload-breakdown { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .review-insights [data-adjusted="true"] .legacy-attribution { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .review-insights .legacy-attribution > :is(.legacy-section-heading, p) { grid-column: 1 / -1; }
+}

@@ -1,8 +1,9 @@
+import { createLocalId } from "@/features/legacy/local-id";
 import { ClockChoice, useScheduleClock } from "./schedule-clock";
 import { isProblemCode } from "@/api/errors";
 import { useRemoveSchedule } from "./recent-removals";
 import { AuthModal } from "@/features/auth/auth-page";
-import { useEffect, useId, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
   AlarmClock,
@@ -115,6 +116,45 @@ export function ScheduleEditor({
 }) {
   // Keep the form, the edited version and its display zone together across refetches.
   const [item] = useState(sourceItem);
+  const [formNode,setFormNode] = useState<HTMLFormElement | null>(null);
+  useEffect(() => {
+    const panel = formNode?.closest<HTMLElement>(".schedule-editor-drawer");
+    const viewport = window.visualViewport;
+    if (!open || !panel || !viewport) return;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      const inset = Math.max(0,window.innerHeight - viewport.height - viewport.offsetTop);
+      if (window.innerWidth > 600 || viewport.scale !== 1 || window.innerHeight - viewport.height < 80) {
+        panel.style.removeProperty("--panel-bottom");
+        panel.style.removeProperty("--panel-height");
+        return;
+      }
+      panel.style.setProperty("--panel-bottom", `${inset + 8}px`);
+      panel.style.setProperty("--panel-height", `${Math.max(0,viewport.height - 16)}px`);
+      frame = requestAnimationFrame(() => {
+        const body = panel.querySelector<HTMLElement>(".dialog-body");
+        const field = document.activeElement;
+        if (!body || !(field instanceof HTMLElement) || !body.contains(field)) return;
+        const visible = body.getBoundingClientRect(), rect = field.getBoundingClientRect();
+        if (rect.bottom > visible.bottom - 8) body.scrollTop += rect.bottom - visible.bottom + 8;
+        else if (rect.top < visible.top + 8) body.scrollTop += rect.top - visible.top - 8;
+      });
+    };
+    update();
+    panel.addEventListener("focusin",update);
+    viewport.addEventListener("resize",update);
+    viewport.addEventListener("scroll",update);
+    return () => {
+      cancelAnimationFrame(frame);
+      panel.removeEventListener("focusin",update);
+      viewport.removeEventListener("resize",update);
+      viewport.removeEventListener("scroll",update);
+      panel.style.removeProperty("--panel-bottom");
+      panel.style.removeProperty("--panel-height");
+    };
+  },[formNode,open]);
+  const createKeys = useRef(new Map<string,string>());
   const [timezone] = useState(() => useAuthStore.getState().user?.timezone ?? "Asia/Shanghai");
   const guest = useAuthStore(s => s.status === "guest");
   const userId = useAuthStore(s => s.user?.id);
@@ -174,6 +214,13 @@ export function ScheduleEditor({
   }
   function clearInvalid(name: string) { setInvalid(previous => ({ ...previous, [name]: false })); setValidation(null); }
 
+  function createOnce(body: ApiComponents["CreateScheduleItemRequest"]) {
+    // One key per submitted payload in this editor, including an A → B → A retry.
+    const signature = JSON.stringify([userId,body]);
+    const key = createKeys.current.get(signature) ?? createLocalId();
+    createKeys.current.set(signature,key);
+    return createScheduleItem(body,key);
+  }
   const save = useMutation({
     mutationFn: async (body: ApiComponents["CreateScheduleItemRequest"]) =>
       item
@@ -183,7 +230,7 @@ export function ScheduleEditor({
               body: { ...body, ...(!body.deadlineAt ? { clearDeadline: true } : {}) },
             }),
           )
-        : createScheduleItem(body),
+        : createOnce(body),
     onError: error => { if (isProblemCode(error, "STALE_BASELINE_VERSION")) void invalidate(); },
     onSuccess: async () => {
       await invalidate();
@@ -265,6 +312,7 @@ export function ScheduleEditor({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     if (guest) { setLogin("login"); return; }
     setValidation(null);
     const form = new FormData(event.currentTarget);
@@ -349,7 +397,7 @@ export function ScheduleEditor({
         </div></div>}
       className="calendar-drawer schedule-editor-drawer"
     >
-      <form id={choiceName + "-form"} onSubmit={submit} className="calendar-drawer-stack schedule-editor-form"
+      <form ref={setFormNode} id={choiceName + "-form"} onSubmit={submit} className="calendar-drawer-stack schedule-editor-form"
         onInvalidCapture={event => { const field = event.target as HTMLInputElement; if (field.name) setInvalid(previous => ({ ...previous, [field.name]: true })); }}
         onChangeCapture={event => { const field = event.target; if ((field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) && field.name) clearInvalid(field.name); }}>
         <fieldset disabled={pending} className="calendar-drawer-stack">

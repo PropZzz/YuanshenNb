@@ -64,3 +64,73 @@ test("focus finds a future item when today is empty and keeps its date after rel
   await expect(page.getByRole("link", { name: "在日历中查看当前事项" })).toHaveAttribute("href", /day=2026-11-26/);
   expect(errors).toEqual([]);
 });
+
+test("focus retry after reload preserves one measured segment", async ({page},info) => {
+  const task=item("reading","资料阅读","2026-11-24T02:00:00Z","2026-11-24T03:00:00Z");
+  const errors=await prepare(page,[task]);
+  const attempts:{key:string;body:unknown}[]=[];
+  await page.route("**/focus/sessions",route=>{
+    const request=route.request();
+    if(request.method()!=="POST") return route.fallback();
+    const body=request.postDataJSON();
+    attempts.push({key:request.headers()["idempotency-key"],body});
+    if(attempts.length===1) return route.abort("failed");
+    return route.fulfill({json:{id:"saved",userId:profile.id,...body}});
+  });
+  await page.goto("/focus");
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await page.getByRole("heading",{name:task.title,exact:true}).waitFor();
+  await button("开始专注").click();
+  await button("暂停专注").waitFor();
+  await page.clock.fastForward(62000);
+  await button("暂停专注").click();
+  const retry=button("重试保存 "+task.title);
+  await expect(retry).toBeVisible();
+  await page.reload();
+  await expect(retry).toBeVisible();
+  await retry.scrollIntoViewIfNeeded();
+  await page.screenshot({path:"../../.appdata/qa/unified/focus-retry-"+info.project.name+".png"});
+  expect(attempts).toHaveLength(1);
+  if(info.project.name==="mobile") await retry.tap();
+  else await retry.press("Enter");
+  await expect(retry).toBeHidden();
+  await expect.poll(()=>attempts.length).toBe(2);
+  expect(attempts[0].key).toBeTruthy();
+  expect(attempts[1]).toEqual(attempts[0]);
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem("shixu:focus-pending:v1"))).toBeNull();
+  expect(errors).toEqual([]);
+});
+
+test("live timer reload keeps one run, paused reload stays paused", async ({page},info) => {
+  const task=item("writing","整理笔记","2026-11-24T02:00:00Z","2026-11-24T03:00:00Z");
+  const errors=await prepare(page,[task]);
+  const writes:string[]=[];
+  await page.route("**/focus/sessions",route=>{
+    if(route.request().method()!=="POST") return route.fallback();
+    writes.push(route.request().headers()["idempotency-key"]);
+    return route.fulfill({json:{id:"saved",userId:profile.id,...route.request().postDataJSON()}});
+  });
+  await page.goto("/focus");
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await page.getByRole("heading",{name:task.title,exact:true}).waitFor();
+  await button("开始专注").click();
+  await button("暂停专注").waitFor();
+  const key=await page.evaluate(()=>JSON.parse(sessionStorage.getItem("shixu:focus-live:v1")!).run.key);
+  await page.clock.fastForward(62000);
+  await page.reload();
+  await expect(page.getByText("已恢复计时，沿用原开始时间。")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText(/^01:/);
+  expect(writes).toHaveLength(0);
+  await page.screenshot({path:"../../.appdata/qa/unified/focus-live-"+info.project.name+".png"});
+  if(info.project.name==="mobile") await button("暂停专注").tap();
+  else await button("暂停专注").press("Enter");
+  await expect.poll(()=>writes).toEqual([key]);
+  await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem("shixu:focus-pending:v1"))).toBeNull();
+  const paused=await page.getByRole("timer").innerText();
+  await page.clock.fastForward(65000);
+  await page.reload();
+  await expect(page.getByText("计时已恢复，仍保持暂停。")).toBeVisible();
+  await expect(page.getByRole("timer")).toHaveText(paused);
+  expect(writes).toEqual([key]);
+  expect(errors).toEqual([]);
+});

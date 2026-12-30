@@ -26,6 +26,7 @@ data class SyncMetadata(
     val baselineVersion: String? = null,
     val cachedUserJson: String? = null,
     val cachedEnergyJson: String? = null,
+    val cachedEnergyOwner: String? = null,
 )
 
 /**
@@ -81,14 +82,16 @@ class SyncPreferencesStore @Inject constructor(
         }
     }
 
-    suspend fun saveCachedUserJson(rawJson: String) {
+    suspend fun saveCachedUserJson(rawJson: String, stillCurrent: () -> Boolean = { true }) {
         dataStore.edit { prefs ->
-            prefs[KEY_CACHED_USER_JSON] = rawJson
+            if (stillCurrent()) prefs[KEY_CACHED_USER_JSON] = rawJson
         }
     }
 
-    suspend fun saveCachedEnergyJson(rawJson: String) {
+    suspend fun saveCachedEnergyJson(rawJson: String, owner: String, stillCurrent: () -> Boolean) {
         dataStore.edit { prefs ->
+            if (!stillCurrent()) return@edit
+            prefs[KEY_ENERGY_OWNER] = owner
             prefs[KEY_CACHED_ENERGY_JSON] = rawJson
         }
     }
@@ -115,6 +118,7 @@ class SyncPreferencesStore @Inject constructor(
             prefs.remove(KEY_BASELINE_VERSION)
             prefs.remove(KEY_CACHED_USER_JSON)
             prefs.remove(KEY_CACHED_ENERGY_JSON)
+            prefs.remove(KEY_ENERGY_OWNER)
             prefs.remove(KEY_SCHEDULE_UNDO)
         }
     }
@@ -130,6 +134,7 @@ class SyncPreferencesStore @Inject constructor(
         baselineVersion = this[KEY_BASELINE_VERSION],
         cachedUserJson = this[KEY_CACHED_USER_JSON],
         cachedEnergyJson = this[KEY_CACHED_ENERGY_JSON],
+        cachedEnergyOwner = this[KEY_ENERGY_OWNER],
     )
 
     private companion object {
@@ -143,6 +148,7 @@ class SyncPreferencesStore @Inject constructor(
         val KEY_BASELINE_VERSION = stringPreferencesKey("schedule_baseline_version")
         val KEY_CACHED_USER_JSON = stringPreferencesKey("cached_user_json")
         val KEY_SCHEDULE_UNDO = stringPreferencesKey("schedule_undo_v1")
+        val KEY_ENERGY_OWNER = stringPreferencesKey("cached_energy_owner")
         val KEY_CACHED_ENERGY_JSON = stringPreferencesKey("cached_energy_json")
     }
 }

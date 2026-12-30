@@ -66,6 +66,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,22 +171,24 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
             ) {
                 OutlinedTextField(
                     value = draft.displayName,
-                    onValueChange = { txt -> viewModel.updateDraft { it.copy(displayName = txt) } },
+                    onValueChange = { txt -> viewModel.updateDraft { it.copy(displayName = txt, profileNotice = null, profileError = null) } },
                     label = { Text("昵称") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = SecondaryFieldShape,
                     colors = secondaryFieldColors(),
                 )
-                OutlinedTextField(
-                    value = draft.timezone,
-                    onValueChange = { txt -> viewModel.updateDraft { it.copy(timezone = txt) } },
-                    label = { Text("时区") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = SecondaryFieldShape,
-                    colors = secondaryFieldColors(),
-                )
+                AccountTimezoneField(draft.timezone, draft.timezoneError) { txt ->
+                    viewModel.updateDraft { it.copy(timezone = txt, timezoneError = false, profileNotice = null, profileError = null) }
+                }
+                (draft.profileError ?: draft.profileNotice)?.let { message ->
+                    Text(
+                        text = message,
+                        color = if (draft.profileError != null) colors.error else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 Button(
                     onClick = viewModel::saveUserProfile,
                     enabled = !draft.isSavingProfile,
@@ -308,13 +313,13 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
                                 modifier = Modifier.align(Alignment.CenterVertically),
                                 style = MaterialTheme.typography.labelLarge,
                             )
-                            TextButton(onClick = viewModel::addDefaultFocusWindow) {
+                            TextButton(onClick = viewModel::addDefaultFocusWindow, enabled = draft.suggestedWindow() != null) {
                                 Icon(
                                     Icons.Outlined.Add,
                                     contentDescription = null,
                                     modifier = Modifier.size(16.dp),
                                 )
-                                Text("添加上午时段", modifier = Modifier.padding(start = 4.dp))
+                                Text("添加专注时段", modifier = Modifier.padding(start = 4.dp))
                             }
                         }
 
@@ -352,19 +357,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = activityHiltViewModel()) {
                             )
                         }
 
-                        Button(
-                            onClick = viewModel::saveEnergyProfile,
-                            enabled = !draft.isSavingEnergyProfile,
-                            shape = CircleShape,
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = colors.primary,
-                                    contentColor = colors.onPrimary,
-                                ),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(if (draft.isSavingEnergyProfile) "保存中..." else "保存设置")
-                        }
+                        RhythmSaveAction(draft, viewModel::saveEnergyProfile)
                     }
 
                     // 3. Assistant & Floating Capture
@@ -648,5 +641,41 @@ internal fun WorkTimeControl(label: String, minute: Long, onAdjust: (Long) -> Un
             OutlinedButton(onClick = { onAdjust(-30L) }, shape = CircleShape) { Text("-30m") }
             OutlinedButton(onClick = { onAdjust(30L) }, shape = CircleShape) { Text("+30m") }
         }
+    }
+}
+
+@Composable
+internal fun AccountTimezoneField(value: String, invalid: Boolean, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text("时区") },
+        singleLine = true,
+        isError = invalid,
+        supportingText = { Text(if (invalid) "请输入有效时区，例如 Asia/Shanghai" else "影响日程时间和精力曲线，例如 Asia/Shanghai") },
+        modifier = Modifier.fillMaxWidth(),
+        shape = SecondaryFieldShape,
+        colors = secondaryFieldColors(),
+    )
+}
+
+
+@Composable
+internal fun RhythmSaveAction(draft: SettingsDraftState, onSave: () -> Unit) {
+    val invalid = draft.rhythmValidation()
+    val error = invalid ?: draft.rhythmError
+    val message = error ?: draft.rhythmNotice ?: if (draft.rhythmDirty && !draft.isSavingEnergyProfile) "有未保存的更改" else null
+    if (message != null) {
+        Text(message, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (error == null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+    }
+    Button(
+        onClick = onSave,
+        enabled = invalid == null && !draft.isSavingEnergyProfile,
+        shape = CircleShape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text(if (draft.isSavingEnergyProfile) "正在保存作息…" else if (draft.rhythmError != null) "重试保存作息" else "保存作息")
     }
 }

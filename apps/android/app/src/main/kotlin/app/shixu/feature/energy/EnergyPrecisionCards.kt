@@ -44,7 +44,7 @@ internal fun EnergyHeaderStrip(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            spec?.let { it.label } ?: "暂无同步数据",
+            spec?.let { it.label } ?: "今日精力",
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

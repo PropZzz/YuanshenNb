@@ -1,7 +1,7 @@
 import createClient, { type Middleware } from "openapi-fetch";
 import type { components, paths } from "@/api/schema";
 import { parseProblemDetail, type ErrorCode, type ProblemDetail } from "@/api/errors";
-import { useAuthStore } from "@/stores/auth-store";
+import { usableSession, useAuthStore } from "@/stores/auth-store";
 import { handleGuestPreviewRequest } from "@/features/auth/guest-preview-api";
 
 export type ApiComponents = components["schemas"];
@@ -90,7 +90,7 @@ export function createApiClient(clientOptions: CreateApiClientOptions = {}) {
         }
 
         const tokens = payload as ApiComponents["AuthTokensResponse"] | null;
-        if (!tokens || typeof tokens.accessToken !== "string" || !tokens.user || tokens.user.id !== session.ownerId) {
+        if (!tokens || !usableSession(tokens) || tokens.user.id !== session.ownerId) {
           useAuthStore.getState().clearSession();
           clientOptions.onSessionExpired?.("INVALID_REFRESH_TOKEN");
           return null;

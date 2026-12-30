@@ -109,3 +109,19 @@
   .phone-calendar-secondary .button { min-height:44px; }
   .calendar-page .calendar-toolbar .calendar-toolbar-tools .calendar-jump-date { min-width:108px; }
 }
+
+@media (min-width: 1440px) {
+  .calendar-page .calendar-toolbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 14px 18px;
+    gap: 14px 24px;
+  }
+  .calendar-toolbar .calendar-toolbar-header,
+  .calendar-toolbar .calendar-toolbar-controls { flex: 1 0 auto; max-width: 100%; gap: 16px; }
+  .calendar-toolbar .calendar-toolbar-controls { border-top: 0; padding-top: 0; }
+  .calendar-toolbar .calendar-view-switch > button { padding-inline: 12px; }
+  .calendar-toolbar .calendar-week-picker { flex-basis: 100%; }
+  .calendar-toolbar .calendar-toolbar-heading p { margin-top: 2px; }
+}

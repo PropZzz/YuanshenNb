@@ -127,10 +127,18 @@ func (s *RescueService) Apply(ctx context.Context, user uuid.UUID, key string, i
 	if key != "" {
 		var id uuid.UUID
 		var strategy api.RescueStrategy
-		var day string
+		var day, status, baseline, hash, reason string
 		var after []byte
-		err = tx.QueryRow(ctx, "SELECT id,strategy,local_day::text,after_items FROM rescue_snapshots WHERE user_id=$1 AND idempotency_key=$2", user, key).Scan(&id, &strategy, &day, &after)
+		err = tx.QueryRow(ctx, `SELECT id,strategy,local_day::text,after_items,status,baseline_version,option_hash,trigger_reason
+			FROM rescue_snapshots WHERE user_id=$1 AND idempotency_key=$2`, user, key).
+			Scan(&id, &strategy, &day, &after, &status, &baseline, &hash, &reason)
 		if err == nil {
+			// Replays may arrive after undo. Only acknowledge the same, still-applied preview.
+			if status != "applied" || day != in.Day || strategy != in.Strategy ||
+				baseline != in.BaselineVersion || reason != string(in.TriggerReason) ||
+				(in.ExpectedOptionHash != "" && hash != in.ExpectedOptionHash) {
+				return api.RescueApplyResponse{}, ErrStale
+			}
 			items := []api.ScheduleItemDTO{}
 			if err = json.Unmarshal(after, &items); err != nil {
 				return api.RescueApplyResponse{}, err
@@ -349,6 +357,23 @@ func (s *RescueService) Undo(ctx context.Context, user, id uuid.UUID) (api.Rescu
 	return api.RescueUndoResponse{SnapshotID: id, Status: "reverted", BaselineLocalDay: day, BaselineVersion: engine.ComputeBaselineVersion(day, ToEngine(windowItems)), RestoredItems: restored}, nil
 }
 func (s *RescueService) History(ctx context.Context, user uuid.UUID, limit int, cursor string) (api.RescueHistoryResponse, error) {
+	return s.HistoryRange(ctx, user, limit, cursor, "", "")
+}
+
+// Limit the narrow period keys before loading potentially large snapshot JSON.
+// Materialization avoids scanning newer unrelated dates in application order.
+const periodHistorySQL = `WITH candidates AS MATERIALIZED (
+ SELECT id,applied_at FROM rescue_snapshots
+ WHERE user_id=$1 AND local_day BETWEEN $5 AND $6
+ AND ($2::timestamptz IS NULL OR (applied_at,id)<($2,$3::uuid))
+), page AS (
+ SELECT id FROM candidates ORDER BY applied_at DESC,id DESC LIMIT $4
+)
+SELECT s.id,user_id,local_day::text,strategy,trigger_reason,baseline_version,option_hash,status,before_items,after_items,applied_at,reverted_at
+FROM page JOIN rescue_snapshots s ON s.id=page.id
+ORDER BY s.applied_at DESC,s.id DESC`
+
+func (s *RescueService) HistoryRange(ctx context.Context, user uuid.UUID, limit int, cursor, from, to string) (api.RescueHistoryResponse, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
@@ -356,7 +381,19 @@ func (s *RescueService) History(ctx context.Context, user uuid.UUID, limit int, 
 	if err != nil {
 		return api.RescueHistoryResponse{}, ErrTime
 	}
-	rows, err := s.pool.Query(ctx, "SELECT id,user_id,local_day::text,strategy,trigger_reason,baseline_version,option_hash,status,before_items,after_items,applied_at,reverted_at FROM rescue_snapshots WHERE user_id=$1 AND ($2::timestamptz IS NULL OR (applied_at,id)<($2,$3::uuid)) ORDER BY applied_at DESC,id DESC LIMIT $4", user, before, beforeID, limit+1)
+	args := []any{user, before, beforeID, limit + 1}
+	query := `SELECT id,user_id,local_day::text,strategy,trigger_reason,baseline_version,option_hash,status,before_items,after_items,applied_at,reverted_at
+ FROM rescue_snapshots WHERE user_id=$1 AND ($2::timestamptz IS NULL OR (applied_at,id)<($2,$3::uuid)) ORDER BY applied_at DESC,id DESC LIMIT $4`
+	if from != "" || to != "" {
+		first, e1 := time.Parse(time.DateOnly, from)
+		last, e2 := time.Parse(time.DateOnly, to)
+		if e1 != nil || e2 != nil || first.Year() < 1 || last.Before(first) || last.After(first.AddDate(0, 0, 61)) {
+			return api.RescueHistoryResponse{}, ErrTime
+		}
+		query = periodHistorySQL
+		args = append(args, first, last)
+	}
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return api.RescueHistoryResponse{}, err
 	}

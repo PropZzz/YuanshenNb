@@ -73,7 +73,7 @@ class FocusViewModelIntegrationTest {
    Response.success(UserPreferencesDTO(value.autoStartNextFocus, value.autoStartScheduledFocus, value.browserNotificationsEnabled, value.defaultFocusMinutes, value.focusLeadNoticeMinutes, value.longBreakInterval, value.longBreakMinutes, value.quietDuringFocus, value.shortBreakMinutes, null, owner))
   }
   prefs = FocusPreferencesRepository(focusApi, auth)
-  val energy = EnergyRepository(fake<EnergyApi> { _,_ -> error("unused energy") }, fake<BiometricsApi> { _,_ -> error("unused biometrics") }, store)
+  val energy = EnergyRepository(fake<EnergyApi> { _,_ -> error("unused energy") }, fake<BiometricsApi> { _,_ -> error("unused biometrics") }, store, auth)
   vm = FocusViewModel(energy, schedule, auth, connectivity, { now }, prefs)
   viewModels.put("focus", vm)
  }
@@ -89,9 +89,78 @@ class FocusViewModelIntegrationTest {
   assertEquals(300L, vm.uiState.value.upcomingAutoStartPrompt?.remainingSeconds)
   now = start.plusMillis(230); vm.onForegrounded(); settle { vm.uiState.value.timer.isRunning }
   assertEquals(item.id, vm.uiState.value.timer.selectedTaskId); assertEquals(now.toEpochMilli(), vm.uiState.value.timer.startedAtEpochMs)
-  assertEquals(1799L, vm.uiState.value.timer.targetSeconds); assertEquals(1, pending.size); assertEquals(0, requests)
+  assertEquals(start.plusSeconds(1800).toEpochMilli(), vm.uiState.value.timer.deadlineAtEpochMs)
+  assertEquals(1800L, vm.uiState.value.timer.targetSeconds); assertEquals(1, pending.size); assertEquals(0, requests)
   vm.toggleStartPause(); now = start.plusSeconds(15); vm.onForegrounded(); dispatcher.scheduler.runCurrent()
   assertFalse(vm.uiState.value.timer.isRunning); assertEquals(1, pending.size); collect.cancel()
+ }
+ @Test fun pausedBeforeReminderRequiresExplicitSwitch() = withHarness {
+  initialize()
+  backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+  settle { vm.uiState.value.todayItems.isNotEmpty() && prefs.state.value.loaded }
+  vm.toggleStartPause()
+  now = now.plusSeconds(10)
+  vm.toggleStartPause()
+  now = start
+  vm.onForegrounded()
+  dispatcher.scheduler.runCurrent()
+  assertTrue(vm.uiState.value.upcomingAutoStartPrompt?.conflict == true)
+  assertFalse(vm.uiState.value.timer.isRunning)
+  assertEquals(1490L,vm.uiState.value.timer.displaySeconds)
+  assertTrue(pending.isEmpty())
+ }
+ @Test fun lateManualStartEndsAtTheOriginalDeadline() = withHarness {
+  now = start.plusSeconds(1792).plusMillis(250)
+  initialize()
+  backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+  settle { vm.uiState.value.todayItems.isNotEmpty() && prefs.state.value.loaded }
+  vm.onForegrounded()
+  settle { vm.uiState.value.upcomingAutoStartPrompt != null }
+  vm.startUpcomingFocus()
+  settle { vm.uiState.value.timer.isRunning }
+  assertEquals(start.plusSeconds(1800).toEpochMilli(),vm.uiState.value.timer.deadlineAtEpochMs)
+  assertEquals(8L,vm.uiState.value.timer.displaySeconds)
+  now = start.plusSeconds(1800)
+  vm.onForegrounded()
+  settle { vm.uiState.value.timer.finished }
+  assertEquals(1, pending.size)
+ }
+ @Test fun midnightKeepsTheOngoingTaskButNotAnItemEndingAtMidnight() = withHarness {
+  val midnight = OffsetDateTime.parse("2026-12-12T00:00:00+08:00")
+  val overnight = item.copy(startAt = midnight.minusMinutes(10), endAt = midnight.plusMinutes(20))
+  val earlier = item.copy(id = UUID.randomUUID(), startAt = midnight.minusMinutes(30), endAt = midnight)
+  rows.value = listOf(earlier,overnight).map { it.toEntity(start.toEpochMilli()) }
+  now = midnight.minusMinutes(2).toInstant()
+  initialize()
+  backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+  settle { vm.uiState.value.todayItems.size == 2 }
+  vm.selectTask(overnight.id)
+  vm.toggleStartPause()
+  now = midnight.toInstant()
+  vm.onForegrounded()
+  dispatcher.scheduler.runCurrent()
+  assertEquals(listOf(overnight.id),vm.uiState.value.todayItems.map { it.id })
+  assertEquals(overnight.id,vm.uiState.value.timer.selectedTaskId)
+ }
+ @Test fun doubleCompletionOnlyQueuesTheBoundTaskOnce() = withHarness {
+  initialize()
+  backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect() }
+  settle { vm.uiState.value.todayItems.isNotEmpty() }
+  vm.selectTask(item.id)
+  vm.toggleStartPause()
+  vm.updateTaskStatus(item.copy(id = UUID.randomUUID()), ScheduleStatus.completed, finishRound = true)
+  repeat(2) { vm.updateTaskStatus(item, ScheduleStatus.completed, finishRound = true) }
+  settle { pending.size == 1 && vm.uiState.value.timer.selectedTaskId == null }
+  assertFalse(vm.uiState.value.timer.isRunning)
+  assertEquals(1, pending.size)
+  assertEquals(item.id.toString(), pending.single().localItemId)
+ }
+ @Test fun restoredTimerNeverBindsAnUnrelatedSchedule() {
+  val paused = FocusTimerState(displaySeconds = 1400, pausedSeconds = 1400, selectedTaskId = UUID.randomUUID())
+  assertNull(resolveFocusTask(paused, listOf(item), false, now))
+  assertNull(resolveFocusTask(paused.copy(selectedTaskId = null), listOf(item), false, now))
+  assertEquals(item, resolveFocusTask(FocusTimerState(),listOf(item),false,now))
+  assertEquals(item, resolveFocusTask(paused.copy(selectedTaskId = item.id),listOf(item),false,now))
  }
  @Test fun customCountdownStartsAndResetsWithExactDuration() = withHarness {
   initialize()

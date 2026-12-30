@@ -251,3 +251,14 @@ func TestPostgresSummaryPrimaryWearableSourceUsesDeterministicLatestWrite(t *tes
 		t.Fatalf("equal created_at and recorded_at must use id DESC deterministically: %+v", out.Wearable)
 	}
 }
+
+func TestPostgresReviewMidnightGap(t *testing.T) {
+	pool := testutil.Postgres(t)
+	user := reviewUser(t, pool, "America/Sao_Paulo")
+	addSchedule(t, pool, user, "routine", "completed", utc(2018, 11, 4, 2, 10), utc(2018, 11, 4, 2, 40))
+	addSchedule(t, pool, user, "routine", "planned", utc(2018, 11, 5, 1, 10), utc(2018, 11, 5, 1, 40))
+	out, err := NewService(pool).Summary(t.Context(), user, "2018-11-04", "2018-11-04")
+	if err != nil || out.Schedule.TotalItems != 1 || out.Schedule.PendingItems != 1 {
+		t.Fatalf("incorrect daily totals %v %+v", err, out.Schedule)
+	}
+}

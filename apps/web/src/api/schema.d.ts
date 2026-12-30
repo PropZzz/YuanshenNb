@@ -2613,6 +2613,11 @@ export interface components {
              */
             deadline?: string | null;
             description?: string;
+            /**
+             * Format: date-time
+             * @description 编辑开始时的 updatedAt，版本变化时返回 409
+             */
+            expectedUpdatedAt?: string;
             priority?: components["schemas"]["Priority"];
             /** @description 提供时完整替换步骤数组 */
             steps?: components["schemas"]["GoalStep"][];
@@ -2630,6 +2635,11 @@ export interface components {
             description?: string;
             /** Format: int64 */
             durationMinutes?: number;
+            /**
+             * Format: date-time
+             * @description 编辑开始时的 updatedAt，版本变化时返回 409
+             */
+            expectedUpdatedAt?: string;
             /**
              * Format: uuid
              * @description 传 null 清空目标关联；省略保留原值
@@ -5730,7 +5740,10 @@ export interface operations {
     createGoal: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description 按用户隔离，重试需使用同一键及相同创建内容 */
+                "Idempotency-Key"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -5878,6 +5891,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6347,6 +6369,15 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7213,6 +7244,10 @@ export interface operations {
     listRescueHistory: {
         parameters: {
             query?: {
+                /** @description 与 to 一起指定本地日期闭区间，最多 62 天 */
+                from?: string;
+                /** @description 本地结束日期，含当日 */
+                to?: string;
                 limit?: number;
                 cursor?: string;
             };

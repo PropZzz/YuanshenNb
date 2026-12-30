@@ -59,7 +59,7 @@ export async function beginScheduledFocus(item: Item, cache: QueryClient, option
   if (latest.itemId !== item.id || latest.itemStartAt !== item.startAt || latest.custom) latest.choose(ownerId, item.id);
   if (options.automatic) latest.setMode("countdown");
   const current = useFocusSession.getState(), remaining = Math.max(60, Math.floor((Date.parse(updated.endAt) - Date.now()) / 1000));
-  current.start(ownerId, item.id, updated.startAt, {title: updated.title, totalSeconds: options.totalSeconds ?? current.savedSeconds + remaining});
+  current.start(ownerId, item.id, updated.startAt, {title: updated.title, endAt:updated.endAt, totalSeconds: options.totalSeconds ?? current.savedSeconds + remaining});
   store.put(key, {status: "auto_started"});
   if (options.automatic) useOccurrences.setState({notice: "已到点，自动开始专注《" + updated.title + "》"});
   return true;
@@ -127,8 +127,10 @@ function AutoStartCoordinator({ outlet }: { outlet: HTMLElement | null }) {
  }, [session.run, session.savedSeconds, location.pathname, ownerId, sessionEpoch]);
  const boundaries = schedules.data?.items?.filter(item => Number.isFinite(Date.parse(item.startAt))).map(item => ({...item, noticeAt: new Date(Date.parse(item.startAt) - focusLeadMinutes(item, preferences.focusLeadNoticeMinutes) * 60000).toISOString()}));
  useFocusBoundaryClock(setNow, boundaries, timezone);
- const candidates = (schedules.data?.items ?? []).filter(item => eligible(item, ownerId, now)).sort((a,b) => Date.parse(a.startAt) - Date.parse(b.startAt) || a.id.localeCompare(b.id));
- const busy = session.startedAt !== null || !!session.rest;
+ const restoredOccurrence = session.recovered && session.ownerId === ownerId ? session.itemId : undefined;
+ const candidates = (schedules.data?.items ?? []).filter(item => eligible(item, ownerId, now) &&
+   !(item.id === restoredOccurrence && item.startAt === session.itemStartAt)).sort((a,b) => Date.parse(a.startAt) - Date.parse(b.startAt) || a.id.localeCompare(b.id));
+ const busy = session.startedAt !== null || !!session.rest || !!restoredOccurrence;
  useEffect(() => {
   if (isLoading || isError) return;
   for (const item of candidates) {
@@ -143,7 +145,7 @@ function AutoStartCoordinator({ outlet }: { outlet: HTMLElement | null }) {
    }
    if (!state) { put(key, {status: "prompted"}); notifySchedulePreStart({ownerId, sessionEpoch, item}); }
   }
- }, [now, schedules.data, preferences, ownerId, sessionEpoch, busy, records, isLoading, isError, cache, put]);
+ }, [now, schedules.data, preferences, ownerId, sessionEpoch, busy, restoredOccurrence, session.itemStartAt, records, isLoading, isError, cache, put]);
  const prompt = candidates.find(item => {const value = records[occurrenceKey(ownerId, sessionEpoch, item)]; return value?.status === "prompted" || value?.status === "failed";});
  const navigate = useNavigate();
  const tick = useFocusTick(!!prompt);

@@ -295,3 +295,19 @@ describe("private cloud mood journal", () => {
     expect(await writes[0].clone().json()).toMatchObject({ emotion: "Serene", kind: "breathing" });
   });
 });
+
+it("慢请求完成时区分上一条打卡和新输入的内容",async()=>{
+  let resolve!:(response:Response)=>void;
+  mockApi(request=>request.method==="POST"?new Promise<Response>(done=>{resolve=done;}):json({items:[]}));
+  mount();await screen.findByRole("meter");
+  const user=userEvent.setup();
+  const note=screen.getByLabelText("添加状态笔记") as HTMLInputElement;
+  await user.type(note,"早晨");
+  await user.click(screen.getByRole("button",{name:"记录打卡"}));
+  await user.clear(note);
+  await user.type(note,"午后");
+  await act(async()=>{resolve(json(entry("first","早晨"),201));});
+  await screen.findByText("上一条已保存，当前修改尚未提交。");
+  expect(screen.queryByText("已保存到云端，仅本人可见。")).toBeNull();
+  expect(note.value).toBe("午后");
+});

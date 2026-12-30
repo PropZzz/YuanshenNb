@@ -42,6 +42,7 @@ sealed interface BiometricFlushResult {
 class BiometricUploadQueue @Inject constructor(
     private val queueStore: BiometricQueueStore,
     private val biometricsApi: BiometricsApi,
+    private val energyRepository: app.shixu.core.data.EnergyRepository? = null,
 ) {
     private val flushMutex = Mutex()
 
@@ -56,6 +57,7 @@ class BiometricUploadQueue @Inject constructor(
     }
 
     suspend fun flushPending(): BiometricFlushResult = flushMutex.withLock {
+        val owner = energyRepository?.currentScope()
         var totalAccepted = 0
         var totalDeduplicated = 0
         var totalEvicted = 0
@@ -76,6 +78,7 @@ class BiometricUploadQueue @Inject constructor(
                 }
             }
 
+            if (energyRepository != null && (owner == null || owner != energyRepository.currentScope())) return@withLock BiometricFlushResult.Unauthenticated
             val dtos = batch.map { it.toDto() }
             when (val result = safeApiCall { biometricsApi.ingestBiometricSamplesBatch(BiometricBatchRequest(dtos)) }) {
                 is ApiResult.Success -> {
@@ -83,6 +86,7 @@ class BiometricUploadQueue @Inject constructor(
                     totalAccepted += result.data.acceptedCount.toInt()
                     totalDeduplicated += result.data.deduplicatedCount.toInt()
                     latestEnergy = result.data.latestEnergy
+                    if (owner != null) energyRepository?.acceptSyncedEnergy(latestEnergy, owner)
                 }
 
                 is ApiResult.HttpError -> {

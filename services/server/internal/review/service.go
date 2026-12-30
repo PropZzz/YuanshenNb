@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shixu-app/server/internal/api"
 	"github.com/shixu-app/server/internal/db"
+	"github.com/shixu-app/server/internal/engine"
 )
 
 var (
@@ -54,8 +55,8 @@ func (s *Service) Summary(ctx context.Context, user uuid.UUID, from, to string) 
 			return out, err
 		}
 	}
-	fromUTC := time.Date(first.Year(), first.Month(), first.Day(), 0, 0, 0, 0, loc).UTC()
-	toUTC := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, 1).UTC()
+	fromUTC := engine.StartOfLocalDay(first, loc)
+	toUTC := engine.StartOfLocalDay(last.AddDate(0, 0, 1), loc)
 	out = api.ReviewSummaryResponse{From: from, To: to, Timezone: zone,
 		Schedule: api.ReviewScheduleSummary{ByCategory: []api.ReviewScheduleCategory{}},
 		Energy:   api.ReviewEnergySummary{Daily: []api.ReviewEnergyDailyPoint{}},

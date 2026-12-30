@@ -6,7 +6,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.SheetValue
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,6 +47,12 @@ import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.shixu.core.notifications.NotificationChannels
+import app.shixu.core.notifications.ShixuNotificationHelper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -91,14 +103,18 @@ private val REMINDER_PRESETS = listOf(
 @Composable
 fun ScheduleEditorSheet(
     state: ScheduleEditorState,
-    @Suppress("UNUSED_PARAMETER") isOffline: Boolean = false,
+    isOffline: Boolean = false,
     onUpdate: ((ScheduleEditorState) -> ScheduleEditorState) -> Unit,
     onSave: (Boolean) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
     onAdjustWithAI: (() -> Unit)? = null,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val saving by rememberUpdatedState(state.isSaving)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { it != SheetValue.Hidden || !saving },
+    )
     val glass = LocalShixuGlassTokens.current
     val palette = MaterialTheme.colorScheme
     val isTeamManaged = state.isTeamManagedMeeting
@@ -118,9 +134,8 @@ fun ScheduleEditorSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 6.dp)
-                .padding(bottom = 28.dp),
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             GlacierSheetHeader(
@@ -132,327 +147,342 @@ fun ScheduleEditorSheet(
                 onDismiss = onDismiss,
             )
 
-            if (state.editingItem != null && onAdjustWithAI != null) {
-                OutlinedButton(
-                    onClick = onAdjustWithAI,
-                    enabled = !state.isSaving,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp),
-                    shape = CircleShape,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = palette.secondary,
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(16.dp),
-                    )
-                    Text("让 AI 调整此日程")
-                }
-            }
-
-            if (isTeamManaged) {
-                StateBanner(
-                    tone = TagTone.neutral,
-                    icon = Icons.Outlined.Lock,
-                    title = "团队会议",
-                    message = "可编辑备注、提醒或标记完成；调整时间请前往「团队」。",
-                )
-            }
-
-            // 1. 标题
-            SecondaryPanel(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+            Column(
+                modifier = Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text("标题", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { text ->
-                            title = text
-                            onUpdate { it.copy(title = text, errorMessage = null) }
-                        },
-                        placeholder = { Text("想安排什么？") },
-                        enabled = !isTeamManaged,
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = SecondaryFieldShape,
-                        colors = secondaryFieldColors(),
-                    )
-                }
-            }
-
-            if (!isTeamManaged) {
-                // 2. 时间与时长
-                SecondaryPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("时间与时长", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                        EditorTimeField("开始时间", state.startMinuteOfDay) { minute ->
-                            onUpdate { it.copy(startMinuteOfDay = minute) }
-                        }
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            DURATION_PRESETS.forEach { (mins, label) ->
-                                GlacierChoicePill(
-                                    label = label,
-                                    selected = state.durationMinutes == mins,
-                                    onClick = {
-                                        customDuration = false
-                                        onUpdate { it.copy(durationMinutes = mins) }
-                                    },
-                                )
-                            }
-                            val custom = DURATION_PRESETS.none { it.first == state.durationMinutes }
-                            GlacierChoicePill(
-                                label = if (custom) "自定义 · ${state.durationMinutes}分" else "自定义时间",
-                                selected = custom,
-                                onClick = { customDuration = !customDuration },
-                            )
-                        }
-                        if (customDuration && !isTeamManaged) {
-                            CustomDurationInput("自定义日程时长", state.durationMinutes, { customDuration = false }) { minutes ->
-                                customDuration = false
-                                onUpdate { it.copy(durationMinutes = minutes) }
-                            }
-                        }
-                    }
-                }
-
-                // 3. 类别
-                SecondaryPanel(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Text("类别", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            ScheduleCategory.entries.forEach { cat ->
-                                GlacierChoicePill(
-                                    label = ShixuFormatters.categoryLabel(cat),
-                                    selected = state.category == cat,
-                                    onClick = { onUpdate { it.copy(category = cat) } },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 4. 开始前提醒
-            SecondaryPanel(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text("开始前提醒", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        REMINDER_PRESETS.forEach { (rem, label) ->
-                            GlacierChoicePill(
-                                label = label,
-                                selected = state.reminderMinutes == rem,
-                                onClick = { onUpdate { it.copy(reminderMinutes = rem) } },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 5. 更多选项（默认创建时折叠）
-            SecondaryPanel(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    val toggleInteraction = remember { MutableInteractionSource() }
-                    Row(
+                if (state.editingItem != null && onAdjustWithAI != null) {
+                    OutlinedButton(
+                        onClick = onAdjustWithAI,
+                        enabled = !state.isSaving,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .liquidPressScale(interactionSource = toggleInteraction, pressedScale = 0.985f)
-                            .clickable(
-                                interactionSource = toggleInteraction,
-                                indication = null,
-                                role = Role.Button,
-                                onClick = { moreExpanded = !moreExpanded },
-                            )
-                            .padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .heightIn(min = 44.dp),
+                        shape = CircleShape,
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) {
-                            Text(
-                                text = "更多选项",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = palette.onSurface,
-                            )
-                            Text(
-                                text = if (isTeamManaged) {
-                                    "备注 · 执行状态"
-                                } else {
-                                    "备注 · 精力强度 · 调整方式 · 截止时间"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                         Icon(
-                            imageVector = if (moreExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                            contentDescription = if (moreExpanded) "收起更多选项" else "展开更多选项",
-                            tint = palette.onSurfaceVariant,
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = palette.secondary,
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .size(16.dp),
+                        )
+                        Text("让 AI 调整此日程")
+                    }
+                }
+
+                if (isTeamManaged) {
+                    StateBanner(
+                        tone = TagTone.neutral,
+                        icon = Icons.Outlined.Lock,
+                        title = "团队会议",
+                        message = "可编辑备注、提醒或标记完成；调整时间请前往「团队」。",
+                    )
+                }
+
+                // 1. 标题
+                SecondaryPanel(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("标题", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                        OutlinedTextField(
+                            value = title,
+                            onValueChange = { text ->
+                                title = text
+                                onUpdate { it.copy(title = text, errorMessage = null) }
+                            },
+                            placeholder = { Text("想安排什么？") },
+                            enabled = !isTeamManaged && !state.isSaving,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = SecondaryFieldShape,
+                            colors = secondaryFieldColors(),
                         )
                     }
+                }
 
-                    AnimatedVisibility(visible = moreExpanded) {
+                if (!isTeamManaged) {
+                    // 2. 时间与时长
+                    SecondaryPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            HairlineDivider()
-
-                            OutlinedTextField(
-                                value = notes,
-                                onValueChange = { text ->
-                                    notes = text
-                                    onUpdate { it.copy(notes = text) }
-                                },
-                                label = { Text("备注") },
-                                placeholder = { Text("补充说明（可选）") },
-                                minLines = 2,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = SecondaryFieldShape,
-                                colors = secondaryFieldColors(),
-                            )
-
-                            if (!isTeamManaged) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("显示标签", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        GlacierChoicePill(
-                                            label = "无",
-                                            selected = state.attributeTag == null,
-                                            onClick = { onUpdate { it.copy(attributeTag = null) } },
-                                        )
-                                        AttributeTag.entries.forEach { tag ->
-                                            GlacierChoicePill(
-                                                label = tag.appearance.label,
-                                                selected = state.attributeTag == tag,
-                                                onClick = { onUpdate { it.copy(attributeTag = tag) } },
-                                            )
-                                        }
-                                    }
-                                    state.editingItem?.presentation?.goalTitle?.let {
-                                        Text(
-                                            text = "关联目标 · $it",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("投入强度", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        CognitiveLoad.entries.forEach { load ->
-                                            GlacierChoicePill(
-                                                label = ShixuFormatters.cognitiveLoadLabel(load),
-                                                selected = state.cognitiveLoad == load,
-                                                onClick = { onUpdate { it.copy(cognitiveLoad = load) } },
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("调整方式", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        Flexibility.entries.forEach { flex ->
-                                            GlacierChoicePill(
-                                                label = ShixuFormatters.flexibilityLabel(flex),
-                                                selected = state.flexibility == flex,
-                                                onClick = { onUpdate { it.copy(flexibility = flex) } },
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text("截止时间", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
-                                    Switch(
-                                        checked = state.hasDeadline,
-                                        onCheckedChange = { checked -> onUpdate { it.copy(hasDeadline = checked) } },
+                            Text("时间与时长", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                            EditorTimeField("开始时间", state.startMinuteOfDay) { minute ->
+                                onUpdate { it.copy(startMinuteOfDay = minute) }
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                DURATION_PRESETS.forEach { (mins, label) ->
+                                    GlacierChoicePill(
+                                        label = label,
+                                        selected = state.durationMinutes == mins,
+                                        onClick = {
+                                            customDuration = false
+                                            onUpdate { it.copy(durationMinutes = mins) }
+                                        },
                                     )
                                 }
-
-                                if (state.hasDeadline) {
-                                    EditorTimeField("截止时间", state.deadlineMinuteOfDay) { minute ->
-                                        onUpdate { it.copy(deadlineMinuteOfDay = minute) }
-                                    }
+                                val custom = DURATION_PRESETS.none { it.first == state.durationMinutes }
+                                GlacierChoicePill(
+                                    label = if (custom) "自定义 · ${state.durationMinutes}分" else "自定义时间",
+                                    selected = custom,
+                                    onClick = { customDuration = !customDuration },
+                                )
+                            }
+                            if (customDuration && !isTeamManaged) {
+                                CustomDurationInput("自定义日程时长", state.durationMinutes, { customDuration = false }) { minutes ->
+                                    customDuration = false
+                                    onUpdate { it.copy(durationMinutes = minutes) }
                                 }
                             }
+                        }
+                    }
 
-                            if (state.editingItem != null) {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("执行状态", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
-                                    FlowRow(
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        val allowed = if (isTeamManaged) {
-                                            listOf(state.editingItem.status, ScheduleStatus.completed).distinct()
-                                        } else {
-                                            listOf(ScheduleStatus.planned, ScheduleStatus.in_progress, ScheduleStatus.completed)
-                                        }
-                                        allowed.forEach { st ->
+                    // 3. 类别
+                    SecondaryPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("类别", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                ScheduleCategory.entries.forEach { cat ->
+                                    GlacierChoicePill(
+                                        label = ShixuFormatters.categoryLabel(cat),
+                                        selected = state.category == cat,
+                                        onClick = { onUpdate { it.copy(category = cat) } },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. 开始前提醒
+                SecondaryPanel(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("开始前提醒", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            REMINDER_PRESETS.forEach { (rem, label) ->
+                                GlacierChoicePill(
+                                    label = label,
+                                    selected = state.reminderMinutes == rem,
+                                    onClick = { onUpdate { it.copy(reminderMinutes = rem) } },
+                                )
+                            }
+                        }
+                        if (state.reminderMinutes > 0) {
+                            ReminderPermissionNotice()
+                        } else if (state.category != ScheduleCategory.recovery) {
+                            Text(
+                                "本机不发送日程通知。专注页仍按专注偏好提前提示。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // 5. 更多选项（默认创建时折叠）
+                SecondaryPanel(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        val toggleInteraction = remember { MutableInteractionSource() }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .liquidPressScale(interactionSource = toggleInteraction, pressedScale = 0.985f)
+                                .clickable(
+                                    interactionSource = toggleInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = { moreExpanded = !moreExpanded },
+                                )
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = "更多选项",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = palette.onSurface,
+                                )
+                                Text(
+                                    text = if (isTeamManaged) {
+                                        "备注 · 执行状态"
+                                    } else {
+                                        "备注 · 精力强度 · 调整方式 · 截止时间"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Icon(
+                                imageVector = if (moreExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (moreExpanded) "收起更多选项" else "展开更多选项",
+                                tint = palette.onSurfaceVariant,
+                            )
+                        }
+
+                        AnimatedVisibility(visible = moreExpanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                HairlineDivider()
+
+                                OutlinedTextField(
+                                    value = notes,
+                                    enabled = !state.isSaving,
+                                    onValueChange = { text ->
+                                        notes = text
+                                        onUpdate { it.copy(notes = text) }
+                                    },
+                                    label = { Text("备注") },
+                                    placeholder = { Text("补充说明（可选）") },
+                                    minLines = 2,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = SecondaryFieldShape,
+                                    colors = secondaryFieldColors(),
+                                )
+
+                                if (!isTeamManaged) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("显示标签", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
                                             GlacierChoicePill(
-                                                label = ShixuFormatters.scheduleStatusLabel(st),
-                                                selected = state.status == st,
-                                                onClick = { onUpdate { it.copy(status = st) } },
+                                                label = "无",
+                                                selected = state.attributeTag == null,
+                                                onClick = { onUpdate { it.copy(attributeTag = null) } },
                                             )
+                                            AttributeTag.entries.forEach { tag ->
+                                                GlacierChoicePill(
+                                                    label = tag.appearance.label,
+                                                    selected = state.attributeTag == tag,
+                                                    onClick = { onUpdate { it.copy(attributeTag = tag) } },
+                                                )
+                                            }
+                                        }
+                                        state.editingItem?.presentation?.goalTitle?.let {
+                                            Text(
+                                                text = "关联目标 · $it",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = palette.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("投入强度", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            CognitiveLoad.entries.forEach { load ->
+                                                GlacierChoicePill(
+                                                    label = ShixuFormatters.cognitiveLoadLabel(load),
+                                                    selected = state.cognitiveLoad == load,
+                                                    onClick = { onUpdate { it.copy(cognitiveLoad = load) } },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("调整方式", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Flexibility.entries.forEach { flex ->
+                                                GlacierChoicePill(
+                                                    label = ShixuFormatters.flexibilityLabel(flex),
+                                                    selected = state.flexibility == flex,
+                                                    onClick = { onUpdate { it.copy(flexibility = flex) } },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text("截止时间", style = MaterialTheme.typography.bodyMedium, color = palette.onSurface)
+                                        Switch(
+                                            checked = state.hasDeadline,
+                                            onCheckedChange = { checked -> onUpdate { it.copy(hasDeadline = checked) } },
+                                        )
+                                    }
+
+                                    if (state.hasDeadline) {
+                                        EditorTimeField("截止时间", state.deadlineMinuteOfDay) { minute ->
+                                            onUpdate { it.copy(deadlineMinuteOfDay = minute) }
+                                        }
+                                    }
+                                }
+
+                                if (state.editingItem != null) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text("执行状态", style = MaterialTheme.typography.labelLarge, color = palette.onSurface)
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            val allowed = if (isTeamManaged) {
+                                                listOf(state.editingItem.status, ScheduleStatus.completed).distinct()
+                                            } else {
+                                                listOf(ScheduleStatus.planned, ScheduleStatus.in_progress, ScheduleStatus.completed)
+                                            }
+                                            allowed.forEach { st ->
+                                                GlacierChoicePill(
+                                                    label = ShixuFormatters.scheduleStatusLabel(st),
+                                                    selected = state.status == st,
+                                                    onClick = { onUpdate { it.copy(status = st) } },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -460,28 +490,24 @@ fun ScheduleEditorSheet(
                         }
                     }
                 }
+
             }
 
-            state.overlapConflictDetail?.let { conflict ->
-                StateBanner(
-                    tone = TagTone.warning,
-                    icon = Icons.Outlined.WarningAmber,
-                    title = "该时段已有其他安排",
-                    message = conflict,
-                    actionLabel = "仍然保存",
-                    onAction = { onSave(true) },
+            val conflict = state.overlapConflictDetail
+            val notice = conflict ?: state.errorMessage
+            if (notice != null) {
+                Text(
+                    text = if (conflict != null) "时段重叠 · $notice" else notice,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.error,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 96.dp)
+                        .verticalScroll(rememberScrollState())
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
+            } else if (isOffline && !isTeamManaged) {
+                Text("离线保存到本机，联网后自动同步", style = MaterialTheme.typography.bodySmall,
+                    color = palette.onSurfaceVariant)
             }
-
-            state.errorMessage?.let { err ->
-                StateBanner(
-                    tone = TagTone.warning,
-                    icon = Icons.Outlined.WarningAmber,
-                    title = "无法保存",
-                    message = err,
-                )
-            }
-
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -503,7 +529,7 @@ fun ScheduleEditorSheet(
                     }
                 }
                 Button(
-                    onClick = { onSave(false) },
+                    onClick = { onSave(conflict != null) },
                     enabled = !state.isSaving,
                     shape = CircleShape,
                     modifier = Modifier
@@ -515,7 +541,12 @@ fun ScheduleEditorSheet(
                     ),
                 ) {
                     Text(
-                        text = if (state.isSaving) "保存中..." else "保存",
+                        text = when {
+                            state.isDeleting -> "删除中…"
+                            state.isSaving -> "保存中…"
+                            conflict != null -> "仍然保存"
+                            else -> "保存"
+                        },
                         style = MaterialTheme.typography.labelLarge,
                     )
                 }
@@ -605,5 +636,41 @@ private fun EditorTimeField(label: String, minute: Int, onTimeSelected: (Int) ->
                 ) { Text("确定") }
             },
         )
+    }
+}
+
+@Composable
+private fun ReminderPermissionNotice() {
+    val context = LocalContext.current
+    val helper = remember(context) { ShixuNotificationHelper(context.applicationContext) }
+    var blocked by remember(helper) { mutableStateOf(helper.reminderBlock()) }
+    var unavailable by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(helper) {
+        blocked = helper.reminderBlock()
+        onPauseOrDispose {}
+    }
+    val reason = blocked ?: return
+    val channel = reason == ShixuNotificationHelper.ReminderBlock.CHANNEL
+    Text(
+        if (channel) "日程提醒频道已关闭。仍可保存日程，本机不会发送提醒。"
+        else "应用通知已关闭。仍可保存日程，本机不会发送提醒。",
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (unavailable) {
+        Text("请在系统设置中打开时序智配的通知。", style = MaterialTheme.typography.bodyMedium)
+    } else {
+        TextButton(onClick = {
+            val intent = Intent(if (channel) Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS else Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            if (channel) intent.putExtra(Settings.EXTRA_CHANNEL_ID, NotificationChannels.CHANNEL_REMINDERS)
+            try {
+                context.startActivity(intent)
+            } catch (_: android.content.ActivityNotFoundException) {
+                unavailable = true
+            } catch (_: SecurityException) {
+                unavailable = true
+            }
+        }) { Text("打开通知设置") }
     }
 }

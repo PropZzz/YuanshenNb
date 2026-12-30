@@ -84,7 +84,10 @@ import app.shixu.core.network.generated.models.OverloadAlert
 import app.shixu.core.network.generated.models.ReplayScenario
 import app.shixu.core.network.generated.models.TagTone
 import app.shixu.core.ui.activityHiltViewModel
-import app.shixu.core.ui.components.EmptyStateCard
+import app.shixu.core.ui.components.LoadingSkeletonCard
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import app.shixu.core.ui.components.GlacierChoicePill
 import app.shixu.core.ui.components.HairlineDivider
 import app.shixu.core.ui.components.LiquidGlassSurface
@@ -122,7 +125,16 @@ fun EnergyScreen(
         ActivityResultContracts.RequestPermission(),
     ) { viewModel.refreshBluetoothDevices() }
 
-    LifecycleResumeEffect(Unit) {
+    androidx.compose.runtime.LaunchedEffect(state.userZoneId) {
+        while (true) {
+            val now = java.time.ZonedDateTime.now(state.userZoneId)
+            val next = now.toLocalDate().plusDays(1).atStartOfDay(state.userZoneId)
+            kotlinx.coroutines.delay(java.time.Duration.between(now, next).toMillis().coerceAtLeast(1000))
+            viewModel.refreshIfMissing()
+        }
+    }
+    LifecycleResumeEffect(state.userZoneId) {
+        viewModel.refreshIfMissing()
         viewModel.refreshBluetoothDevices()
         onPauseOrDispose { }
     }
@@ -160,17 +172,12 @@ fun EnergyScreen(
             }
         }
 
+        if (state.energy == null || state.loadError != null || state.refreshing) {
+            item { EnergyLoadStatus(state, viewModel::refreshEnergy) }
+        }
         item {
             val energy = state.energy
-            if (energy == null) {
-                EmptyStateCard(
-                    icon = Icons.Outlined.FavoriteBorder,
-                    title = "暂无今日精力数据",
-                    description = "请确认网络连接正常，或开启下方的健康数据同步。",
-                    actionLabel = "刷新",
-                    onAction = viewModel::refreshEnergy,
-                )
-            } else {
+            if (energy != null) {
                 EnergyScoreHero(
                     energy = energy,
                     offline = state.isOfflineSnapshot,
@@ -829,6 +836,33 @@ private fun ReplayDemoSection(
                         },
                     )
                 }
+        }
+    }
+}
+
+@Composable
+internal fun EnergyLoadStatus(state: EnergyUiState, retry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        when {
+            state.refreshing -> {
+                Text("正在更新今日精力…", style = MaterialTheme.typography.bodyMedium)
+                if (state.energy == null) LoadingSkeletonCard(lines = 3)
+                else androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
+            state.loadError != null -> StateBanner(
+                tone = TagTone.warning,
+                icon = Icons.Outlined.WarningAmber,
+                title = if (state.energy == null) "今日精力加载失败" else "今日精力更新提示",
+                message = state.loadError,
+                actionLabel = "重试",
+                onAction = retry,
+            )
+            state.energy == null -> androidx.compose.material3.OutlinedButton(onClick = retry) {
+                Text("加载今日精力")
+            }
         }
     }
 }

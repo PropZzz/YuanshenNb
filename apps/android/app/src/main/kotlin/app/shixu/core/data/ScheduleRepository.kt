@@ -188,7 +188,11 @@ class ScheduleRepository internal constructor(
         if (sessionKey() != session) return sessionChanged()
         when (result) {
             is ApiResult.Success -> reconcileUserAlarms(session.first, zoneId)
-            is ApiResult.NetworkError -> _isOfflineReadOnly.value = result.isOffline
+            is ApiResult.NetworkError -> {
+                _isOfflineReadOnly.value = result.isOffline
+                // After notification settings change, even an offline return must recheck pending alarms.
+                reconcileUserAlarms(session.first, zoneId)
+            }
             is ApiResult.HttpError -> Unit
         }
         return result
@@ -307,8 +311,9 @@ class ScheduleRepository internal constructor(
         val userId = session.first
         val localId = UUID.randomUUID()
         val idempotencyKey = "offline-create-$localId"
+        val attempted = connectivityObserver.isOnline.value
 
-        if (connectivityObserver.isOnline.value) {
+        if (attempted) {
             val result = safeApiCall {
                 scheduleApi.createScheduleItem(
                     createScheduleItemRequest = request,
@@ -378,6 +383,7 @@ class ScheduleRepository internal constructor(
                     localItemId = localId.toString(),
                     opType = PendingScheduleMutationEntity.OP_CREATE,
                     idempotencyKey = idempotencyKey,
+                    retryCount = if (attempted) 1 else 0,
                     expectedUpdatedAtIso = null,
                     payloadJson = ShixuJson.json.encodeToString(request),
                     createdAtEpochMs = now.toEpochMilli(),
@@ -449,7 +455,9 @@ class ScheduleRepository internal constructor(
             val hasCreateInQueue = createEntry != null ||
                 cachedScheduleDao.getById(itemIdStr)?.syncState == CachedScheduleItemEntity.SYNC_STATE_PENDING_CREATE
 
-            if (createEntry != null && createEntry.id != inFlightMutationId) {
+            // Once sent, keep CREATE immutable. A later edit must wait for the
+            // original server id, including when the response was lost.
+            if (createEntry != null && !createEntry.awaitingCreateReceipt()) {
                 val deletesToRemove = coalesceable.filter { it.opType == PendingScheduleMutationEntity.OP_DELETE }
                 if (deletesToRemove.isNotEmpty()) {
                     pendingMutationDao.deleteByIds(deletesToRemove.map { it.id })
@@ -461,6 +469,7 @@ class ScheduleRepository internal constructor(
                     pendingMutationDao.update(
                         createEntry.copy(
                             idempotencyKey = refreshedKey,
+                            retryCount = 0,
                             payloadJson = ShixuJson.json.encodeToString(mergedCreate),
                             status = PendingScheduleMutationEntity.STATUS_PENDING,
                             lastError = null,
@@ -706,6 +715,10 @@ class ScheduleRepository internal constructor(
         }
     }
 
+    private fun PendingScheduleMutationEntity.awaitingCreateReceipt() =
+        opType == PendingScheduleMutationEntity.OP_CREATE && status == PendingScheduleMutationEntity.STATUS_PENDING &&
+            (id == inFlightMutationId || retryCount > 0)
+
     suspend fun deleteItemOfflineFirst(existing: ScheduleItemDTO): ScheduleWriteResult {
         val session = sessionKey() ?: return ScheduleWriteResult.UnexpectedFailure("账户会话已切换，请重新登录")
         if (existing.userId != session.first || existing.meetingProposalId != null || existing.status == ScheduleStatus.cancelled)
@@ -758,6 +771,9 @@ class ScheduleRepository internal constructor(
             val allForItem = pendingMutationDao.getAllForItem(userIdStr, itemIdStr)
             val coalesceable = allForItem.filter { it.id != inFlightMutationId }
             val createEntry = allForItem.firstOrNull { it.opType == PendingScheduleMutationEntity.OP_CREATE }
+            if (createEntry?.awaitingCreateReceipt() == true) {
+                return ScheduleWriteResult.UnexpectedFailure("新建结果尚未确认，请先同步日程，再删除。")
+            }
             val isLocalPendingCreate =
                 (createEntry != null && createEntry.id != inFlightMutationId) ||
                     (allForItem.isEmpty() && cachedScheduleDao.getById(itemIdStr)?.syncState == CachedScheduleItemEntity.SYNC_STATE_PENDING_CREATE)
@@ -850,7 +866,17 @@ class ScheduleRepository internal constructor(
         while (true) {
             if (sessionKey() != session) return@withLock ScheduleFlushResult.Unauthenticated
             val nextMutation = dbMutationMutex.withLock {
-                val candidate = pendingMutationDao.getPendingForUser(userIdStr).firstOrNull()
+                val candidate = pendingMutationDao.getPendingForUser(userIdStr).firstOrNull { op ->
+                    // A failed or delayed CREATE still owns its local id. Never PATCH that id.
+                    op.opType != PendingScheduleMutationEntity.OP_UPDATE || op.expectedUpdatedAtIso != null ||
+                        pendingMutationDao.getAllForItem(userIdStr, op.localItemId).none {
+                            it.opType == PendingScheduleMutationEntity.OP_CREATE
+                        }
+                }
+                if (candidate?.opType == PendingScheduleMutationEntity.OP_CREATE) {
+                    // Mark before sending so interruption cannot make the row editable as unsent.
+                    pendingMutationDao.update(candidate.copy(retryCount = candidate.retryCount + 1))
+                }
                 inFlightMutationId = candidate?.id
                 candidate
             } ?: break
@@ -875,7 +901,11 @@ class ScheduleRepository internal constructor(
                             is ApiResult.Success -> {
                                 val serverItem = res.data.item
                                 val serverIdStr = serverItem.id.toString()
-                                val serverUpdatedIso = formatIso(serverItem.updatedAt)
+                                // A replay may return a newer row edited by another client.
+                                // Anchor the queued edit to the original INSERT version.
+                                val serverUpdatedIso = formatIso(
+                                    if (nextMutation.retryCount > 0) serverItem.createdAt else serverItem.updatedAt,
+                                )
                                 updateBaseline(res.data.baselineLocalDay, res.data.baselineVersion)
                                 dbMutationMutex.withLock {
                                     pendingMutationDao.deleteById(nextMutation.id)
@@ -1109,6 +1139,7 @@ class ScheduleRepository internal constructor(
             pendingMutationDao.update(
                 mutation.copy(
                     idempotencyKey = nextIdempotencyKey,
+                    retryCount = if (nextIdempotencyKey != mutation.idempotencyKey) 0 else mutation.retryCount,
                     payloadJson = nextPayload,
                     expectedUpdatedAtIso = nextExpected,
                     status = PendingScheduleMutationEntity.STATUS_PENDING,
@@ -1282,6 +1313,7 @@ class ScheduleRepository internal constructor(
     }
 
     private suspend fun incrementRetry(mutation: PendingScheduleMutationEntity) {
+        if (mutation.opType == PendingScheduleMutationEntity.OP_CREATE) return // counted before sending
         dbMutationMutex.withLock {
             val current = pendingMutationDao.getById(mutation.id) ?: return
             pendingMutationDao.update(current.copy(retryCount = current.retryCount + 1))

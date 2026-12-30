@@ -31,6 +31,8 @@ import javax.inject.Inject
 
 data class EnergyUiState(
     val energy: EnergyTodayResponse? = null,
+    val loadError: String? = null,
+    val refreshing: Boolean = false,
     val isOfflineSnapshot: Boolean = false,
     val healthReport: HealthSyncReport? = null,
     val syncMetadata: SyncMetadata = SyncMetadata(),
@@ -74,6 +76,8 @@ class EnergyViewModel @Inject constructor(
         feedback,
         error,
         authRepository.sessionState,
+        energyRepository.lastError,
+        energyRepository.refreshing,
     ) { values ->
         val energy = values[0] as EnergyTodayResponse?
         val offline = values[1] as Boolean
@@ -92,7 +96,9 @@ class EnergyViewModel @Inject constructor(
             ?: ZoneId.systemDefault()
 
         EnergyUiState(
-            energy = energy,
+            energy = energy?.takeIf { it.localDay == java.time.LocalDate.now(zone) && it.timezone == zone.id },
+            loadError = values[11] as String?,
+            refreshing = values[12] as Boolean,
             isOfflineSnapshot = offline,
             healthReport = report,
             syncMetadata = meta,
@@ -116,14 +122,15 @@ class EnergyViewModel @Inject constructor(
         }
     }
 
+    fun refreshIfMissing() {
+        val owner = energyRepository.currentScope() ?: return
+        if (energyRepository.todayEnergy.value?.let(owner::accepts) != true) refreshEnergy()
+    }
+
     fun refreshEnergy() {
+        if (energyRepository.refreshing.value) return
         viewModelScope.launch {
-            error.value = null
-            when (val res = energyRepository.fetchTodayEnergy()) {
-                is ApiResult.HttpError -> error.value = ErrorMessageMapper.messageFor(res)
-                is ApiResult.NetworkError -> error.value = ErrorMessageMapper.messageFor(res)
-                is ApiResult.Success -> Unit
-            }
+            energyRepository.fetchTodayEnergy()
             healthSyncCoordinator.refreshStatusOnly()
         }
     }

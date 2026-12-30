@@ -6,7 +6,7 @@ import { unwrap } from "@/api/unwrap";
 import { dayRange, localDate } from "@/lib/datetime";
 import { useSchedules } from "@/features/calendar/queries";
 import { useFocusSession } from "./focus-session";
-import { recordFocusSegment, useFocusRecords } from "./focus-recording";
+import { holdFocusSegment, recordFocusSegment, useFocusRecords } from "./focus-recording";
 import { useAuthStore } from "@/stores/auth-store";
 
 type Item = ApiComponents["ScheduleItemDTO"];
@@ -31,7 +31,7 @@ export function useFocusCalendar(now: number, ownerId: string, timezone: string)
   // Its original day stays in the same schedule cache/invalidation family.
   const originalDay = useQuery({
     queryKey: queryKeys.schedule.items(anchor.from, anchor.to),
-    queryFn: async () => unwrap(await apiClient.GET("/api/v1/schedule/items", { params: { query: { from: anchor.from, to: anchor.to } } })),
+    queryFn: async ({signal}) => unwrap(await apiClient.GET("/api/v1/schedule/items", { signal, params: { query: { from: anchor.from, to: anchor.to } } })),
     enabled: outsideWindow,
     staleTime: 15_000,
   });
@@ -41,7 +41,7 @@ export function useFocusCalendar(now: number, ownerId: string, timezone: string)
   const recommended = ongoing.find(item => item.status === "in_progress") ?? ongoing[0] ?? pending[0];
   const source = outsideWindow ? originalDay : schedule;
   const sessionItem = items.find(item => item.id === session.itemId) ?? (source.data?.items ?? []).find(item => item.id === session.itemId && item.userId === ownerId && validInterval(item));
-  const pinned = hasSession && sessionItem && unfinished(sessionItem) && (session.startedAt !== null || Date.parse(sessionItem.endAt) > now) ? sessionItem : undefined;
+  const pinned = hasSession && sessionItem && unfinished(sessionItem) && ((session.startedAt !== null && !session.recovered) || Date.parse(sessionItem.endAt) > now) ? sessionItem : undefined;
   const [selection, setSelection] = useState<{ ownerId: string; id: string; recommendedId?: string; data?: Schedule }>();
   const [stopped, setStopped] = useState<{ ownerId: string; message: string }>();
   const selected = selection?.ownerId === ownerId && selection.data === schedule.data && selection.recommendedId === recommended?.id
@@ -54,14 +54,18 @@ export function useFocusCalendar(now: number, ownerId: string, timezone: string)
     const active = useFocusSession.getState(), auth = useAuthStore.getState();
     if (active.ownerId !== ownerId || active.itemId !== session.itemId || auth.user?.id !== ownerId || auth.sessionEpoch !== epoch) return;
     setStopped({ ownerId, message: sessionItem && unfinished(sessionItem)
-      ? "上一项已过计划时段，暂停的计时已结束。已为你显示下一项日历安排。"
+      ? "上一项已过计划时段，计时已结束。已为你显示下一项日历安排。"
       : "上一项日程已变更，本次计时已停止。已为你重新关联日历安排。" });
     // A missing item can have moved outside this query's time window. Preserve
     // its identity; only a server rejection permits an explicit detached copy.
     const segment = session.pause();
     session.clear();
     if (!segment || useFocusRecords.getState().records.some(record => record.runKey === segment.key)) return;
-    recordFocusSegment(segment, false, cache);
+    if (active.recovered) {
+      const end = sessionItem ? Math.min(segment.endedAt, Date.parse(sessionItem.endAt)) : segment.endedAt;
+      holdFocusSegment({...segment,endedAt:end,seconds:Math.floor((end-segment.startedAt)/1000)});
+    }
+    else recordFocusSegment(segment, false, cache);
   }, [hasSession, source.isSuccess, pinned, ownerId, epoch, sessionItem, session.itemId, session.clear, session.pause, cache]);
 
   function choose(id: string) {

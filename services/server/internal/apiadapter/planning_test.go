@@ -96,11 +96,16 @@ func TestPostgresPlanningAdapterPublishesOnceAfterCommittedSuccess(t *testing.T)
 		}
 		pub.events = nil
 	}
-	goal, err := adapter.CreateGoal(ctx, &api.CreateGoalInput{Body: api.CreateGoalRequest{Title: "Goal"}})
+	req := &api.CreateGoalInput{IdempotencyKey: "lost-response", Body: api.CreateGoalRequest{Title: "Goal"}}
+	goal, err := adapter.CreateGoal(ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	expect(api.PlanningScopeGoals, api.PlanningActionCreated, goal.Body.ID)
+	retry, err := adapter.CreateGoal(ctx, req)
+	if err != nil || retry.Body.ID != goal.Body.ID || len(pub.events) != 0 {
+		t.Fatal("replay must not create or publish twice", err)
+	}
 	title := "Updated goal"
 	if _, err := adapter.UpdateGoal(ctx, &api.UpdateGoalInput{ID: goal.Body.ID, Body: api.UpdateGoalRequest{Title: &title}}); err != nil {
 		t.Fatal(err)

@@ -113,7 +113,7 @@ it("keeps partial import failures visible and never retries already saved rows",
 it("does not offer blind retries when a network interruption leaves an import result unknown",async()=>{
  let attempts=0;vi.stubGlobal("fetch",vi.fn(async(request:Request)=>{if(request.method==="POST"){attempts++;throw new TypeError("connection lost after sending");}if(request.url.includes("/schedule/items"))return json({items:[]});if(request.url.includes("rescue/history"))return json({snapshots:[]});return json({score:80,dataFreshness:"baseline_only",hourlyCurve:[],focusShields:[]});}));
  mount("?import=1");const user=userEvent.setup();await user.upload(await screen.findByLabelText("导入文件"),new File(["标题,日期,开始时间,结束时间\n结果未知课程,2026-11-20,09:00,10:00"],"courses.csv",{type:"text/csv"}));await user.click(await screen.findByRole("button",{name:/确认导入/}));
- expect(await screen.findByText(/结果未确认，请先刷新日历核对/)).toBeTruthy();expect((screen.getByRole("button",{name:/确认导入/}) as HTMLButtonElement).disabled).toBe(true);expect(attempts).toBe(1);
+ expect(await screen.findByText(/结果未确认。单独重试/)).toBeTruthy();expect((screen.getByRole("button",{name:/确认导入/}) as HTMLButtonElement).disabled).toBe(true);expect(attempts).toBe(1);
  await user.click(screen.getByText("识别不准确？调整识别"));
  expect((screen.getByRole("button",{name:"更新预览"}) as HTMLButtonElement).disabled).toBe(true);
  expect((screen.getByLabelText("日程名称") as HTMLSelectElement).disabled).toBe(true);

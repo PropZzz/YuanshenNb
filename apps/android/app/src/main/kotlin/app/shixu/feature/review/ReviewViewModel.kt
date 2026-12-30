@@ -29,6 +29,8 @@ internal const val MAX_REVIEW_DAYS = 62L
 internal enum class ReviewPeriod { WEEK, MONTH, CUSTOM }
 
 internal data class ReviewWindow(val from: LocalDate, val to: LocalDate) {
+    fun matches(summary: ReviewSummaryResponse, timezone: String) =
+        summary.from == from && summary.to == to && summary.timezone == timezone
     val dayCount: Long get() = ChronoUnit.DAYS.between(from, to) + 1
     val isValid: Boolean get() = dayCount in 1..MAX_REVIEW_DAYS && from.year >= 1 && to.year <= 9999
 

@@ -13,7 +13,7 @@ export function CalendarSummary({day,today,timezone,items,scheduleError,energy,e
  const validEnergy=energy?.localDay===day&&Number.isFinite(energy.score)?energy:undefined;
  const estimated=validEnergy?.dataFreshness==='baseline_only',replay=validEnergy?.dataFreshness==='replay_demo';
  const scoreLabel=energyError&&!validEnergy?'精力读取失败':!validEnergy?'精力读取中':`${estimated?'节律估算':replay?'测试回放':today===day?'今日精力':'所选日精力'} ${validEnergy.score}`;
- const source=energyError&&validEnergy?'更新失败 · 上次数据':estimated?'未接入实时穿戴 · 根据作息估算':replay?'回放测试数据，非实时测量':validEnergy?.dataFreshness==='live_wearable'?'穿戴实时数据':validEnergy?'最近同步的穿戴数据':'等待服务端响应';
+ const source=energyError?(validEnergy?'更新失败 · 上次数据':'暂时无法获取预测'):estimated?'未接入实时穿戴 · 根据作息估算':replay?'回放测试数据，非实时测量':validEnergy?.dataFreshness==='live_wearable'?'穿戴实时数据':validEnergy?'最近同步的穿戴数据':'等待服务端响应';
  return <section className="calendar-rhythm" aria-label="日历真实数据概览" aria-live="polite">
   <h2>所选日概览</h2><span><BatteryCharging size={16}/><strong>{scoreLabel}</strong><small>{source}</small></span>
   {validEnergy && <EnergyRuler score={validEnergy.score} />}

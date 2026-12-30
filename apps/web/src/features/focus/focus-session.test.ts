@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAuthStore, type UserProfile } from "@/stores/auth-store";
+import { useFocusRecords } from "./focus-recording";
 import { useFocusSession } from "./focus-session";
 
 const user: UserProfile = { id: "focus-owner", displayName: "Focus", email: "focus@example.com", timezone: "America/New_York", themeMode: "light", createdAt: "2026-12-05T00:00:00Z", updatedAt: "2026-12-05T00:00:00Z" };
@@ -83,4 +84,45 @@ describe("measured uninterrupted focus runs", () => {
     expect(useFocusSession.getState().run).toBeNull();
     expect(useFocusSession.getState().startedAt).toBeNull();
   });
+});
+
+function refreshAs(profile = user) {
+  const key="shixu:focus-live:v1";
+  const raw=sessionStorage.getItem(key);
+  useAuthStore.getState().clearSession();
+  expect(sessionStorage.getItem(key)).toBeNull();
+  if(raw) sessionStorage.setItem(key,raw);
+  useAuthStore.setState({status:"unknown"});
+  useAuthStore.getState().setSession("fresh",profile,"refresh");
+}
+it("刷新期间沿用计时起点与原键，已暂停的时间不会继续增加",()=>{
+  const store=useFocusSession;
+  store.getState().start(user.id,"schedule-1","2026-12-05T09:00:00Z",meta);
+  const key=store.getState().run!.key;
+  vi.advanceTimersByTime(62000);
+  refreshAs();
+  expect(store.getState().run?.key).toBe(key);
+  vi.advanceTimersByTime(3000);
+  expect(store.getState().pause()?.seconds).toBe(65);
+  vi.advanceTimersByTime(120000);
+  refreshAs();
+  expect(store.getState().savedSeconds).toBe(65);
+  expect(store.getState().run).toBeNull();
+  expect(store.getState().pause()).toBeNull();
+  refreshAs({...user,id:"another"});
+  expect(store.getState().savedSeconds).toBe(0);
+});
+
+it.each(["schedule","countdown"])("超过 %s 结束时间刷新只暂存截止前片段",kind=>{
+  const state=useFocusSession.getState();
+  state.setMode("countdown");
+  state.start(user.id,"task","2026-12-05T09:00:00Z",{...meta,
+    totalSeconds:kind==="schedule"?600:90,endAt:new Date(Date.now()+(kind==="schedule"?90000:600000)).toISOString()});
+  const fetch=vi.fn();
+  vi.stubGlobal("fetch",fetch);
+  vi.advanceTimersByTime(120000);
+  refreshAs();
+  expect(useFocusSession.getState().run).toBeNull();
+  expect(useFocusRecords.getState().records[0]).toMatchObject({status:"failed",body:{durationSeconds:90}});
+  expect(fetch).not.toHaveBeenCalled();
 });

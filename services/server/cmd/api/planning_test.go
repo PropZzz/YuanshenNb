@@ -80,7 +80,14 @@ func TestPostgresPlanningHTTPCRUDIsolationAndAtomicBatch(t *testing.T) {
 	if task["durationMinutes"] != float64(15) || task["completedAt"] == nil || len(task["tags"].([]any)) != 2 {
 		t.Fatalf("microtask defaults/normalization missing: %v", task)
 	}
+	stale := map[string]any{"title": "stale draft", "expectedUpdatedAt": task["updatedAt"]}
+	call("PATCH", "/api/v1/microtasks/"+taskID, owner, map[string]any{"title": "new title", "expectedUpdatedAt": task["updatedAt"]}, 200)
+	call("PATCH", "/api/v1/microtasks/"+taskID, other, stale, 404)
+	call("PATCH", "/api/v1/microtasks/"+taskID, owner, stale, 409)
 	recompleted := call("PATCH", "/api/v1/microtasks/"+taskID, owner, map[string]any{"completed": true}, 200)
+	if recompleted["title"] != "new title" {
+		t.Fatal("stale edit replaced newer title")
+	}
 	if recompleted["completedAt"] != task["completedAt"] {
 		t.Fatal("repeating completed=true must retain the first completion time")
 	}
@@ -99,6 +106,16 @@ func TestPostgresPlanningHTTPCRUDIsolationAndAtomicBatch(t *testing.T) {
 	}
 	if len(call("GET", "/api/v1/microtasks", other, nil, 200)["items"].([]any)) != 0 {
 		t.Fatal("microtasks leaked across users")
+	}
+	call("PATCH", "/api/v1/microtasks/"+taskID, owner, map[string]any{"completed": true}, 200)
+	for attempt := 0; attempt < 2; attempt++ {
+		restored := call("PATCH", "/api/v1/microtasks/"+taskID, owner, map[string]any{"completed": false, "archived": false}, 200)
+		if restored["completed"] != false || restored["archived"] != false || restored["completedAt"] != nil {
+			t.Fatal("restoring an archived task must clear completion and archive together")
+		}
+	}
+	if len(call("GET", "/api/v1/microtasks?includeArchived=false", owner, nil, 200)["items"].([]any)) != 1 {
+		t.Fatal("restored task missing from active list")
 	}
 	call("PATCH", "/api/v1/microtasks/"+taskID, owner, map[string]any{"goalId": goalID}, 200)
 	call("DELETE", "/api/v1/goals/"+goalID, owner, nil, 204)

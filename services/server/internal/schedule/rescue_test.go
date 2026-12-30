@@ -52,9 +52,30 @@ func TestPostgresRescueRejectsStaleAndTamperedOptionsAndUndoesAtomically(t *test
 	if err != nil || again.SnapshotID != applied.SnapshotID {
 		t.Fatal("apply retry duplicated snapshot")
 	}
+	other := uuid.New()
+	if _, err := p.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash,timezone) VALUES($1,$2,'Other','hash','UTC')", other, other.String()+"@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Exec(ctx, "INSERT INTO energy_profiles(user_id) VALUES($1)", other); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Undo(ctx, other, applied.SnapshotID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("foreign snapshot accessible: %v", err)
+	}
+	conflict := request
+	conflict.ExpectedOptionHash = "changed"
+	if _, err := s.Apply(ctx, other, "one", conflict); !errors.Is(err, ErrStale) {
+		t.Errorf("another account replayed a receipt: %v", err)
+	}
+	if _, err := s.Apply(ctx, id, "one", conflict); !errors.Is(err, ErrStale) {
+		t.Errorf("changed option replayed an earlier receipt: %v", err)
+	}
 	undone, err := s.Undo(ctx, id, applied.SnapshotID)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if _, err := s.Apply(ctx, id, "one", request); !errors.Is(err, ErrStale) {
+		t.Errorf("reverted receipt reported as still applied: %v", err)
 	}
 	if undone.Status != "reverted" {
 		t.Fatal("snapshot not marked reverted")
@@ -136,6 +157,49 @@ func TestPostgresUndoPreservesNewItemsAndReturnsWholeWindowBaseline(t *testing.T
 	}
 }
 
+func TestPostgresUndoRefusesNewerEditOfInsertedTask(t *testing.T) {
+	p := testutil.Postgres(t)
+	ctx := context.Background()
+	user := uuid.New()
+	if _, err := p.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash,timezone) VALUES($1,$2,'Undo','hash','UTC')", user, user.String()+"@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().UTC().Add(24 * time.Hour).Truncate(time.Minute)
+	calendar := NewService(p)
+	inserted, err := calendar.Create(ctx, user, api.CreateScheduleItemRequest{
+		Title: "Inserted", CognitiveLoad: "low", Category: "routine", Flexibility: "flexible",
+		StartAt: start, EndAt: start.Add(time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := json.Marshal([]api.ScheduleItemDTO{inserted})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var snapshot uuid.UUID
+	err = p.QueryRow(ctx, `INSERT INTO rescue_snapshots(user_id,local_day,baseline_version,option_hash,strategy,trigger_reason,before_items,after_items)
+		VALUES($1,$2,'baseline','hash','minimize_changes','urgent_task','[]',$3) RETURNING id`, user, start.Format(time.DateOnly), after).Scan(&snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := "Later edit from another client"
+	if _, err := calendar.Update(ctx, user, inserted.ID, api.UpdateScheduleItemRequest{Notes: &notes}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewRescueService(p, nil, nil, nil).Undo(ctx, user, snapshot); !errors.Is(err, ErrRestoreConflict) {
+		t.Fatalf("expected version conflict, got %v", err)
+	}
+	saved, err := calendar.Get(ctx, user, inserted.ID)
+	if err != nil || saved.Notes != notes {
+		t.Fatalf("newer edit not preserved: %v", err)
+	}
+	var status string
+	if err := p.QueryRow(ctx, "SELECT status FROM rescue_snapshots WHERE id=$1", snapshot).Scan(&status); err != nil || status != "applied" {
+		t.Fatalf("snapshot unexpectedly modified: %s %v", status, err)
+	}
+}
+
 func TestPostgresRescueHistoryCursorDoesNotSkipEqualTimestamps(t *testing.T) {
 	p := testutil.Postgres(t)
 	ctx := context.Background()
@@ -155,5 +219,22 @@ func TestPostgresRescueHistoryCursorDoesNotSkipEqualTimestamps(t *testing.T) {
 	second, err := s.History(ctx, id, 1, *first.NextCursor)
 	if err != nil || len(second.Snapshots) != 1 || second.Snapshots[0].ID == first.Snapshots[0].ID {
 		t.Fatal("cursor skipped a snapshot with equal applied_at")
+	}
+	day := stamp.Format(time.DateOnly)
+	if _, err := p.Exec(ctx, "INSERT INTO rescue_snapshots(user_id,local_day,baseline_version,option_hash,strategy,trigger_reason,before_items,after_items,applied_at) VALUES($1,'2001-01-01','v','h','minimize_changes','wearable_fatigue','[]','[]',$2)", id, stamp.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.HistoryRange(ctx, id, 1, "", day, day)
+	if err != nil || len(page.Snapshots) != 1 || page.Snapshots[0].ID != first.Snapshots[0].ID || page.NextCursor == nil {
+		t.Fatal("range must filter before pagination", err)
+	}
+	tail, err := s.HistoryRange(ctx, id, 1, *page.NextCursor, day, day)
+	if err != nil || len(tail.Snapshots) != 1 || tail.Snapshots[0].ID != second.Snapshots[0].ID || tail.NextCursor != nil {
+		t.Fatal("wrong final page", err)
+	}
+	for _, end := range []string{"", "2000-01-01", "2026-02-30", stamp.AddDate(0, 0, 62).Format(time.DateOnly)} {
+		if _, err := s.HistoryRange(ctx, id, 1, "", day, end); err != ErrTime {
+			t.Fatal("invalid range", end, err)
+		}
 	}
 }

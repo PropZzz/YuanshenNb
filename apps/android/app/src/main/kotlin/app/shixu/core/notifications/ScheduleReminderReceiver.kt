@@ -14,20 +14,18 @@ class ScheduleReminderReceiver : BroadcastReceiver() {
         if (!occurrence.startsWith(activeSession + ":")) return
         if (registry.getString("occurrence:" + itemId, null) != occurrence || registry.getBoolean("delivered:" + occurrence, false)) return
         val helper = ShixuNotificationHelper(context.applicationContext)
-        if (!helper.canPostNotifications()) return
-        registry.edit().putBoolean("delivered:" + occurrence, true).apply()
         val title = intent.getStringExtra(EXTRA_TITLE) ?: "日程即将开始"
         val timeLabel = intent.getStringExtra(EXTRA_TIME_LABEL).orEmpty()
         val categoryLabel = intent.getStringExtra(EXTRA_CATEGORY_LABEL) ?: "日程提醒"
 
-        ShixuNotificationHelper(context.applicationContext)
-            .showScheduleReminder(
-                itemId = itemId,
-                ownerId = owner,
-                title = title,
-                timeLabel = timeLabel,
-                categoryLabel = categoryLabel,
-            )
+        val posted = helper.showScheduleReminder(
+            itemId = itemId,
+            ownerId = owner,
+            title = title,
+            timeLabel = timeLabel,
+            categoryLabel = categoryLabel,
+        )
+        if (posted) registry.edit().putBoolean("delivered:" + occurrence, true).apply()
     }
 
     companion object {

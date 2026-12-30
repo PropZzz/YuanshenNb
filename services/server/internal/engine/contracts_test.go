@@ -152,3 +152,15 @@ func assertNoForbiddenFields(t *testing.T, typ reflect.Type, path string, forbid
 		assertNoForbiddenFields(t, f.Type, path+"."+f.Name, forbidden, visited)
 	}
 }
+
+func TestLocalDayWindowUTCMidnightTransition(t *testing.T) {
+	for _, tc := range []struct{ day, zone, start, end string }{
+		{"2018-11-04", "America/Sao_Paulo", "2018-11-04T03:00:00Z", "2018-11-05T02:00:00Z"},
+		{"2020-11-01", "America/Havana", "2020-11-01T04:00:00Z", "2020-11-02T05:00:00Z"},
+	} {
+		start, end, err := engine.LocalDayWindowUTC(tc.day, tc.zone)
+		if err != nil || start.Format(time.RFC3339) != tc.start || end.Format(time.RFC3339) != tc.end {
+			t.Errorf("%s: %v %v %v", tc.zone, start, end, err)
+		}
+	}
+}

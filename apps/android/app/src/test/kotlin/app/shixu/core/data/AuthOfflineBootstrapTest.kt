@@ -20,6 +20,8 @@ import app.shixu.core.network.generated.models.UpdateMeRequest
 import app.shixu.core.network.generated.models.UserProfile
 import app.shixu.core.network.generated.models.WsTicketResponse
 import kotlinx.coroutines.CompletableDeferred
+import app.shixu.feature.settings.accountTimezone
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -257,6 +259,45 @@ class AuthOfflineBootstrapTest {
         return SyncPreferencesStore(ds) to scope
     }
 
+    @Test
+    fun delayedProfileSaveCannotRestoreLoggedOutSession() = runTest {
+        val (prefs, scope) = createPrefsStore("late_profile")
+        try {
+            val user = sampleUser()
+            val started = CompletableDeferred<Unit>()
+            val reply = CompletableDeferred<Response<UserProfile>>()
+            val api = FakeAuthApi().apply {
+                meResponse = { Response.success(user) }
+                updateResponse = { started.complete(Unit); reply.await() }
+            }
+            val tokens = InMemoryTokenStore().apply { saveTokens("acc-1", "ref-1") }
+            val repo = AuthRepository(api, FakeSystemApi(), tokens, prefs, SessionEventBus(), FakeConnectivityObserver(true))
+            repo.bootstrap()
+            val pending = async { repo.updateProfile(displayName = "updated") }
+            started.await()
+            repo.logout()
+            reply.complete(Response.success(user.copy(displayName = "updated")))
+            assertTrue(pending.await() is app.shixu.core.network.ApiResult.HttpError)
+            assertTrue(repo.sessionState.value is AppSessionState.Unauthenticated)
+            assertNull(prefs.readMetadata().cachedUserJson)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun accountTimezonesRejectOffsetsAndNormalizeRegionNames() {
+        assertEquals("Asia/Shanghai", accountTimezone(" asia/shanghai "))
+        assertEquals("UTC", accountTimezone("utc"))
+        for (invalid in listOf("", "Local", "+08:00", "Bad/Zone")) assertNull(accountTimezone(invalid))
+    }
+
+    @Test
+    fun accountFailureDoesNotClaimOfflinePersistence() {
+        val failure = app.shixu.core.network.ApiResult.HttpError(503, null, "unavailable")
+        assertTrue(app.shixu.feature.settings.accountSaveFailure(failure)!!.contains("重试"))
+    }
+
     private fun sampleUser(): UserProfile = UserProfile(
         createdAt = OffsetDateTime.parse("2026-12-01T00:00:00Z"),
         displayName = "Tester",
@@ -297,7 +338,8 @@ class AuthOfflineBootstrapTest {
         override suspend fun sendRegistrationCode(registrationCodeRequest: app.shixu.core.network.generated.models.RegistrationCodeRequest): Response<app.shixu.core.network.generated.models.RegistrationCodeReceipt> = error("unused")
         override suspend fun registerUser(registerRequest: RegisterRequest): Response<AuthTokensResponse> = error("unused")
         override suspend fun revokeAuthSession(familyId: UUID): Response<Unit> = error("unused")
-        override suspend fun updateCurrentUser(updateMeRequest: UpdateMeRequest): Response<UserProfile> = error("unused")
+        var updateResponse: suspend (UpdateMeRequest) -> Response<UserProfile> = { error("unused") }
+        override suspend fun updateCurrentUser(updateMeRequest: UpdateMeRequest) = updateResponse(updateMeRequest)
     }
 
     private class FakeSystemApi : SystemApi {

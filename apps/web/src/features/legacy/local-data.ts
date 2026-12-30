@@ -10,7 +10,7 @@ export type LocalTask = {
 };
 export type GoalStep = { id: string; title: string; completed: boolean };
 export type LocalGoal = { id: string; title: string; description: string; deadline: string; priority: Priority; steps: GoalStep[]; createdAt: string };
-export type LocalWorkspace = { version: 1; tasks: LocalTask[]; goals: LocalGoal[]; drafts: { integration?: string; microtask?: string; reviewNote?: string; mood?: string } };
+export type LocalWorkspace = { version: 1; tasks: LocalTask[]; goals: LocalGoal[]; drafts: { [key: `review:${string}`]: string | undefined; integration?: string; microtask?: string; reviewNote?: string; mood?: string } };
 export const localWorkspaceKey = (id: string) => `shixu:local-workspace:v1:${id}`;
 const emptyWorkspace = (): LocalWorkspace => ({ version: 1, tasks: [], goals: [], drafts: {} });
 const changedEvent = "shixu:local-workspace-changed";

@@ -2,7 +2,10 @@
 package planning
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -16,9 +19,12 @@ import (
 )
 
 var (
-	ErrNotFound   = errors.New("planning item not found")
-	ErrValidation = errors.New("invalid planning input")
-	ErrGoal       = errors.New("goal is unavailable for current user")
+	ErrNotFound         = errors.New("planning item not found")
+	ErrCreateConflict   = errors.New("goal creation key already used")
+	ErrMicrotaskChanged = errors.New("microtask was updated")
+	ErrGoalChanged      = errors.New("goal was updated")
+	ErrValidation       = errors.New("invalid planning input")
+	ErrGoal             = errors.New("goal is unavailable for current user")
 )
 
 type Service struct{ pool *pgxpool.Pool }
@@ -130,14 +136,61 @@ func (s *Service) ListGoals(ctx context.Context, user uuid.UUID) ([]api.GoalDTO,
 	return out, rows.Err()
 }
 func (s *Service) CreateGoal(ctx context.Context, user uuid.UUID, in api.CreateGoalRequest) (api.GoalDTO, error) {
+	goal, _, err := s.CreateGoalOnce(ctx, user, in, "")
+	return goal, err
+}
+
+func (s *Service) CreateGoalOnce(ctx context.Context, user uuid.UUID, in api.CreateGoalRequest, key string) (api.GoalDTO, bool, error) {
+	if strings.TrimSpace(key) != key || !textLength(key, 0, 200) {
+		return api.GoalDTO{}, false, ErrValidation
+	}
 	g := api.GoalDTO{Title: in.Title, Description: in.Description, Deadline: in.Deadline, Priority: in.Priority, Steps: in.Steps}
 	if g.Priority == "" {
 		g.Priority = "P1"
 	}
 	if err := normalizeGoal(&g); err != nil {
-		return g, err
+		return g, false, err
 	}
-	return scanGoal(s.pool.QueryRow(ctx, "INSERT INTO goals(user_id,title,description,deadline,priority,steps) VALUES($1,$2,$3,$4::date,$5,$6) RETURNING "+goalColumns, user, g.Title, g.Description, g.Deadline, g.Priority, g.Steps))
+	const insert = "INSERT INTO goals(id,user_id,title,description,deadline,priority,steps) VALUES($1,$2,$3,$4,$5::date,$6,$7) RETURNING " + goalColumns
+	id := uuid.New()
+	if key == "" {
+		out, err := scanGoal(s.pool.QueryRow(ctx, insert, id, user, g.Title, g.Description, g.Deadline, g.Priority, g.Steps))
+		return out, err == nil, err
+	}
+	raw, err := json.Marshal(g)
+	if err != nil {
+		return g, false, err
+	}
+	hash := sha256.Sum256(raw)
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return g, false, err
+	}
+	defer tx.Rollback(ctx)
+	tag, err := tx.Exec(ctx, "INSERT INTO goal_create_receipts(user_id,request_key,fingerprint,goal_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING", user, key, hash[:], id)
+	if err != nil {
+		return g, false, err
+	}
+	created := tag.RowsAffected() == 1
+	if created {
+		g, err = scanGoal(tx.QueryRow(ctx, insert, id, user, g.Title, g.Description, g.Deadline, g.Priority, g.Steps))
+	} else {
+		var saved []byte
+		if err = tx.QueryRow(ctx, "SELECT fingerprint,goal_id FROM goal_create_receipts WHERE user_id=$1 AND request_key=$2", user, key).Scan(&saved, &id); err != nil {
+			return g, false, err
+		}
+		if !bytes.Equal(saved, hash[:]) {
+			return g, false, ErrCreateConflict
+		}
+		g, err = scanGoal(tx.QueryRow(ctx, "SELECT "+goalColumns+" FROM goals WHERE user_id=$1 AND id=$2", user, id))
+		if errors.Is(err, ErrNotFound) {
+			return g, false, ErrCreateConflict
+		}
+	}
+	if err != nil {
+		return g, false, err
+	}
+	return g, created, tx.Commit(ctx)
 }
 func (s *Service) UpdateGoal(ctx context.Context, user, id uuid.UUID, in api.UpdateGoalRequest) (api.GoalDTO, error) {
 	tx, err := s.pool.Begin(ctx)
@@ -148,6 +201,9 @@ func (s *Service) UpdateGoal(ctx context.Context, user, id uuid.UUID, in api.Upd
 	g, err := scanGoal(tx.QueryRow(ctx, "SELECT "+goalColumns+" FROM goals WHERE user_id=$1 AND id=$2 FOR UPDATE", user, id))
 	if err != nil {
 		return g, err
+	}
+	if in.ExpectedUpdatedAt != nil && !g.UpdatedAt.Equal(*in.ExpectedUpdatedAt) {
+		return api.GoalDTO{}, ErrGoalChanged
 	}
 	if in.Title != nil {
 		g.Title = *in.Title
@@ -261,6 +317,9 @@ func (s *Service) UpdateMicrotask(ctx context.Context, user, id uuid.UUID, in ap
 	g, err := scanTask(tx.QueryRow(ctx, "SELECT "+taskColumns+" FROM microtasks WHERE user_id=$1 AND id=$2 FOR UPDATE", user, id))
 	if err != nil {
 		return g, err
+	}
+	if in.ExpectedUpdatedAt != nil && !g.UpdatedAt.Equal(*in.ExpectedUpdatedAt) {
+		return api.MicrotaskDTO{}, ErrMicrotaskChanged
 	}
 	if in.Title != nil {
 		g.Title = *in.Title

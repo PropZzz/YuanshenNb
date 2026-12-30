@@ -95,7 +95,7 @@ describe("focus cloud recording controls", () => {
   });
 
   it("starts a custom goal-linked countdown using the cloud default without a calendar PATCH", async () => {
-    items = []; mount(); await screen.findByRole("heading", { name: "今天没有更多日程" });
+    items = []; mount(); await screen.findByRole("heading", { name: "今天还没有安排" });
     fireEvent.click(screen.getByRole("button", { name: "自定义专注" }));
     fireEvent.change(screen.getByLabelText("专注名称"), { target: { value: "研究真实目标" } });
     fireEvent.click(await screen.findByRole("combobox", { name: "关联目标" }));

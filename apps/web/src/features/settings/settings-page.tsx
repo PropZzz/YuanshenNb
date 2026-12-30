@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { DateTimeField } from "@/components/ui/date-time-field";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/ui/states";
 import { minuteLabel } from "@/lib/datetime";
-import { useAuthStore } from "@/stores/auth-store";
+import { usableProfile, useAuthStore } from "@/stores/auth-store";
 import { useEnergyProfile } from "@/features/energy/queries";
 import { privacyLabels, useWorkspaces } from "@/features/team/queries";
 import { AIProviderDialog } from "@/features/assistant/provider-center";
+import { isCurrentPreferencesIdentity } from "./user-preferences";
 import { RetentionSettings } from "./retention-card";
 
 type User = ApiComponents["UserProfile"];
@@ -22,21 +23,40 @@ type Chronotype = ApiComponents["Chronotype"];
 const themeOptions: { value: Theme; label: string; icon: typeof Sun }[] = [{ value: "light", label: "浅色", icon: Sun }, { value: "dark", label: "深色", icon: Moon }, { value: "system", label: "跟随系统", icon: Monitor }];
 const chronotypes: { value: Chronotype; label: string; description: string; icon: typeof Sun }[] = [{ value: "morning_lark", label: "晨型", description: "更偏好上午的工作节律", icon: Sunrise }, { value: "balanced", label: "均衡型", description: "兼顾上午与下午的专注", icon: Sun }, { value: "night_owl", label: "夜猫型", description: "更偏好较晚的工作节律", icon: Moon }];
 
+export function useAccountProfile() {
+  return useQuery({
+    queryKey: queryKeys.auth.me, staleTime: 60_000,
+    queryFn: async ({signal}) => {
+      const identity = settingsIdentity();
+      const profile = unwrap(await apiClient.GET("/api/v1/auth/me", {signal}));
+      if (!isCurrentPreferencesIdentity(identity) || !usableProfile(profile) || profile.id !== identity.ownerId)
+        throw new Error("账户资料不完整，请重新加载。");
+      return profile;
+    },
+  });
+}
+
 export function SettingsPage() {
   const [aiSettings, setAISettings] = useState(false);
-  const me = useQuery({ queryKey: queryKeys.auth.me, queryFn: async () => unwrap(await apiClient.GET("/api/v1/auth/me")), staleTime: 60_000 });
+  const me = useAccountProfile();
   const profile = useEnergyProfile(), workspaces = useWorkspaces();
-  return <div className="settings-page"><header className="page-intro settings-intro"><div><h1>账户设置</h1><p>管理账号资料、工作节律、团队共享与 AI 服务连接。</p></div><Button variant="outline" onClick={() => setAISettings(true)}>管理 AI 服务</Button></header>
+  return <div className="settings-page"><div className="settings-heading"><header className="page-intro settings-intro"><div><h1>账户设置</h1><p>管理账号资料、工作节律、团队共享与 AI 服务连接。</p></div><Button variant="outline" onClick={() => setAISettings(true)}>管理 AI 服务</Button></header>
 
-    <AIProviderDialog open={aiSettings} onClose={() => setAISettings(false)} />
     <nav className="settings-jumps" aria-label="设置分区">
       <a href="#settings-account">账户</a><a href="#settings-rhythm">工作与休息</a><a href="#settings-workspaces">团队共享</a>
-    </nav>
+    </nav></div>
+    <AIProviderDialog open={aiSettings} onClose={() => setAISettings(false)} />
     <section className="settings-account-grid"><article id="settings-account" tabIndex={-1} className="settings-account-card surface-card">{me.isPending ? <LoadingState label="正在读取账户信息" /> : me.isError ? <ErrorState error={me.error} retry={() => void me.refetch()} /> : <AccountSettings key={me.data.id} user={me.data} />}</article></section>
     <section className="settings-detail-grid"><article id="settings-rhythm" tabIndex={-1} className="settings-rhythm-card surface-card">{profile.isPending ? <LoadingState label="正在读取工作与休息" /> : profile.isError ? <ErrorState error={profile.error} retry={() => void profile.refetch()} /> : <RhythmSettings key={profile.data.userId} profile={profile.data} timezone={me.data?.timezone ?? useAuthStore.getState().user?.timezone ?? "Asia/Shanghai"} />}</article>
       <article id="settings-workspaces" tabIndex={-1} className="settings-workspaces-card surface-card"><div className="settings-section-heading"><span className="settings-section-icon"><Users size={19} /></span><div><h2>团队共享范围</h2><p>决定每个团队能看到哪些信息。</p></div></div>{workspaces.isPending ? <LoadingState label="正在读取团队共享设置" /> : workspaces.isError ? <ErrorState error={workspaces.error} retry={() => void workspaces.refetch()} /> : workspaces.data.workspaces.length ? <div className="settings-workspace-list">{workspaces.data.workspaces.map(workspace => <WorkspacePrivacy key={workspace.id} workspace={workspace} />)}</div> : <EmptyState icon={Users} title="还没有加入团队" description="加入或创建团队后，可以在这里分别管理每个团队的共享范围。" action="前往团队" to="/team" />}<div className="settings-privacy-legend"><h3><ShieldCheck size={15} />各共享范围的区别</h3><dl><div><dt>仅忙闲</dt><dd>只显示占用状态，不显示精力档位与标题。</dd></div><div><dt>忙闲与精力等级</dt><dd>同时显示精力状态，不显示具体分数。</dd></div><div><dt>共享日程标题</dt><dd>同时显示忙闲、精力状态和日程标题。</dd></div></dl></div></article></section>
     <RetentionSettings />
   </div>;
+}
+
+// Capture identity at submission, even if the component unmounts before completion.
+function settingsIdentity() {
+  const {user, sessionEpoch} = useAuthStore.getState();
+  return {ownerId:user?.id ?? "", sessionEpoch};
 }
 
 export function AccountSettings({ user }: { user: User }) {
@@ -46,19 +66,49 @@ export function AccountSettings({ user }: { user: User }) {
   const cache = useQueryClient();
   const [name, setName] = useState(user.displayName), [timezone, setTimezone] = useState(user.timezone), [validation, setValidation] = useState<Error | null>(null);
   function acceptUser(saved: User) {
+    void cache.cancelQueries({queryKey: queryKeys.auth.me, exact: true});
     cache.setQueryData(queryKeys.auth.me, saved);
     const auth = useAuthStore.getState(); if (auth.accessToken && auth.user?.id === saved.id) auth.setSession(auth.accessToken, saved);
     void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }); void cache.invalidateQueries({ queryKey: queryKeys.review.all });
     void cache.invalidateQueries({ queryKey: ["workspace"] });
   }
-  const account = useMutation({ mutationFn: async (body: ApiComponents["UpdateMeRequest"]) => unwrap(await apiClient.PATCH("/api/v1/auth/me", { body })), onSuccess: saved => { acceptUser(saved); setName(saved.displayName); setTimezone(saved.timezone); } });
-  const theme = useMutation({ mutationFn: async (themeMode: Theme) => unwrap(await apiClient.PATCH("/api/v1/auth/me", { body: { themeMode } satisfies ApiComponents["UpdateMeRequest"] })), onSuccess: acceptUser });
+  async function patchAccount(body: ApiComponents["UpdateMeRequest"]) {
+    const saved = unwrap(await apiClient.PATCH("/api/v1/auth/me", {body}));
+    if (!usableProfile(saved) || saved.id !== user.id ||
+        (body.themeMode && saved.themeMode !== body.themeMode) ||
+        (body.displayName && saved.displayName !== body.displayName) ||
+        (body.timezone && saved.timezone !== body.timezone)) {
+      throw new Error("未能确认保存结果，已保留输入，请重试。");
+    }
+    return saved;
+  }
+  const account = useMutation({
+    onMutate: settingsIdentity, mutationFn: patchAccount,
+    onSuccess: (saved, _, identity) => {
+      if (!identity || !isCurrentPreferencesIdentity(identity) || saved.id !== identity.ownerId) return;
+      acceptUser(saved);
+      setName(saved.displayName);
+      setTimezone(saved.timezone);
+    },
+  });
+  const theme = useMutation({
+    onMutate: settingsIdentity, mutationFn: (themeMode: Theme) => patchAccount({themeMode}),
+    onSuccess: (saved, _, identity) => {
+      if (identity && isCurrentPreferencesIdentity(identity) && saved.id === identity.ownerId) acceptUser(saved);
+    },
+  });
   const pending = account.isPending || theme.isPending;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setValidation(null);
     if (!name.trim()) { setValidation(new Error("请填写显示名称")); return; }
-    try { new Intl.DateTimeFormat("zh-CN", { timeZone: timezone.trim() }).format(); } catch { setValidation(new Error("请选择有效时区，例如 Asia/Shanghai（中国标准时间）")); return; }
-    account.mutate({ displayName: name.trim(), timezone: timezone.trim() });
+    let zone = timezone.trim();
+    try {
+      if (/^[+-]/.test(zone)) throw new RangeError();
+      const canonical = new Intl.DateTimeFormat("zh-CN", { timeZone: zone }).resolvedOptions().timeZone;
+      // Correct letter case without silently replacing a valid IANA alias.
+      if (canonical.toLowerCase() === zone.toLowerCase()) zone = canonical;
+    } catch { setValidation(new Error("请选择有效时区，例如 Asia/Shanghai（中国标准时间）")); return; }
+    account.mutate({ displayName: name.trim(), timezone: zone });
   }
   return <><div className="settings-passport"><span className="settings-avatar">{user.displayName.slice(0, 1) || <UserRound size={25} />}</span><div><h2>{user.displayName}</h2><p>{user.email}</p></div></div><form onSubmit={submit} className="settings-account-form"><fieldset disabled={pending}><div className="form-grid"><label className="field">显示名称<input value={name} maxLength={64} required autoComplete="nickname" onChange={event => { setName(event.target.value); account.reset(); setValidation(null); }} /></label><label className="field">所在时区<ComboboxInput value={timezone} required spellCheck={false} autoComplete="off" onValueChange={value => { setTimezone(value); account.reset(); setValidation(null); }} options={["Asia/Shanghai", "Asia/Tokyo", "Asia/Singapore", "Europe/Paris", "Europe/London", "America/New_York", "America/Los_Angeles", "UTC"]} /></label></div></fieldset><p className="settings-field-note"><Globe2 size={13} />日程和精力曲线按此时区显示。</p><InlineError error={validation ?? account.error} /><div className="settings-account-actions"><span role="status" className="settings-save-state">{account.isSuccess ? <><Check size={14} />账户信息已保存</> : account.isPending ? "正在保存账户信息…" : guest ? "示例账户只读，登录后可修改资料。" : ""}</span><Button type="submit" variant="secondary" pending={account.isPending} disabled={guest || theme.isPending}>保存账户信息</Button></div></form><div className="settings-theme-section"><div className="settings-label-row"><div><h3>工作台外观</h3><p>{guest ? "主题只在本次预览生效，登录后可保存到账户。" : "选择主题后立即保存到账户。"}</p></div><span role="status" className="settings-save-state">{theme.isPending ? "正在保存主题…" : theme.isSuccess ? <><Check size={13} />外观主题已保存</> : ""}</span></div><div className="settings-theme-options" aria-label="外观主题">{themeOptions.map(({ value, label, icon: Icon }) => <Button key={value} variant="ghost" className="settings-theme-option" aria-pressed={selectedTheme === value} disabled={pending} onClick={() => { if (guest) useAuthStore.getState().setThemeMode(value); else if (selectedTheme !== value) theme.mutate(value); }}><span className={`settings-theme-preview preview-${value}`}><i /><i /><i /></span><span><Icon size={14} />{label}{selectedTheme === value && <Check size={13} />}</span></Button>)}</div><InlineError error={theme.error} /></div></>;
 }
@@ -87,7 +137,7 @@ export function RhythmSettings({ profile, timezone }: { profile: ApiComponents["
   const [start, setStart] = useState(clockValue(profile.workStartMinute)), [end, setEnd] = useState(clockValue(profile.workEndMinute)), [chronotype, setChronotype] = useState(profile.chronotype), [buffer, setBuffer] = useState(String(profile.minRecoveryBufferMin));
   const [windows, setWindows] = useState<FocusDraft[]>(() => profile.preferredFocusWindows.map((window, index) => ({ id: index, start: clockValue(window.startMinute), end: clockValue(window.endMinute) })));
   const nextWindowId = useRef(profile.preferredFocusWindows.length), [validation, setValidation] = useState<Error | null>(null);
-  const save = useMutation({ mutationFn: async (body: ApiComponents["UpdateEnergyProfileRequest"]) => unwrap(await apiClient.PUT("/api/v1/energy/profile", { body })), onSuccess: saved => { cache.setQueryData(queryKeys.energy.profile, saved); void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); void cache.invalidateQueries({ queryKey: ["workspace"] }); } });
+  const save = useMutation({ onMutate: settingsIdentity, mutationFn: async (body: ApiComponents["UpdateEnergyProfileRequest"]) => unwrap(await apiClient.PUT("/api/v1/energy/profile", { body })), onSuccess: (saved, _, identity) => { if (!identity || !isCurrentPreferencesIdentity(identity) || saved.userId !== identity.ownerId) return; cache.setQueryData(queryKeys.energy.profile, saved); void cache.invalidateQueries({ queryKey: queryKeys.energy.todayRoot }); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); void cache.invalidateQueries({ queryKey: ["workspace"] }); } });
   function changed() { save.reset(); setValidation(null); }
   function updateWindow(id: number, key: "start" | "end", value: string) { changed(); setWindows(current => current.map(window => window.id === id ? { ...window, [key]: value } : window)); }
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -96,7 +146,15 @@ export function RhythmSettings({ profile, timezone }: { profile: ApiComponents["
       const workStartMinute = parseClock(start), workEndMinute = parseClock(end, true), minRecoveryBufferMin = Number(buffer);
       if (workStartMinute >= workEndMinute) throw new Error("工作结束时间需晚于开始时间");
       if (!Number.isInteger(minRecoveryBufferMin) || minRecoveryBufferMin < 5 || minRecoveryBufferMin > 60) throw new Error("休息时间请填写 5 至 60 分钟的整数");
-      const preferredFocusWindows: ApiComponents["DailyMinuteWindow"][] = windows.map((window, index) => { const startMinute = parseClock(window.start), endMinute = parseClock(window.end, true); if (startMinute >= endMinute) throw new Error(`专注时段 ${index + 1} 的结束时间需晚于开始时间`); return { startMinute, endMinute }; });
+      const preferredFocusWindows: ApiComponents["DailyMinuteWindow"][] = windows.map((window, index) => {
+        const startMinute = parseClock(window.start);
+        const endMinute = parseClock(window.end, true);
+        if (startMinute >= endMinute) throw new Error(`专注时段 ${index + 1} 的结束时间需晚于开始时间`);
+        if (startMinute < workStartMinute || endMinute > workEndMinute) {
+          throw new Error(`专注时段 ${index + 1} 需在工作时间内（${start}–${end}）`);
+        }
+        return { startMinute, endMinute };
+      });
       save.mutate({ workStartMinute, workEndMinute, chronotype, minRecoveryBufferMin, preferredFocusWindows });
     } catch (error) { setValidation(error instanceof Error ? error : new Error("请检查工作节律设置")); }
   }
@@ -106,6 +164,6 @@ export function RhythmSettings({ profile, timezone }: { profile: ApiComponents["
 export function WorkspacePrivacy({ workspace }: { workspace: ApiComponents["WorkspaceDTO"] }) {
   const guest = useAuthStore(state => state.status === "guest");
   const cache = useQueryClient();
-  const save = useMutation({ mutationFn: async (privacyLevel: ApiComponents["PrivacyLevel"]) => unwrap(await apiClient.PATCH("/api/v1/workspaces/{id}/me", { params: { path: { id: workspace.id } }, body: { privacyLevel } satisfies ApiComponents["UpdateWorkspaceMemberConfigRequest"] })), onSuccess: saved => { cache.setQueryData<ApiComponents["WorkspaceListResponse"]>(queryKeys.workspaces.all, current => current ? { ...current, workspaces: current.workspaces.map(item => item.id === workspace.id ? { ...item, myPrivacyLevel: saved.privacyLevel } : item) } : current); void cache.invalidateQueries({ queryKey: queryKeys.workspaces.members(workspace.id) }); void cache.invalidateQueries({ queryKey: queryKeys.workspaces.availabilityRoot(workspace.id) }); } });
+  const save = useMutation({ onMutate: settingsIdentity, mutationFn: async (privacyLevel: ApiComponents["PrivacyLevel"]) => unwrap(await apiClient.PATCH("/api/v1/workspaces/{id}/me", { params: { path: { id: workspace.id } }, body: { privacyLevel } satisfies ApiComponents["UpdateWorkspaceMemberConfigRequest"] })), onSuccess: (saved, _, identity) => { if (!identity || !isCurrentPreferencesIdentity(identity) || saved.userId !== identity.ownerId || saved.workspaceId !== workspace.id) return; cache.setQueryData<ApiComponents["WorkspaceListResponse"]>(queryKeys.workspaces.all, current => current ? { ...current, workspaces: current.workspaces.map(item => item.id === workspace.id ? { ...item, myPrivacyLevel: saved.privacyLevel } : item) } : current); void cache.invalidateQueries({ queryKey: queryKeys.workspaces.members(workspace.id) }); void cache.invalidateQueries({ queryKey: queryKeys.workspaces.availabilityRoot(workspace.id) }); } });
   return <section className="settings-workspace"><div className="settings-workspace-heading"><span><Users size={17} /></span><div><h3>{workspace.name}</h3><p>{workspace.memberCount} 位成员 · {workspace.myRole === "owner" ? "创建者" : workspace.myRole === "admin" ? "管理员" : "成员"}</p></div></div><label className="field"><span className="sr-only">{workspace.name}的共享范围</span><Select variant="default" value={save.isPending ? save.variables : workspace.myPrivacyLevel} disabled={guest || save.isPending} onValueChange={value => save.mutate(value as ApiComponents["PrivacyLevel"])} options={Object.entries(privacyLabels).map(([value, label]) => ({ value: String(value), label: String(label) }))} /></label><span role="status" className="settings-save-state">{save.isPending ? "正在保存共享范围…" : save.isSuccess ? <><Check size={13} />共享范围已保存</> : guest ? "示例团队只读，登录后可设置自己的共享范围。" : "选择后立即保存，仅影响此团队"}</span><InlineError error={save.error} /></section>;
 }

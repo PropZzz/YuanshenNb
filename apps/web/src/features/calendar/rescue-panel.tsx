@@ -1,13 +1,11 @@
+import { snapshotChanges, snapshotRange } from "./rescue-snapshot";
 import { secureOperationId } from "./secure-operation-id";
 import { RescueFlow } from "./rescue-flow";
 import { Select } from "@/components/ui/select";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import {
-  ArrowRight,
-  ChevronDown,
   History,
-
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
@@ -167,19 +165,19 @@ export function RescuePanel({
   const [openedAt, setOpenedAt] = useState(Date.now);
   const deadline = manualDeadline ?? suggestedDeadline(day, timezone, openedAt, duration);
   const [now, setNow] = useState(Date.now());
-  const [showDiffList, setShowDiffList] = useState(false);
+  const [stale, setStale] = useState(false);
+  const submitting = useRef(false);
+  const stage = useRef<HTMLElement>(null);
 
-  const operation = useRef<{ fingerprint: string; key: string } | null>(null);
+  const operations = useRef(new Map<string, string>());
   const requestSeq = useRef(0);
 
   const options = useMutation({
     mutationFn: async ({ body }: { body: ApiComponents["RescueOptionsRequest"]; seq: number }) =>
       unwrap(await apiClient.POST("/api/v1/schedule/rescue/options", { body })),
     onSuccess: (data, variables) => {
-      if (variables.seq !== requestSeq.current) {
-        options.reset();
-        return;
-      }
+      if (variables.seq !== requestSeq.current) return;
+      setStale(false);
       const recommended = data.options.find(opt => opt.recommended && opt.feasible)?.strategy
         ?? data.options.find(opt => opt.feasible)?.strategy
         ?? data.options[0]?.strategy;
@@ -190,9 +188,29 @@ export function RescuePanel({
     },
   });
 
+  const undoLock = useRef(false);
+  const undoTarget = history.data?.snapshots.find(item => item.id === undoId);
+  const undoChanges = undoTarget && snapshotChanges(undoTarget);
+  function requestUndo(id: string) {
+    if (undoLock.current) return;
+    undoById.reset();
+    setUndoId(id);
+  }
+
   const undoById = useMutation({
+    onSettled: () => { undoLock.current = false; },
     mutationFn: async (snapshotId: string) =>
       unwrap(await apiClient.POST("/api/v1/schedule/rescue/undo", { body: { snapshotId } })),
+    onError: async error => {
+      if (isProblemCode(error, "ALREADY_REVERTED")) {
+        setUndoId(undefined);
+        setNotice("这次调整已撤销，无需重复操作。");
+        toast.push({tone:"info",title:"这次调整已在其他地方撤销",description:"正在刷新日历和调整记录。"});
+        await invalidate();
+      } else if (isProblemCode(error, "SNAPSHOT_RESTORE_CONFLICT")) {
+        await invalidate();
+      }
+    },
     onSuccess: async () => {
       await invalidate();
       setUndoId(undefined);
@@ -214,19 +232,26 @@ export function RescuePanel({
         expectedOptionHash: option.optionHash,
       };
       const fingerprint = JSON.stringify(body);
-      if (operation.current?.fingerprint !== fingerprint) {
-        operation.current = { fingerprint, key: secureOperationId() };
-      }
+      const key = operations.current.get(fingerprint) ?? secureOperationId();
+      operations.current.set(fingerprint, key);
       return unwrap(
         await apiClient.POST("/api/v1/schedule/rescue/apply", {
-          params: { header: { "Idempotency-Key": operation.current.key } },
+          params: { header: { "Idempotency-Key": key } },
           body,
         }),
       );
     },
+    onSettled: () => { submitting.current = false; },
+    onError: error => {
+      if (isProblemCode(error, "STALE_BASELINE_VERSION")) setStale(true);
+    },
     onSuccess: async result => {
+      const changes = options.data?.options.find(item => item.strategy === result.strategy)?.diffItems ?? [];
+      const inserted = changes.filter(item => item.op === "create").length;
+      const moved = changes.filter(item => item.op === "move" || item.op === "defer").length;
+      const summary = [inserted && "新增 " + inserted + " 项", moved && "调整 " + moved + " 项"].filter(Boolean).join("，");
       await invalidate();
-      operation.current = null;
+      operations.current.clear();
       setNotice("已应用救援方案。再次修改日程前可以撤销。");
       setOpen(false);
       options.reset();
@@ -236,19 +261,30 @@ export function RescuePanel({
       toast.push({
         tone: "success",
         title: `已应用「${strategyLabels[result.strategy]}」`,
-        description: `已调整 ${result.appliedItems.length} 项日程。`,
+        description: summary || "可在调整记录中查看详情。",
         action: {
           label: "撤销本次调整",
-          onClick: async () => {
-            await undoById.mutateAsync(result.snapshotId);
-          },
+          onClick: () => requestUndo(result.snapshotId),
         },
       });
     },
   });
 
   const current = options.data?.options.find(option => option.strategy === selected);
-  const staleConflict = isProblemCode(apply.error, "STALE_BASELINE_VERSION");
+  const staleConflict = stale || isProblemCode(apply.error, "STALE_BASELINE_VERSION");
+  const expired = !!request?.urgentTask && Date.parse(request.urgentTask.deadlineAt) <= now;
+  function confirmPlan() {
+    if (submitting.current || staleConflict || !current?.feasible) return;
+    if (request?.urgentTask && Date.parse(request.urgentTask.deadlineAt) <= Date.now()) {
+      setNow(Date.now());
+      return;
+    }
+    submitting.current = true;
+    apply.mutate();
+  }
+  useEffect(() => {
+    if (!open && options.data) stage.current?.focus();
+  }, [open, options.data]);
 
   useEffect(() => {
     onStageChange?.(options.data ? current : undefined);
@@ -256,15 +292,18 @@ export function RescuePanel({
 
   function resetPreview() {
     requestSeq.current++;
+    setStale(false);
     options.reset();
     apply.reset();
     setRequest(undefined);
     setValidation(null);
-    operation.current = null;
+    operations.current.clear();
   }
 
   useEffect(() => {
     setOpen(forceOpen);
+    if (submitting.current) return;
+    resetPreview();
     if (forceOpen) {
       setTriggerReason(initialTrigger);
       if (initialUrgentTask) {
@@ -275,22 +314,22 @@ export function RescuePanel({
         setLoad(initialUrgentTask.cognitiveLoad);
         setDeadline(localInput(initialUrgentTask.deadlineAt, timezone));
       }
-      resetPreview();
     }
   }, [forceOpen, initialTrigger, initialUrgentTask, timezone]);
 
   useEffect(() => {
-    if (!open) return;
-    setOpenedAt(Date.now());
+    if (!open && !options.data) return;
+    if (open) setOpenedAt(Date.now());
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
     return () => window.clearInterval(timer);
-  }, [open]);
+  }, [open, options.data]);
 
   function closeDrawer() {
     if (!apply.isPending) {
       setOpen(false);
       if (!options.data) {
+        resetPreview();
         onClose();
       }
     }
@@ -317,7 +356,7 @@ export function RescuePanel({
     event.preventDefault();
     setValidation(null);
     apply.reset();
-    operation.current = null;
+    operations.current.clear();
     try {
       let urgentTask: ApiComponents["UrgentTaskDTO"] | undefined;
       if (triggerReason === "urgent_task") {
@@ -348,6 +387,7 @@ export function RescuePanel({
         ...(urgentTask ? { urgentTask } : {}),
       };
       const seq = ++requestSeq.current;
+      if (urgentTask) setDeadline(localInput(urgentTask.deadlineAt, timezone));
       setRequest(body);
       options.mutate({ body, seq });
     } catch (error) {
@@ -357,19 +397,19 @@ export function RescuePanel({
 
   function recomputeStale() {
     if (!request) return;
+    setOpen(true);
     apply.reset();
-    operation.current = null;
+    operations.current.clear();
     const seq = ++requestSeq.current;
     options.mutate({ body: request, seq });
   }
 
-  const deferredItems = current?.diffItems.filter(diff => diff.op === "defer") ?? [];
+  const expiryNotice = expired && <p role="alert">已过截止时间，请修改条件后重新生成方案。</p>;
 
   return (
     <>
-      {/* Visual Ghost-Timeline Staging Comparison Bar (renders above calendar grid when options exist and input drawer is collapsed) */}
       {!open && options.data && (
-        <section className="rescue-staging-bar surface-card" aria-label="救援方案推演对比">
+        <section ref={stage} tabIndex={-1} className="rescue-staging-bar surface-card" aria-label="救援方案推演对比">
           <div className="rescue-staging-head">
             <div>
 
@@ -388,17 +428,17 @@ export function RescuePanel({
               <Button
                 variant="secondary"
                 size="sm"
-                disabled={!current?.feasible}
+                disabled={!current?.feasible || staleConflict || expired || apply.isPending}
                 pending={apply.isPending}
-                onClick={() => apply.mutate()}
+                onClick={confirmPlan}
               >
                 <Zap size={14} /> 确认调整日程
               </Button>
             </div>
           </div>
 
-          <p className="notice">先看看调整后的样子，觉得顺手再点确认就行。</p>
-          <div className="rescue-option-grid" role="radiogroup" aria-label="选择安排方案">
+          <p className="notice">先查看调整内容，确认后才会更新日历。</p>
+          <div className="rescue-option-grid" role="group" aria-label="选择安排方案">
             {options.data.options.map((option, index) => (
               <button
                 key={option.strategy}
@@ -454,21 +494,8 @@ export function RescuePanel({
             ))}
           </div>
 
-          {deferredItems.length > 0 && (
-            <div className="rescue-deferred-tray">
-              <strong>顺延至后续工作日 ({deferredItems.length})</strong>
-              <div className="flex flex-wrap gap-2">
-                {deferredItems.map((diff, index) => (
-                  <span key={`${diff.itemId ?? diff.title}-${index}`} className="badge badge-warning">
-                    {diff.title} → {localDate(diff.afterStartAt, timezone).slice(5)}{" "}
-                    {localTime(diff.afterStartAt, timezone)}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {staleConflict && (
+          {expiryNotice}
+          {staleConflict && !expired && (
             <div role="alert" className="inline-error items-center justify-between">
               <span>日程刚刚发生变化（版本已更新），需要按最新日程重新计算三方案对比。</span>
               <Button size="sm" variant="secondary" pending={options.isPending} onClick={recomputeStale}>
@@ -478,47 +505,9 @@ export function RescuePanel({
           )}
           {!staleConflict && <InlineError error={apply.error} />}
 
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <span className="text-xs text-on-surface-variant">
-              时间地图已投影虚线「原时段」幽灵块与实线「调整后」落位块；切换上方策略可即时比对。
-            </span>
-            <button
-              type="button"
-              className="inline-flex shrink-0 whitespace-nowrap items-center gap-1 text-xs font-semibold text-secondary"
-              onClick={() => setShowDiffList(v => !v)}
-            >
-              {showDiffList ? "收起明细列表" : `展开调整明细 (${current?.diffItems.length ?? 0})`}
-              <ChevronDown size={14} className={showDiffList ? "rotate-180 transition-transform" : "transition-transform"} />
-            </button>
-          </div>
-
           <div className="rescue-preview-column">
-            <RescueAIInsightCard response={options.data} selected={selected} onSelectStrategy={strategy => { setSelected(strategy); apply.reset(); }} />
+            <RescueAIInsightCard response={options.data} selected={selected} onSelectStrategy={strategy => { if (!submitting.current) { setSelected(strategy); apply.reset(); } }} />
             {current && <RescueFlow plan={current} timezone={timezone} energy={energy} />}
-          {showDiffList && current && (
-            <div className="rescue-diff">
-              {current.diffItems.length === 0 ? (
-                <p className="notice">此方案没有需要调整的日程。</p>
-              ) : (
-                current.diffItems.map((diff, index) => (
-                  <div key={`${diff.itemId ?? diff.title}-${index}`}>
-                    <strong>{diff.title}</strong>
-                    <span>
-                      {diff.beforeStartAt ? localTime(diff.beforeStartAt, timezone) : "新增"}
-                      <ArrowRight size={12} />
-                      {localTime(diff.afterStartAt, timezone)}–{localTime(diff.afterEndAt, timezone)}
-                      {diff.beforeEnergyScore !== undefined && diff.afterEnergyScore !== undefined
-                        ? ` · 精力 ${diff.beforeEnergyScore}→${diff.afterEnergyScore}分`
-                        : diff.afterEnergyScore !== undefined
-                          ? ` · 精力 ${diff.afterEnergyScore}分`
-                          : ""}
-                    </span>
-                    <small>{diff.reasonLabel}</small>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
           </div>
         </section>
       )}
@@ -579,9 +568,9 @@ export function RescuePanel({
                   <div key={snapshot.id}>
                     <span className="badge">{snapshot.localDay}</span>
                     <strong>{strategyLabels[snapshot.strategy]}</strong>
-                    <small>{snapshot.status === "reverted" ? "已撤销" : "已应用，保留前后快照"}</small>
+                    <small>{snapshot.status === "reverted" ? "已撤销" : "已应用"} · {localDate(snapshot.appliedAt, timezone)} {localTime(snapshot.appliedAt, timezone)}</small>
                     {snapshot.status === "applied" && (
-                      <Button variant="ghost" size="sm" onClick={() => setUndoId(snapshot.id)}>
+                      <Button variant="ghost" size="sm" disabled={undoById.isPending} onClick={() => requestUndo(snapshot.id)}>
                         <Undo2 size={12} /> 撤销本次调整
                       </Button>
                     )}
@@ -808,7 +797,7 @@ export function RescuePanel({
                   (triggerReason === "wearable_fatigue" ? "疲劳恢复与精力保护" : "会议后的负荷调整")}
               </p>
             </header>
-            <RescueAIInsightCard response={options.data} selected={selected} onSelectStrategy={strategy => { setSelected(strategy); apply.reset(); }} />
+            <RescueAIInsightCard response={options.data} selected={selected} onSelectStrategy={strategy => { if (!submitting.current) { setSelected(strategy); apply.reset(); } }} />
             <div className="rescue-option-grid">
               {options.data.options.map((option, index) => (
                 <button
@@ -866,31 +855,7 @@ export function RescuePanel({
               ))}
             </div>
             {current && <RescueFlow plan={current} timezone={timezone} energy={energy} />}
-            {current && (
-              <div className="rescue-diff">
-                <h3>调整前后 · {strategyLabels[current.strategy]}</h3>
-                {current.diffItems.length === 0 ? (
-                  <p className="notice">此方案没有需要调整的日程。</p>
-                ) : (
-                  current.diffItems.map((diff, index) => (
-                    <div key={`${diff.itemId ?? diff.title}-${index}`}>
-                      <strong>{diff.title}</strong>
-                      <span>
-                        {diff.beforeStartAt ? localTime(diff.beforeStartAt, timezone) : "新增"}
-                        <ArrowRight size={12} />
-                        {localTime(diff.afterStartAt, timezone)}–{localTime(diff.afterEndAt, timezone)}
-                        {diff.beforeEnergyScore !== undefined && diff.afterEnergyScore !== undefined
-                          ? ` · 精力 ${diff.beforeEnergyScore}→${diff.afterEnergyScore}分`
-                          : diff.afterEnergyScore !== undefined
-                            ? ` · 精力 ${diff.afterEnergyScore}分`
-                            : ""}
-                      </span>
-                      <small>{diff.reasonLabel}</small>
-                    </div>
-                  ))
-                )}
-              </div>
-            )}
+            {expiryNotice}
             <InlineError error={apply.error} />
             <div className="form-actions">
               <Button variant="outline" onClick={() => setOpen(false)} disabled={apply.isPending}>
@@ -898,9 +863,9 @@ export function RescuePanel({
               </Button>
               <Button
                 variant="secondary"
-                disabled={!current?.feasible}
+                disabled={!current?.feasible || staleConflict || expired || apply.isPending}
                 pending={apply.isPending}
-                onClick={() => apply.mutate()}
+                onClick={confirmPlan}
               >
                 确认调整日程
               </Button>
@@ -918,12 +883,30 @@ export function RescuePanel({
         description="如果这些日程之后又被修改，将无法撤销，以免覆盖你新做的安排。"
         className="calendar-drawer"
       >
-        <InlineError error={undoById.error} />
+        {undoTarget && <section className="rescue-undo-summary">
+          <strong>{undoTarget.localDay} · {strategyLabels[undoTarget.strategy]}</strong>
+          <p>应用于 {localDate(undoTarget.appliedAt, timezone)} {localTime(undoTarget.appliedAt, timezone)}</p>
+          {undoChanges?.map(({ item, old }) => {
+            const target = old ?? item;
+            return <div key={item.id}>
+              <strong>{old ? "恢复原时段" : "移除新增"} · {item.title}</strong>
+              <p>{snapshotRange(target, timezone)}</p>
+            </div>;
+          })}
+        </section>}
+        {isProblemCode(undoById.error, "SNAPSHOT_RESTORE_CONFLICT") ?
+          <p role="alert" className="inline-error">日程已有新变动，无法安全撤销。已保留当前安排，请返回日历核对。</p> :
+          <InlineError error={undoById.error} />}
         <div className="calendar-drawer-actions">
           <Button
             variant="secondary"
             pending={undoById.isPending}
-            onClick={() => undoId && undoById.mutate(undoId)}
+            disabled={undoTarget?.status === "reverted" || isProblemCode(undoById.error, "SNAPSHOT_RESTORE_CONFLICT")}
+            onClick={() => {
+              if (!undoId || undoLock.current) return;
+              undoLock.current = true;
+              undoById.mutate(undoId);
+            }}
           >
             <Undo2 size={15} /> 确认撤销本次调整
           </Button>

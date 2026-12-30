@@ -325,6 +325,24 @@ func TestProtectedGroup_AuthMiddlewareIsolation(t *testing.T) {
 	}
 }
 
+func TestRescueRoutesRequireAuth(t *testing.T) {
+	r := chi.NewRouter()
+	server := humachi.New(r, api.NewHumaConfig("2.0.0"))
+	api.RegisterContractRoutes(server, api.RouteHandlers{}, api.RouteOptions{
+		AllowUnimplementedStubs: true,
+		AuthMiddleware: func(ctx huma.Context, next func(huma.Context)) {
+			_ = huma.WriteErr(server, ctx, http.StatusUnauthorized, "missing bearer token")
+		},
+	})
+	for _, action := range []string{"options", "apply", "undo"} {
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/schedule/rescue/"+action, nil))
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("%s bypassed auth middleware: %d", action, rec.Code)
+		}
+	}
+}
+
 func TestDefaultErrorCodeForStatus_Mappings(t *testing.T) {
 	cases := []struct {
 		status int

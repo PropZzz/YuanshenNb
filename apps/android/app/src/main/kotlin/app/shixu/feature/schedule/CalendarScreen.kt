@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -261,6 +262,12 @@ fun CalendarScreen(
                         }
                     }
 
+                if (state.showEnergyOverlay && state.view != CalendarView.MONTH && state.view != CalendarView.GANTT &&
+                    (state.energyError != null || state.energyLoading)
+                ) {
+                    item { DatedEnergyStatus(state, viewModel::retrySelectedEnergy) }
+                }
+
                 state.energy
                     ?.overloadAlert
                     ?.takeIf { state.selectedDay == state.today }
@@ -314,7 +321,7 @@ fun CalendarScreen(
                     }
                     if (state.dayItems.isEmpty()) {
                         item {
-                            CalendarEmpty { viewModel.openCreateEditor(day = state.selectedDay) }
+                            CalendarEmpty(state) { viewModel.openCreateEditor(day = state.selectedDay) }
                         }
                     } else {
                         items(state.dayItems, key = { it.id.toString() }) { item ->
@@ -491,11 +498,29 @@ private fun CalendarDiagram(
                     CalendarGanttMap(pane, { if (isCurrent) onGanttScale(it) }, selectDay, openItem)
                 CalendarView.LIST -> {
                     val points = pane.energy?.hourlyCurve.orEmpty()
-                    if (pane.showEnergyOverlay)
+                    if (pane.showEnergyOverlay && (pane.energy != null || (!pane.energyLoading && pane.energyError == null)))
                         CalendarEnergyLine(points, pane.userZoneId, pane.selectedDay, pane.energy?.dataFreshness?.value, pane.energy?.score)
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun DatedEnergyStatus(state: CalendarUiState, retry: () -> Unit) {
+    if (state.energyLoading) {
+        androidx.compose.material3.LinearProgressIndicator(
+            Modifier.fillMaxWidth().semantics { contentDescription = "正在读取所选日期的精力走势" }
+        )
+    } else if (state.energyError != null) {
+        CalendarGlassBanner(
+            icon = Icons.Outlined.WarningAmber,
+            accent = LocalShixuSemanticColors.current.warning,
+            title = if (state.energy == null) "精力走势加载失败" else "刷新失败，显示上次的精力走势",
+            message = state.energyError,
+            actionLabel = "重试",
+            onAction = retry,
+        )
     }
 }
 
@@ -617,7 +642,8 @@ private fun CalendarOverloadGlassBanner(
 }
 
 @Composable
-internal fun CalendarEmpty(onCreate: () -> Unit) {
+internal fun CalendarEmpty(state: CalendarUiState, onCreate: () -> Unit) {
+    if (!state.hasCompleteRange || state.isLoading || state.rangeError != null) return
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().background(if (colors.background.luminance() > .5f) Color.White else colors.surface,
         RoundedCornerShape(20.dp)).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally,
@@ -784,7 +810,7 @@ private fun resolveConflictTitle(
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ScheduleItemCard(
+internal fun ScheduleItemCard(
     now: java.time.Instant,
     item: ScheduleItemDTO,
     syncState: String?,
@@ -809,8 +835,8 @@ private fun ScheduleItemCard(
             syncState == CachedScheduleItemEntity.SYNC_STATE_CONFLICT -> "同步冲突" to semantic.depleted
             syncState == CachedScheduleItemEntity.SYNC_STATE_PENDING_CREATE ||
                 syncState == CachedScheduleItemEntity.SYNC_STATE_PENDING_UPDATE ->
-                "待同步" to semantic.warning
-            item.meetingProposalId != null -> "团队" to semantic.steady
+                (if (isCompleted) "已完成 · 待同步" else "待同步") to semantic.warning
+            item.meetingProposalId != null -> (if (isCompleted) "团队 · 已完成" else "团队") to semantic.steady
             isCompleted -> "已完成" to palette.onSurfaceVariant
             item.status == ScheduleStatus.cancelled -> "已取消" to palette.onSurfaceVariant
             live -> "进行中" to palette.primary

@@ -255,7 +255,7 @@ describe("service and reserved capabilities", () => {
   });
   it("keeps the audit layout and explains unavailable measures with no sample history", async () => {
     mount(<ReviewPage />); await screen.findByRole("heading", { name: "日程调整记录" });
-    expect(await screen.findByText("暂无救援记录")).toBeTruthy();
+    expect(await screen.findByText("本周期暂无日程调整记录")).toBeTruthy();
     expect(screen.getAllByText(/当前周期没有日程/).length).toBeGreaterThan(0);
     expect(screen.queryByText("86.4%")).toBeNull();
   });
@@ -307,17 +307,99 @@ it("复盘首批无本周记录时按游标补读，失败可重试，重复项�
       if (!url.searchParams.has("cursor")) return json({ snapshots: [{ id: "old", localDay: "2000-01-01" }], nextCursor: "page+2" });
       expect(url.searchParams.get("cursor")).toBe("page+2");
       if (++attempts === 1) return json({}, 503);
-      const record = { id: "one", localDay: day, appliedAt: day + "T06:00:00Z", status: "applied", strategy: "minimize_changes", triggerReason: "urgent_task", afterItems: [] };
+      const record = { id: "one", beforeItems:[{title:"Reading"}], localDay: day, appliedAt: day + "T06:00:00Z", status: "applied", strategy: "minimize_changes", triggerReason: "urgent_task", afterItems: [] };
       return json({ snapshots: [record, record] });
     }
     return original(request);
   }));
   mount(<ReviewPage />);
   await screen.findByText(/本周期已载入 0 \/ 1 条/);
-  expect(screen.queryByText("暂无救援记录")).toBeNull();
+  expect(screen.queryByText("本周期暂无日程调整记录")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "加载更早记录" }));
   fireEvent.click(await screen.findByRole("button", { name: "重试加载更早记录" }));
   expect(await screen.findAllByRole("button", { name: "查看调整" })).toHaveLength(1);
+  const search = screen.getByPlaceholderText("搜索日程或方案…");
+  fireEvent.change(search, {target:{value:"  READING  "}});
+  expect(screen.getByRole("button",{name:"查看调整"})).toBeTruthy();
+  fireEvent.change(search, {target:{value:"缺失标题"}});
+  expect(screen.queryByRole("button",{name:"查看调整"})).toBeNull();
+  fireEvent.keyDown(search,{key:"Escape"});
+  expect(screen.getByRole("button",{name:"查看调整"})).toBeTruthy();
   expect(screen.getByText(/本周期已载入 1 \/ 1 条/)).toBeTruthy();
   expect(screen.queryByRole("button", { name: "加载更早记录" })).toBeNull();
+});
+
+it("复盘撤销遇到其他设备已撤销时刷新抽屉并阻止重复操作", async () => {
+  const original = globalThis.fetch;
+  let reverted = false;
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith("/rescue/history")) {
+      const day = url.searchParams.get("from");
+      return json({ snapshots: [{ id:"one", localDay:day, appliedAt:day+"T06:00:00Z", status:reverted?"reverted":"applied",
+        strategy:"minimize_changes",triggerReason:"urgent_task",beforeItems:[],afterItems:[] }] });
+    }
+    if (url.pathname.endsWith("/rescue/undo")) {
+      reverted = true;
+      return json({type:"about:blank",status:409,code:"ALREADY_REVERTED",title:"Conflict",detail:"snapshot was already reverted"},409);
+    }
+    return original(request);
+  }));
+  mount(<ReviewPage />);
+  fireEvent.click(await screen.findByRole("button",{name:"查看调整"}));
+  const drawer = within(screen.getByRole("dialog"));
+  fireEvent.click(drawer.getByRole("button",{name:"撤销本次调整"}));
+  expect(await drawer.findByText(/· 已撤销/)).toBeTruthy();
+  expect((drawer.getByRole("button",{name:"撤销本次调整"}) as HTMLButtonElement).disabled).toBe(true);
+  expect(drawer.queryByText(/snapshot was/)).toBeNull();
+});
+
+it("切换复盘周期会取消无人使用的日程与调整明细请求", async () => {
+  const original = globalThis.fetch;
+  const pending = new Map<string, AbortSignal>();
+  vi.stubGlobal("fetch", vi.fn(async (request: Request) => {
+    const url = new URL(request.url);
+    if (/\/(rescue\/history|schedule\/items)$/.test(url.pathname) && !pending.has(url.pathname)) {
+      pending.set(url.pathname, request.signal);
+      return new Promise<Response>((_,reject) => request.signal.addEventListener("abort", () => reject(request.signal.reason), {once:true}));
+    }
+    return original(request);
+  }));
+  mount(<ReviewPage />);
+  await waitFor(() => expect(pending.size).toBe(2));
+  fireEvent.click(screen.getByRole("button",{name:"上个周期"}));
+  await screen.findByText("本周期暂无日程调整记录");
+  for (const [path, signal] of pending) expect(signal.aborted, path).toBe(true);
+});
+
+it("目标编辑中云端更新时保留草稿，核对前不能覆盖新步骤", async () => {
+  const goal = {id:"one",userId:"local-user",title:"阅读",description:"",deadline:null,priority:"P1" as const,steps:[],
+    createdAt:"2026-12-04T12:00:00Z",updatedAt:"2026-12-04T12:00:00Z"};
+  planning.goals.push(goal);
+  mount(<GoalsPage />, "/goals?goal=one");
+  const name = await screen.findByLabelText("目标名称") as HTMLInputElement;
+  fireEvent.change(name,{target:{value:"本机草稿"}});
+  planning.goals[0]={...goal,updatedAt:"2026-12-04T13:00:00Z",steps:[{id:"a",title:"云端步骤",completed:true}]};
+  await act(async()=>{await clients[0].invalidateQueries()});
+  const reload = await screen.findByRole("button",{name:"载入云端版本"});
+  expect(name.value).toBe("本机草稿");
+  expect((screen.getByRole("button",{name:"保存目标"}) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(reload);
+  expect(name.value).toBe("本机草稿");
+  expect((screen.getByLabelText("执行步骤（每行一项）") as HTMLTextAreaElement).value).toBe("云端步骤");
+});
+
+it("新建目标关闭重开保留输入，保存后清除标签页草稿", async () => {
+  mount(<GoalsPage />, "/goals?panel=new");
+  const title = await screen.findByLabelText("目标名称");
+  fireEvent.change(title,{target:{value:"备考计划"}});
+  fireEvent.change(screen.getByLabelText("执行步骤（每行一项）"),{target:{value:"整理错题"}});
+  await userEvent.keyboard("{Escape}");
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button",{name:"新建目标"}));
+  expect((await screen.findByLabelText("目标名称") as HTMLInputElement).value).toBe("备考计划");
+  expect((screen.getByLabelText("执行步骤（每行一项）") as HTMLTextAreaElement).value).toBe("整理错题");
+  fireEvent.click(screen.getByRole("button",{name:"保存目标"}));
+  await waitFor(()=>expect(screen.queryByRole("dialog")).toBeNull());
+  expect(sessionStorage.getItem("shixu:goal-draft:v1")).toBeNull();
 });

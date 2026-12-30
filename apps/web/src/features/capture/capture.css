@@ -40,3 +40,5 @@
 @media (max-width: 1023px) { .capture-fab { bottom: calc(84px + env(safe-area-inset-bottom)); right: 16px; } }
 @media (max-width: 600px) { .capture-modal { width: 100%; } .capture-field-pair { grid-template-columns: minmax(0, 1fr); } .capture-field-trio { grid-template-columns: minmax(0, 1fr); } .capture-modal .dialog-footer { flex-wrap: wrap; } .capture-draft { padding: 12px; } .capture-input-actions { flex-wrap: wrap; } }
 @media (prefers-reduced-motion: reduce) { .capture-fab, .capture-modal * { transition: none; animation: none; } }
+
+.capture-draft .capture-result + button { margin-top: 8px; min-height: 44px; }
