@@ -16,7 +16,7 @@ class SharedFocusTimer @Inject constructor() {
     private var owner: UUID? = null
 
     @Synchronized
-    internal fun bind(user: UUID?) {
+    internal fun bind(user: UUID?, now: Long = System.currentTimeMillis()) {
         if (user == owner) return
         owner = user
         val prefs = storage
@@ -36,6 +36,7 @@ class SharedFocusTimer @Inject constructor() {
                 selectedTaskId = prefs.getString("task", null)?.let(UUID::fromString),
             )
         }.getOrDefault(FocusTimerState())
+        tick(now)
         save()
     }
 
@@ -96,6 +97,15 @@ class SharedFocusTimer @Inject constructor() {
         }
     }
 }
+
+internal val FocusTimerState.finished: Boolean
+    get() = !isRunning && mode == FocusTimerMode.POMODORO && displaySeconds == 0L
+
+internal val FocusTimerState.paused: Boolean
+    get() = !isRunning && displaySeconds > 0 && (mode == FocusTimerMode.FLOW || displaySeconds < targetSeconds)
+
+internal val FocusTimerState.hasSession: Boolean
+    get() = isRunning || paused
 
 internal fun FocusTimerState.atTime(now: Long): FocusTimerState {
     if (!isRunning) return this

@@ -4,7 +4,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Compass, Eye, EyeOff, ShieldCheck, X } from "@/components/ui/reference-icons";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { unwrap } from "@/api/unwrap";
-import { useAuthStore } from "@/stores/auth-store";
+import { usableSession, useAuthStore } from "@/stores/auth-store";
 import { Button } from "@/components/ui/button";
 import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { InlineError } from "@/components/ui/states";
@@ -168,6 +168,7 @@ export function AuthModal({ open, mode, blocking, onClose, onModeChange, returnF
           )
         : unwrap(await apiClient.POST("/api/v1/auth/login", { body: credentials, signal: controller.signal }));
       if (!isCurrent()) return;
+      if (!usableSession(tokens)) throw new Error("登录信息不完整，请重新登录。");
       beforeSessionChange?.(tokens.user.id);
       useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
       if (!blocking && onClose) {

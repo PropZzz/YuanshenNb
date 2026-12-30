@@ -28,6 +28,11 @@ export function IcsTextPreview({ importer, timezone }: { importer: IcsTextImport
     {visible < rows.length && <Button variant="ghost" onClick={() => setVisible(value => value + 100)}>显示更多日程</Button>}
     <p className="integration-ics-note">未标明时区的时间按 {timezone} 解析。重复项将跳过，保存前会再次检查重叠，不会覆盖已有日程。</p>
     <p role="status" className="notice">{status}</p>
-    <div className="legacy-stack"><Button onClick={() => void importer.confirm()} pending={busy} disabled={!count || uncertain}><FileUp size={16} />{failed ? `重试失败条目（${count} 条）` : `确认导入选中日程（${count} 条）`}</Button>{(importer.saved > 0 || uncertain) && <Link className="button button-secondary" to="/calendar">前往日历核对</Link>}</div>
+    <div className="legacy-stack">
+    {importer.paused && <>
+      <p role="alert" className="break-words">「{importer.paused.title}」结果未确认。单独重试不会重复创建。离开或刷新后请先核对日历。</p>
+      <Button variant="outline" pending={busy} aria-label={`单独重试：${importer.paused.title}`} onClick={() => void importer.confirm(importer.paused)}>单独重试</Button>
+    </>}
+    <Button onClick={() => void importer.confirm()} pending={busy && !uncertain} disabled={!count || uncertain}><FileUp size={16} />{failed ? `重试失败条目（${count} 条）` : `确认导入选中日程（${count} 条）`}</Button>{(importer.saved > 0 || uncertain) && <Link className="button button-secondary" to="/calendar">前往日历核对</Link>}</div>
   </div>;
 }

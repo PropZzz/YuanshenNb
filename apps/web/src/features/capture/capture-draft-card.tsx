@@ -12,9 +12,9 @@ export type DraftRow = {
   status?: "saved" | "failed" | "uncertain"; message?: string;
 };
 
-export function CaptureDraftCard({ row, index, timezone, busy, onChange, onRescue, onError }: {
+export function CaptureDraftCard({ row, index, timezone, busy, onChange, onRetry, onRescue, onError }: {
   row: DraftRow; index: number; timezone: string; busy: boolean;
-  onChange: (row: DraftRow) => void; onRescue: () => void; onError: (error: unknown) => void;
+  onChange: (row: DraftRow) => void; onRetry?: () => void; onRescue: () => void; onError: (error: unknown) => void;
 }) {
   const { draft, status } = row, id = useId();
   const disabled = busy || status === "saved" || status === "uncertain";
@@ -48,5 +48,6 @@ export function CaptureDraftCard({ row, index, timezone, busy, onChange, onRescu
     {rescue && <div className="capture-rescue"><p>{draft.rescuePrefill ? "需要重排日程，请先预览救援方案再确认。" : "当前时长或截止时间不符合救援要求。请调整为 15–480 分钟，并设置未来截止时间后更新草稿。"}</p><Button variant="secondary" disabled={busy || row.changed || !draft.rescuePrefill} onClick={onRescue}>进入救援重排</Button></div>}
     {draft.suggestedAction === "confirm_overlap" && !disabled && <label className="capture-overlap"><input type="checkbox" checked={Boolean(draft.allowOverlap)} onChange={event => onChange({ ...row, draft: { ...draft, allowOverlap: event.target.checked } })} />我已核对，允许与上述日程重叠</label>}
     {row.message && <p role={status === "failed" || status === "uncertain" ? "alert" : undefined} className="capture-result">{row.message}</p>}
+    {status === "uncertain" && onRetry && <Button variant="outline" disabled={busy} onClick={onRetry} aria-label={`重试保存第 ${index + 1} 项`}>重试保存此项</Button>}
   </article>;
 }

@@ -61,8 +61,28 @@ export function isoWeekNumber(day: string): number {
   const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 4, 12));
   return Math.round((thursday.getTime() - yearStart.getTime()) / 604_800_000) + 1;
 }
+// Range boundaries may move through a midnight gap. Explicit form times
+// still use localDateTimeToISO and reject nonexistent clock readings.
+function dayStart(day: string, timeZone: string) {
+  if (!isValidDay(day)) throw new Error("请选择有效日期");
+  try {
+    const midnight = localDateTimeToISO(`${day}T00:00`, timeZone);
+    if (localDate(Date.parse(midnight) - 1, timeZone) !== day) return midnight;
+  } catch (error) {
+    if (error instanceof RangeError || Number(day.slice(0,4)) < 100) throw error;
+  }
+  const wall = Date.parse(day + "T00:00:00Z");
+  let lo = wall - 36 * 3600000, hi = wall + 36 * 3600000;
+  while (hi - lo > 1) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (localDate(mid, timeZone) < day) lo = mid;
+    else hi = mid;
+  }
+  return new Date(hi).toISOString();
+}
+
 export function dayRange(day: string, timeZone: string, count = 1) {
-  return { from: localDateTimeToISO(`${day}T00:00`, timeZone), to: localDateTimeToISO(`${shiftDay(day, count)}T00:00`, timeZone) };
+  return { from: dayStart(day, timeZone), to: dayStart(shiftDay(day, count), timeZone) };
 }
 export function displayDay(day: string, options: Intl.DateTimeFormatOptions = { month: "long", day: "numeric", weekday: "long" }): string {
   return new Intl.DateTimeFormat("zh-CN", { ...options, timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));

@@ -174,3 +174,31 @@ it("discards a pending import on account change and gives the next account fresh
   useAuthStore.getState().clearSession();
  }
 });
+
+it("forgets a paused import when closed and never replays its key on reopen",async()=>{
+ const keys:(string|null)[]=[];
+ vi.stubGlobal("fetch",vi.fn(async(req:Request)=>{
+  keys.push(req.headers.get("Idempotency-Key"));
+  throw new TypeError("response lost");
+ }));
+ const view=mount(), user=userEvent.setup();
+ const preview=(open:boolean)=><QueryClientProvider client={cache}><ScheduleImport open={open} onClose={()=>{}}/></QueryClientProvider>;
+ const submit=async()=>{
+  await user.upload(await screen.findByLabelText("导入文件"),new File(["标题,日期,开始时间,结束时间\n午间讨论,2026-11-20,11:00,12:00"],"rows.csv",{type:"text/csv"}));
+  await user.click(await screen.findByRole("button",{name:/确认导入/}));
+  await screen.findByRole("button",{name:/单独重试/});
+ };
+ await submit();
+ view.rerender(preview(false));
+ view.rerender(preview(true));
+ expect(screen.queryByText("午间讨论")).toBeNull();
+ expect(keys).toHaveLength(1);
+ await submit();
+ expect(keys).toHaveLength(2);
+ expect(new Set(keys).size).toBe(2);
+ await user.click(screen.getByRole("button",{name:/单独重试/}));
+ await waitFor(()=>expect(keys).toHaveLength(3));
+ expect(keys[2]).toBe(keys[1]);
+ expect(screen.getByRole("button",{name:/确认导入/}).hasAttribute("disabled")).toBe(true);
+ await waitFor(()=>expect(screen.getByRole("button",{name:/单独重试/}).hasAttribute("disabled")).toBe(false));
+});

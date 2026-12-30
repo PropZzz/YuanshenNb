@@ -245,13 +245,6 @@ body,.workbench-shell{background:var(--rc-console-canvas)}
  .calendar-page .calendar-period-control,.calendar-page .calendar-toolbar-actions{min-width:0;max-width:100%;flex-wrap:wrap}
  .calendar-page .calendar-view-switch{flex-wrap:wrap;max-width:100%}
 }
-.rescue-flow{padding:16px;border:1px solid var(--rc-line);border-radius:12px;margin-block:14px;background:var(--rc-surface-container-lowest)}
-.rescue-flow h3{font-size:15px;margin-bottom:12px}
-.rescue-flow svg{width:100%;height:auto;display:block}
-.rescue-flow rect{fill:var(--rc-secondary-container);stroke:var(--rc-primary);stroke-width:.6}
-.rescue-flow text{fill:var(--rc-on-surface);font:12px var(--rc-font-body);font-variant-numeric:tabular-nums}
-.rescue-flow .rescue-flow-band{fill:none;stroke:var(--rc-primary);stroke-opacity:.18;stroke-width:10}
-.rescue-flow p,.rescue-flow small{font-size:12px;line-height:1.7;color:var(--rc-on-surface-variant)}
 .workbench-content .energy-page{gap:14px}
 .workbench-content .energy-page .energy-gauge{margin:10px 0}
 .workbench-content .energy-page .energy-hero{min-height:212px}

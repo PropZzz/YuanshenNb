@@ -135,3 +135,12 @@ it("completes a globally started countdown with one chime while another view is 
  fireEvent.focus(window); await settle(); expect(playFocusCompleteChime).toHaveBeenCalledTimes(1);
  expect(screen.getByRole("status")).toHaveTextContent("专注倒计时已结束");
 });
+
+it("刷新恢复的暂停计时不被开场一分钟内的自动开始覆盖", async () => {
+ vi.setSystemTime(start+15000);
+ useFocusSession.setState({ownerId:user.id,itemId:base.id,itemStartAt:base.startAt,savedSeconds:12,recovered:true,startedAt:null});
+ mount(); await settle(); await settle();
+ expect(patches).toHaveLength(0);
+ expect(useFocusSession.getState().startedAt).toBeNull();
+ expect(screen.queryByRole("dialog")).toBeNull();
+});

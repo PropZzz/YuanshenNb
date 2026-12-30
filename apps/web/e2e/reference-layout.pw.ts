@@ -25,7 +25,7 @@ test("preserves measured online layouts with real empty-account state", async ({
   await page.getByLabel("密码", { exact: true }).fill(password);
   await page.getByRole("button", { name: "登录并进入工作台" }).click();
   await expect(page).toHaveURL(/\/focus$/);
-  await expect(page.getByRole("heading", { name: "今天没有更多日程" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "今天还没有安排" })).toBeVisible();
   await expect(page.getByRole("timer")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready);
   const control = await page.locator(".focus-control").boundingBox();

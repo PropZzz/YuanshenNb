@@ -135,3 +135,37 @@ func TestPostgresScheduleProposalVersionIsCheckedAtomically(t *testing.T) {
 		t.Fatalf("cross-owner version access: %v", err)
 	}
 }
+
+func TestPostgresOfflineEditAfterLostCreateReceipt(t *testing.T) {
+	pool := testutil.Postgres(t)
+	ctx := t.Context()
+	user := uuid.New()
+	if _, err := pool.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash) VALUES($1,$2,'test','unused')", user, user.String()+"@replay.test"); err != nil {
+		t.Fatal(err)
+	}
+	service := NewService(pool)
+	at := time.Now().UTC().Truncate(time.Minute)
+	request := api.CreateScheduleItemRequest{Title: "original", Category: "routine", CognitiveLoad: "low", Flexibility: "flexible", StartAt: at, EndAt: at.Add(time.Hour)}
+	key := uuid.NewString()
+	original, created, err := service.CreateWithKey(ctx, user, key, request)
+	if err != nil || !created || !original.CreatedAt.Equal(original.UpdatedAt) {
+		t.Fatalf("initial version mismatch: %v", err)
+	}
+	remote := "remote edit"
+	changed, err := service.UpdateIfUnmodified(ctx, user, original.ID, &original.UpdatedAt, api.UpdateScheduleItemRequest{Title: &remote})
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, newRow, err := service.CreateWithKey(ctx, user, key, request)
+	if err != nil || newRow || replay.ID != original.ID || !replay.CreatedAt.Equal(original.CreatedAt) || !replay.UpdatedAt.Equal(changed.UpdatedAt) {
+		t.Fatalf("missing replay version: %v", err)
+	}
+	pending := "offline edit"
+	if _, err = service.UpdateIfUnmodified(ctx, user, replay.ID, &replay.CreatedAt, api.UpdateScheduleItemRequest{Title: &pending}); !errors.Is(err, ErrStale) {
+		t.Fatalf("expected stale version, got %v", err)
+	}
+	got, err := service.Get(ctx, user, replay.ID)
+	if err != nil || got.Title != remote {
+		t.Fatalf("remote edit overwritten: %v", err)
+	}
+}

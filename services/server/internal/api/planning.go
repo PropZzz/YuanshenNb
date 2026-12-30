@@ -51,11 +51,12 @@ type CreateGoalRequest struct {
 	Steps       []GoalStep `json:"steps,omitempty" maxItems:"100"`
 }
 type UpdateGoalRequest struct {
-	Title       *string               `json:"title,omitempty" minLength:"1" maxLength:"240"`
-	Description *string               `json:"description,omitempty" maxLength:"4000"`
-	Deadline    NullableField[string] `json:"deadline,omitzero" format:"date" doc:"传 null 清空截止日期；省略保留原值"`
-	Priority    *Priority             `json:"priority,omitempty"`
-	Steps       *[]GoalStep           `json:"steps,omitempty" maxItems:"100" doc:"提供时完整替换步骤数组"`
+	ExpectedUpdatedAt *time.Time            `json:"expectedUpdatedAt,omitempty" format:"date-time" doc:"编辑开始时的 updatedAt，版本变化时返回 409"`
+	Title             *string               `json:"title,omitempty" minLength:"1" maxLength:"240"`
+	Description       *string               `json:"description,omitempty" maxLength:"4000"`
+	Deadline          NullableField[string] `json:"deadline,omitzero" format:"date" doc:"传 null 清空截止日期；省略保留原值"`
+	Priority          *Priority             `json:"priority,omitempty"`
+	Steps             *[]GoalStep           `json:"steps,omitempty" maxItems:"100" doc:"提供时完整替换步骤数组"`
 }
 type GoalListResponse struct {
 	Items []GoalDTO `json:"items"`
@@ -88,15 +89,16 @@ type CreateMicrotaskRequest struct {
 	Archived        bool          `json:"archived,omitempty" default:"false"`
 }
 type UpdateMicrotaskRequest struct {
-	GoalID          NullableField[uuid.UUID] `json:"goalId,omitzero" format:"uuid" doc:"传 null 清空目标关联；省略保留原值"`
-	Title           *string                  `json:"title,omitempty" minLength:"1" maxLength:"240"`
-	Description     *string                  `json:"description,omitempty" maxLength:"4000"`
-	DurationMinutes *int                     `json:"durationMinutes,omitempty" minimum:"1" maximum:"1440"`
-	Priority        *Priority                `json:"priority,omitempty"`
-	CognitiveLoad   *CognitiveLoad           `json:"cognitiveLoad,omitempty"`
-	Tags            *[]string                `json:"tags,omitempty" maxItems:"20"`
-	Completed       *bool                    `json:"completed,omitempty"`
-	Archived        *bool                    `json:"archived,omitempty"`
+	ExpectedUpdatedAt *time.Time               `json:"expectedUpdatedAt,omitempty" format:"date-time" doc:"编辑开始时的 updatedAt，版本变化时返回 409"`
+	GoalID            NullableField[uuid.UUID] `json:"goalId,omitzero" format:"uuid" doc:"传 null 清空目标关联；省略保留原值"`
+	Title             *string                  `json:"title,omitempty" minLength:"1" maxLength:"240"`
+	Description       *string                  `json:"description,omitempty" maxLength:"4000"`
+	DurationMinutes   *int                     `json:"durationMinutes,omitempty" minimum:"1" maximum:"1440"`
+	Priority          *Priority                `json:"priority,omitempty"`
+	CognitiveLoad     *CognitiveLoad           `json:"cognitiveLoad,omitempty"`
+	Tags              *[]string                `json:"tags,omitempty" maxItems:"20"`
+	Completed         *bool                    `json:"completed,omitempty"`
+	Archived          *bool                    `json:"archived,omitempty"`
 }
 
 // Slice field tags constrain the array itself; its string items need their own schema.
@@ -264,7 +266,10 @@ type GoalDecomposeCommitInput struct {
 }
 type GoalDecomposeCommitOutput struct{ Body GoalDecomposeCommitResponse }
 
-type CreateGoalInput struct{ Body CreateGoalRequest }
+type CreateGoalInput struct {
+	IdempotencyKey string `header:"Idempotency-Key" maxLength:"200" doc:"按用户隔离，重试需使用同一键及相同创建内容"`
+	Body           CreateGoalRequest
+}
 type UpdateGoalInput struct {
 	ID   uuid.UUID `path:"id" format:"uuid"`
 	Body UpdateGoalRequest
@@ -315,7 +320,11 @@ type PlanningHandlers interface {
 func registerPlanningRoutes(a huma.API, h PlanningHandlers) {
 	isNil := h == nil
 	op := func(id, method, path, summary string, status int) huma.Operation {
-		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1" + path, Summary: summary, Tags: []string{"Planning"}, DefaultStatus: status, Errors: []int{401, 404, 422}}
+		statuses := []int{401, 404, 422}
+		if id == "updateMicrotask" || id == "updateGoal" {
+			statuses = append(statuses, 409)
+		}
+		return huma.Operation{OperationID: id, Method: method, Path: "/api/v1" + path, Summary: summary, Tags: []string{"Planning"}, DefaultStatus: status, Errors: statuses}
 	}
 	huma.Register(a, op("listGoals", http.MethodGet, "/goals", "查询当前用户目标", 200), pick(h, isNil, func(x PlanningHandlers) func(context.Context, *struct{}) (*GoalListOutput, error) { return x.ListGoals }))
 	huma.Register(a, op("createGoal", http.MethodPost, "/goals", "创建个人目标", 201), pick(h, isNil, func(x PlanningHandlers) func(context.Context, *CreateGoalInput) (*GoalOutput, error) {

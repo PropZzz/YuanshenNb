@@ -1,4 +1,4 @@
-import { secureOperationId } from "./secure-operation-id";
+import { useImportOperation } from "./use-import-operation";
 import { importTimeLabel } from "./clock-options";
 import { Select } from "@/components/ui/select";
 import { useEffect, useId, useRef, useState } from "react";
@@ -25,13 +25,11 @@ type RowResult={state:"saved"|"failed"|"uncertain";message?:string;unconfirmed?:
 type ImportProps = {open?:boolean;onClose:()=>void;existing?:ApiComponents["ScheduleItemDTO"][];referenceDay?:string};
 export function ScheduleImport(props:ImportProps) {
  const session = useAuthStore(s=>JSON.stringify([s.user?.id,s.sessionEpoch]));
- return <SessionImport key={session} {...props}/>;
+ return props.open === false ? null : <SessionImport key={session} {...props}/>;
 }
 
 function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps){
- // A new preview owns new row objects. Never persist account data or reuse
- // an operation key for a changed payload with the same spreadsheet index.
- const keys = useRef(new WeakMap<ImportPreviewRow,string>());
+ const operation=useImportOperation();
  const submitting = useRef(false);
  const timezone=useAuthStore(s=>s.user?.timezone??"Asia/Shanghai"),invalidate=useInvalidateSchedule(),id=useId(),input=useRef<HTMLInputElement>(null),generation=useRef(0);
  const [file,setFile]=useState<File>(),[encoding,setEncoding]=useState("auto"),[table,setTable]=useState<string[][]>(),[mapping,setMapping]=useState<ImportMapping>(),[rows,setRows]=useState<ImportPreviewRow[]>([]),[selected,setSelected]=useState<Set<string>>(new Set()),[results,setResults]=useState<Record<string,RowResult>>({}),[busy,setBusy]=useState(false),[reading,setReading]=useState(false),[error,setError]=useState<unknown>(),[status,setStatus]=useState(""),[visible,setVisible]=useState(100);
@@ -80,27 +78,26 @@ function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps)
  const courseNeedsReview=coursePreviewReady&&rows.some(row=>row.error);
  function chooseFile(next:File){if(busy||saved>0||unknown)return;setFormat("auto");setEncoding("auto");setContentType("auto");setAdvanced(false);void process(next,"auto","auto","auto");}
  function changeCourse(monday:string,times:SectionTimes){setFirstMonday(monday);setSectionTimes(times);autoCoursePreview(courses,monday,times);}
- async function confirm(){
-  if(submitting.current||reading||!count)return;
+ const paused=rows.find(row=>results[row.id]?.state==="uncertain");
+ async function confirm(retry?:ImportPreviewRow){
+  if(submitting.current||reading||retry!==paused||(!retry&&!count))return;
+  const batch=generation.current;
   submitting.current=true;
   setBusy(true);
   setError(undefined);
-  const pending=eligible.filter(row=>selected.has(row.id));
+  const pending=retry?[retry]:eligible.filter(row=>selected.has(row.id));
   const {user,sessionEpoch}=useAuthStore.getState();
   const current=()=>{
    const auth=useAuthStore.getState();
-   return active.current && auth.user?.id===user?.id && auth.sessionEpoch===sessionEpoch;
+   return batch===generation.current && active.current && auth.user?.id===user?.id && auth.sessionEpoch===sessionEpoch;
   };
   let successCount=saved,failureCount=0,uncertainCount=0;
   try{
    for(const row of pending){
     if(!current())return;
-    const key=keys.current.get(row)??secureOperationId();
-    keys.current.set(row,key);
+    const request=operation(row,!!retry);
     try{
-     const response=unwrap(await apiClient.POST("/api/v1/schedule/items",{
-      body:row.payload!,params:{header:{"Idempotency-Key":key}},
-     }));
+     const response=unwrap(await apiClient.POST("/api/v1/schedule/items",request));
      if(!current())return;
      if(!response.item?.id)throw new Error("服务端响应缺少保存确认");
      successCount++;
@@ -108,10 +105,10 @@ function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps)
      select(row,false);
     }catch(cause){
      if(!current())return;
-     if(!(cause instanceof ApiError)){
+     if(retry || !(cause instanceof ApiError)){
       uncertainCount++;
       select(row,false);
-      setResults(previous=>({...previous,[row.id]:{state:"uncertain",message:"结果未确认，请先刷新日历核对，避免重复创建。"}}));
+      setResults(previous=>({...previous,[row.id]:{state:"uncertain",message:cause instanceof ApiError ? errorMessage(cause) : "保存结果未确认"}}));
       break;
      }
      failureCount++;
@@ -122,7 +119,8 @@ function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps)
    }
    const summary=[`已成功导入 ${successCount} 条`];
    if(failureCount)summary.push(`${failureCount} 条导入失败，可重试失败条目`);
-   if(uncertainCount)summary.push("1 条结果未确认，请先核对日历，剩余条目尚未提交");
+   if(uncertainCount)summary.push("导入已暂停");
+   else if(retry && count)summary.push("其余已选日程需另行确认导入");
    setStatus(summary.join("，")+"。");
    if(successCount>0&&courses.length&&current()){
     try{localStorage.setItem(courseStorageKey(),JSON.stringify(sectionTimes));}catch{/* Preferences are optional. */}
@@ -136,7 +134,12 @@ function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps)
   }
  }
  function remap(value:string,key:ImportField){if(!mapping||sourceLocked)return;setMapping({...mapping,[key]:value});setRows([]);setSelected(new Set());setResults({});setStatus("字段对应已更改，请更新预览后确认。");}
- return <Drawer edge="right" open={open} onOpenChange={open=>{if(!open&&!busy&&!reading)onClose();}} title="导入日程" className="calendar-drawer calendar-import-drawer" footer={<div className="calendar-drawer-actions"><Button disabled={!count||reading} pending={busy} onClick={()=>void confirm()}><FileUp size={16}/>{failed?`重试失败条目（${count}）`:`确认导入${count?`（${count} 条）`:""}`}</Button><Button variant="ghost" disabled={busy||reading} onClick={onClose}>{saved&&!failed?"完成":"取消"}</Button></div>}>
+ return <Drawer edge="right" open={open} onOpenChange={open=>{if(!open&&!busy&&!reading)onClose();}} title="导入日程" className="calendar-drawer calendar-import-drawer" footer={<div>
+  {paused && <div className="calendar-import-paused">
+   <p role="alert">「{paused.title}」结果未确认。单独重试不会重复创建。关闭或刷新后请先核对日历。</p>
+   <Button variant="outline" aria-label={`单独重试：${paused.title}`} pending={busy} onClick={()=>void confirm(paused)}>单独重试</Button>
+  </div>}
+  <div className="calendar-drawer-actions"><Button disabled={!!paused||!count||reading} pending={busy&&!paused} onClick={()=>void confirm()}><FileUp size={16}/>{failed?`重试失败条目（${count}）`:`确认导入${count?`（${count} 条）`:""}`}</Button><Button variant="ghost" disabled={busy||reading} onClick={onClose}>{paused?"关闭":saved&&!failed&&!count?"完成":"取消"}</Button></div></div>}>
   <div className="calendar-drawer-stack">
   <div className={`calendar-import-upload${dragging?" is-dragging":""}`} onDragOver={event=>{event.preventDefault();if(!sourceLocked&&Array.from(event.dataTransfer.types).includes("Files")){event.dataTransfer.dropEffect="copy";setDragging(true);}}} onDragLeave={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setDragging(false);}} onDrop={event=>{event.preventDefault();setDragging(false);if(sourceLocked)return;const files=event.dataTransfer.files;if(files.length!==1){setError(new Error("请每次选择一个文件，确认导入后再添加下一个"));return;}chooseFile(files[0]);}}>
    <label htmlFor={id} className="sr-only">导入文件</label><input ref={input} id={id} type="file" accept=".xls,.xlsx,.els,.csv,.tsv,.txt,.json,.ics" className="sr-only" onChange={event=>{const selectedFile=event.target.files?.[0];event.target.value="";if(selectedFile)chooseFile(selectedFile);}} disabled={sourceLocked}/>
@@ -157,7 +160,7 @@ function SessionImport({open=true,onClose,existing=[],referenceDay}:ImportProps)
   </section>}
   <p className="calendar-import-status" role="status" aria-live="polite">{reading?"正在本机读取文件…":status}</p><InlineError error={error}/>
   {!!rows.length&&table&&mapping&&table.slice(1).some(row=>!row[Number(mapping.end)]&&!row[Number(mapping.duration)])&&<p className="calendar-field-note">未填结束时间和时长的条目暂按 60 分钟预览，请核对后再导入。</p>}
-  {rows.length>0&&<section className="calendar-import-preview"><header><h3>日程预览 <span>{rows.length} 条 · 已选 {count} 条</span></h3><label><input type="checkbox" aria-label="全选" disabled={busy||!eligible.length} checked={eligible.length>0&&eligible.every(row=>selected.has(row.id))} onChange={event=>setSelected(new Set(event.target.checked?eligible.map(row=>row.id):[]))}/>全选</label></header>{rows.some(row=>row.duplicate||row.error||row.conflicts?.length)&&<div className="calendar-import-summary"><span>有效 {rows.filter(row=>row.payload&&!row.duplicate).length}</span><span>重复 {rows.filter(row=>row.duplicate).length}</span><span>预警 {rows.filter(row=>!row.duplicate&&row.conflicts?.length).length}</span><span>错误 {rows.filter(row=>row.error).length}</span></div>}{rows.slice(0,visible).map(row=><label className={`calendar-import-row ${row.error?"has-error":""}`} key={row.id}><input type="checkbox" aria-label={`选择${row.title}`} checked={selected.has(row.id)} disabled={busy||!row.payload||row.duplicate||results[row.id]?.state==="saved"||results[row.id]?.state==="uncertain"} onChange={event=>select(row,event.target.checked)}/><span><strong>{row.title}</strong>{row.payload&&<small><time>{importTimeLabel(row.payload.startAt,timezone)}</time> — <time>{importTimeLabel(row.payload.endAt,timezone)}</time></small>}{row.payload?.presentation?.attributeTag&&<small className="calendar-import-attribute" style={{color:attributeFromText(row.payload.presentation.attributeTag)?.color}}>属性：{attributeFromText(row.payload.presentation.attributeTag)?.label}</small>}{row.payload?.notes&&<small>{row.payload.notes}</small>}{row.error&&<small className="calendar-import-error">{row.error}</small>}{row.duplicate&&<small>文件内或当前已加载日程中重复，已跳过</small>}{!row.duplicate&&!!row.conflicts?.length&&<small className="calendar-import-warning">时段重叠预警：{row.conflicts.join("、")}。保存时仍由服务端检查。</small>}{results[row.id]?.state==="saved"&&<small className="calendar-import-saved"><Check size={12}/>已成功导入</small>}{(results[row.id]?.state==="failed"||results[row.id]?.state==="uncertain")&&<small className="calendar-import-error">{results[row.id].message}</small>}</span></label>)}{visible<rows.length&&<Button variant="ghost" onClick={()=>setVisible(value=>value+100)}>显示更多</Button>}<p className="calendar-field-note">未标明时区的时间按 {timezone} 导入。重复项自动跳过；重叠提示仅比对已加载的日程，保存时会再次检查。</p></section>}
+  {rows.length>0&&<section className="calendar-import-preview"><header><h3>日程预览 <span>{rows.length} 条 · 已选 {count} 条</span></h3><label><input type="checkbox" aria-label="全选" disabled={busy||!!paused||!eligible.length} checked={eligible.length>0&&eligible.every(row=>selected.has(row.id))} onChange={event=>setSelected(new Set(event.target.checked?eligible.map(row=>row.id):[]))}/>全选</label></header>{rows.some(row=>row.duplicate||row.error||row.conflicts?.length)&&<div className="calendar-import-summary"><span>有效 {rows.filter(row=>row.payload&&!row.duplicate).length}</span><span>重复 {rows.filter(row=>row.duplicate).length}</span><span>预警 {rows.filter(row=>!row.duplicate&&row.conflicts?.length).length}</span><span>错误 {rows.filter(row=>row.error).length}</span></div>}{rows.slice(0,visible).map(row=><label className={`calendar-import-row ${row.error?"has-error":""}`} key={row.id}><input type="checkbox" aria-label={`选择${row.title}`} checked={selected.has(row.id)} disabled={busy||!!paused||!row.payload||row.duplicate||results[row.id]?.state==="saved"||results[row.id]?.state==="uncertain"} onChange={event=>select(row,event.target.checked)}/><span><strong>{row.title}</strong>{row.payload&&<small><time>{importTimeLabel(row.payload.startAt,timezone)}</time> — <time>{importTimeLabel(row.payload.endAt,timezone)}</time></small>}{row.payload?.presentation?.attributeTag&&<small className="calendar-import-attribute" style={{color:attributeFromText(row.payload.presentation.attributeTag)?.color}}>属性：{attributeFromText(row.payload.presentation.attributeTag)?.label}</small>}{row.payload?.notes&&<small>{row.payload.notes}</small>}{row.error&&<small className="calendar-import-error">{row.error}</small>}{row.duplicate&&<small>文件内或当前已加载日程中重复，已跳过</small>}{!row.duplicate&&!!row.conflicts?.length&&<small className="calendar-import-warning">时段重叠预警：{row.conflicts.join("、")}。保存时仍由服务端检查。</small>}{results[row.id]?.state==="saved"&&<small className="calendar-import-saved"><Check size={12}/>已成功导入</small>}{(results[row.id]?.state==="failed"||results[row.id]?.state==="uncertain")&&<small className="calendar-import-error">{results[row.id].message}</small>}</span></label>)}{visible<rows.length&&<Button variant="ghost" onClick={()=>setVisible(value=>value+100)}>显示更多</Button>}<p className="calendar-field-note">未标明时区的时间按 {timezone} 导入。重复项自动跳过；重叠提示仅比对已加载的日程，保存时会再次检查。</p></section>}
   {file&&<details className="calendar-field-group calendar-import-mapping" open={advanced} onToggle={event=>setAdvanced(event.currentTarget.open)}><summary>识别不准确？调整识别</summary><div className="calendar-import-adjustments" hidden={!advanced}>
    <label className="field">文件格式<Select variant="soft" value={format} disabled={sourceLocked} onValueChange={value => {setFormat(value);void process(file,encoding,value);}} options={[{ value: "auto", label: "自动识别（推荐）" }, { value: "xlsx", label: "Excel 工作簿" }, { value: "csv", label: "CSV / TXT · 自动识别分隔符" }, { value: "tsv", label: "TSV · 制表符分隔表" }, { value: "json", label: "JSON · 日程数组" }, { value: "ics", label: "ICS · 日历事件" }]} /></label>
    {!excel&&<label className="field">文本编码<Select variant="soft" value={encoding} disabled={sourceLocked} onValueChange={value => {setEncoding(value);void process(file,value);}} options={[{ value: "auto", label: "自动识别（推荐）" }, { value: "utf-8", label: "UTF-8" }, { value: "gb18030", label: "GBK / GB18030" }, { value: "utf-16le", label: "UTF-16 LE" }, { value: "utf-16be", label: "UTF-16 BE" }]} /></label>}

@@ -43,3 +43,88 @@ Web / Android 助手可选服务器或本机直连，默认服务器。直连仅
 - 编辑草稿仅上传 previousDrafts 时由 Go 校验并重算冲突和精力，不再请求模型；日程查询工具限制发送字段。双端单条确认对未同意的重叠沿用严格写入检查，Android 相关 140 项通过。
 - 提案回执核对资源归属、幂等键、版本变化及撤销结果；隔离 PostgreSQL 下 aiassistant、aicapture、cmd/api 三包 -race 通过。Web 冲突后收起预览、禁止重复确认并提供重新核对，助手与采集 158 项通过。需前后端配套发布，未修改生产。
 提案返回模型端只含摘要与确认状态。模拟 API 的桌面/手机明暗 Playwright 4/4，覆盖 409 重新核对、预览移除及显式确认；截图 .appdata/qa/unified/assistant-conflict-{desktop,mobile}.png。最后两包定向竞态通过，临时库已停。
+
+## 本地复盘与日历（未部署）
+- 日程明细 503 可单独重试，恢复前禁导出。笔记按账号、时区与周期保存，旧笔记手动复制，未保存内容仅页内保留并随当前报告导出。模拟 API 桌面/手机 Playwright 2/2（含刷新、旧笔记、导出），截图 .appdata/qa/unified/review-retry-{desktop,mobile}.png。
+- Web 日历与 Go 复盘按当地日期分别求起止，覆盖跳过及重复午夜。Web 定向 222/222、类型检查、隔离 PostgreSQL review -race 通过。下一步核对调整历史分页搜索及故障恢复。
+
+## 调整历史与撤销恢复（本地）
+- Go history 可选 from/to 同复盘 local_day 闭区间，最多 62 天，先过滤再游标分页，旧客户端不传仍可用。已同步 OpenAPI、Web 类型。搜索覆盖调整前后和方案，Esc 清空，导出包含本周期已加载明细，不随搜索过滤。手机行内详情，截图 .appdata/qa/unified/review-history-{desktop,mobile}.png。
+- 撤销 409 刷新状态及中文提示，复盘抽屉跟随最新记录，切周期中止旧日程、历史请求。Web 292/292、类型检查、模拟 API Playwright 4/4、隔离 PG schedule/api 定向与 apiadapter 包 -race 通过。未部署。待验证大数据量查询计划与真实多端并发。
+
+- 历史负载：新增 0011 周期索引，先分页键再取 JSON。隔离 PG16 10 万条合成数据，每组 15 次首屏服务方法中位耗时，旧周 12.57→0.54ms、旧月 10.43→1.40ms。RUN_HISTORY_LOAD=1 定向 RescueHistory -race 含 8 并发读通过。非线上延迟，未部署。
+- 目标编辑与步骤勾选发送可选 expectedUpdatedAt，Go 行锁内比较，冲突 409。抽屉保留草稿，显式载入仅替换云端变动字段。旧客户端仍可无条件更新。Web 定向 68/68、类型检查、隔离 PG planning/apiadapter/api -race（两路并发保存）、模拟 409 桌面键盘与手机触控 2/2 通过，截图 .appdata/qa/unified/goal-version-{desktop,mobile}.png。需后端先发布，当前仅本地。下一步关注同字段冲突对照与微任务并发。
+- Web 专注待确认片段与新建目标草稿按账号暂存 sessionStorage，恢复期限 24 小时，退出/换号清除。恢复只手动提交。专注原键重试，未覆盖运行中计时及已有目标编辑。Web 专注/状态 115 项、修改后定向 54 项（有重叠）、类型检查、隔离 PG focus 重放 -race 通过。桌面/手机模拟网络中断与 503 后刷新 4/4，截图 .appdata/qa/unified/{focus-retry,goal-draft}-{desktop,mobile}.png。下一步复现创建目标已落库但响应丢失后的重试去重，现仅提示先核对列表。未部署。
+
+## 目标重试及专注刷新（仅本地）
+- 0012 新增账号级目标创建回执，原键同内容返回现有目标，不重复广播，改内容或目标已删除返回 409。Web 新建保留原键与步骤 ID，修改后需显式选择新目标。先迁移及更新 Go 再发 Web。隔离 PG planning/api/apiadapter -race 通过，含 8 并发、跨账号、删除后重放及事件单发。Web 规划 69 项，手机新建保存按钮可见比例从 23% 提升到至少 99%。
+- 同标签页 24h 内恢复运行/暂停，沿用原键和起点，过期按计划或倒计时截止点保留合格片段，仅手动重试。修复开场一分钟内自动重启暂停计时。Web 专注及状态 119 项、类型检查、模拟 API 桌面/手机 8/8。截图 .appdata/qa/unified/{focus-live,goal-draft}-{desktop,mobile}.png。未做真机或生产验收。后续可看存储不可用时的计时提示及多标签页独立操作。
+
+## 手机日历与快录（本地）
+- 日程编辑器跟随 VisualViewport，模拟 390×490 键盘可见区，保存、错误与备注输入均可见。新增同一抽屉内按内容复用幂等键，编辑保留原版本。快录按草稿单独重试未确认项。复用 Go 现有去重，未改生产。
+- Web 68 项、类型检查、桌面/手机模拟 API 6/6、隔离 PG Go 日程并发/版本等 4 项 -race 通过。截图 .appdata/qa/unified/{calendar-new,calendar-edit,capture-retry}-mobile.png。未验证真机键盘及关闭后重开重试。
+
+## 精力、心情、日历（仅本地）
+- 预测失败时心情表单和记录独立可用，重试及本地午夜切日不丢输入。慢保存区分旧记录成功与当前未提交内容。日历原地重试预测，切日取消旧请求。Go 精力与复盘共用本地日界，历史样本及心情不含下一日零点。
+- Web 精力 39、日历定向 14、类型检查、桌面/手机模拟 API 6/6、隔离 PG engine/review/biometrics 定向 -race 通过。截图 .appdata/qa/unified/{energy-recovery,calendar-energy}-{mobile,desktop}.png。未部署，未做真机、实际穿戴数据或生产性能验收。
+
+### 首次进入与返回用户
+- 游客新目标登录失败/取消保留输入，登录后仅交接当前内存草稿、需手动保存。拒绝残缺成功会话，支持原路重试。专注空日程改常用入口，修复目标抽屉关闭后返回又弹开。
+- Web 定向 120+36，导航改动后复验 41，类型检查、模拟 API 桌面/手机 6/6（补直达关闭复验 2/2）、隔离 PG Go 鉴权定向 -race 通过。截图 .appdata/qa/unified/{guest-goal,empty-focus}-{desktop,mobile}.png。未部署、未验真机。下一步核查其他抽屉返回历史。
+
+### 导入响应丢失
+- 文件导入与粘贴 ICS 共用预览级请求快照。断网或缺确认后暂停，用户单独重试原行，成功后需另行确认其余条目。切账号、关闭、刷新不延续，重导先核对日历。
+- Web 53 项、类型检查、桌面/390px 模拟断开 4/4。调整按钮间距与再断网断言后复验 34 项和 ICS 2/2。隔离 PostgreSQL Go TestPostgresScheduleCreateIdempotencyAcrossClients -race -ldflags=-linkmode=external 通过。截图 .appdata/qa/unified/import-paused-{file,ics}-{desktop,mobile}.png。模拟浏览器与真实库分层验证，未部署。
+
+### 偏好恢复与大屏 Web
+- Web 旧会话迟到保存不回写，账户与个人中心验证资料，畸形 200 保留输入可重试。时区大小写纠正，拒绝纯偏移；Go 拒绝空更新与 Local，保留注册省略时区的默认值。大屏显示分区导航，键盘跳转后 Tab 进入表单。
+- Web 定向 106、1440/1920 模拟 API 键盘重试 2/2、隔离 PostgreSQL auth 注册/时区 -race 通过。截图 .appdata/qa/unified/settings-{1440,1920}.png。后续重点大屏与原生 Android，不单独做手机 Web。
+- Android 复现退出后旧资料响应重建登录态，修复 profile 读写串行、代次与缓存校验。资料保存不夹带主题，迟到不覆盖输入，503 不再声称离线保存，时区错误就地提示。AuthOfflineBootstrapTest 9、V2VisualTest.settings* 4、assembleDebug、Web tsc 通过。apps/android/build/reports/v2-ui/screenshots/settings-zone-error.png 为 Compose 组件渲染。未部署/安装真机。下一步可查 Android 专注进程重建恢复。
+
+### Android 专注与日程归属
+- 未找到原生目标创建界面或写入口，仅有生成模型。专注保留已有暂停，显式确认才切换；按日程实际截止毫秒计时，恢复到期显示计时结束。重建后自由专注或已消失任务不再绑定无关日程，完成操作只在匹配任务写入或离线排队成功后复位，防重复提交。跨午夜按账号时区半开区间读取。
+- Go 沿用既有版本契约，无需改接口。临时 PostgreSQL -race 验证过期完成不能重开已取消项、跨日移动版本与边界。截图 apps/android/build/reports/v2-ui/screenshots/focus-{paused-light,expired}.png。
+- 本批 Android 定向 45 项、assembleDebug 通过。Compose/Robolectric 与离线队列模拟，未做真机杀进程、真实跨端同步或部署。下一步大屏 Web 日历与复盘信息层级。
+
+### 大屏 Web 日历、目标与复盘
+- 日历工具栏宽屏合行（实测 86px），超宽目标页居中，精力趋势与计划时间分配并排。1440/1920/2560 游客本机夹具验证视图切换、筛选和目标详情 Esc 焦点回归、复盘明细键盘打开，3/3、Vitest 10、tsc 通过。截图 .appdata/qa/unified/wide-{calendar,goals,review}-{宽度}-{before,after}.png，半分辨率。
+- 本机前后图索引 .appdata/qa/unified/wide-compare.html（18 张）。
+### Android 日程创建回执丢失
+- 修前模拟已写入后断网再编辑导致两条，删除会遗失未确认操作。修后保留原 CREATE 键与载荷、确认远端 ID 后再按原始版本 PATCH，未确认先提示同步再删除。未发送的本地创建仍可合并或撤销。
+- ScheduleOfflineSyncEngineTest 18/18 及 assembleDebug 通过，隔离 PostgreSQL TestPostgresOfflineEditAfterLostCreateReceipt -race 通过。Go 只补回归，服务契约未改。未实测设备、多端联机或强杀进程。未部署。
+Android 编辑器底部保存与冲突确认失效、离线提示已验收（5 状态 + 3 渲染交互，assembleDebug）。Web 精力记录靠近表单，专注曲线可读性调整，1440/1920/2560 三宽通过，32 单测和类型检查通过。截图 .appdata/qa/unified/wide-*。
+
+### 紧急插入预览与回退
+- Web 三策略横排，新增与前后时段、影响时长、原因逐行对照。浏览器返回取消旧方案，保留本页输入。Android 新任务置顶，跨日、选择与底部提示，改条件或换日使旧预览失效，双击从 2 次请求降为 1 次，同方案重试沿用键。
+- Go 隔离库复现并修复变更方案或撤销后重放旧键误报成功，返回 409。Web 13 单测、4 桌面 Playwright、类型检查，Android 6 状态及 2 明暗 Compose 切换、assembleDebug，Go 24 项 -race 通过。
+- 证据 .appdata/qa/unified/urgent-{1440,1920,2560}-{before,after}.png、rescue-app-before.png，apps/android/build/reports/v2-ui/screenshots/rescue-{light,dark}.png。隔离数据，未部署、未安装、未联机跨端。下一步可核对断网后跨端撤销与本地刷新的一致性。
+
+### 执行反馈、撤销与跨日复盘
+- Web 修正全量快照误计变动数，提示与历史共用撤销确认，断网可重试，冲突保留新安排。复盘按真实执行日显示，详情按计划日与跨日原/新时段展示，未变项折叠。
+- Android 应用后转历史，拦截账号切换与迟到结果，失败可重载，撤销确认防连点，成功后断网保留已撤销状态。Go 新增版本冲突回归，未改接口。
+- Web 48 单测、类型检查，三宽撤销及复盘跨日/分页共 5 条浏览器场景。Android 7 状态 + 1 Compose 点击与 assembleDebug，隔离 PG 2 项 -race 通过。截图 .appdata/qa/unified/history-*.png、apps/android/build/reports/v2-ui/screenshots/rescue-history-retry.png。未部署、未安装、未做真实设备联机。后续关注通知跳转离开日历后撤销入口的生命周期。
+
+### 精力、复盘与作息
+- Android 精力恢复按账号/时区/本地日筛选，旧无归属缓存须联网重建。迟到响应、跨账号缓存、复盘周期错配加保护。失败重试与加载单独呈现。未见原生独立心情编辑入口。
+- 作息时段越界经 Go 复现，Android 默认时段随工作窗收窄，草稿保留且区分提交中的新更改。Web 同步拦截无效 PUT。
+- Android 定向 38 项（含 Compose 重试）及 assembleDebug，Web 9 单测、类型检查、1440/1920/2560 键盘纠错，Go 隔离 PG 5 项 -race。截图 apps/android/build/reports/v2-ui/screenshots/{energy-status-retry,rhythm-save-retry}.png 与 .appdata/qa/unified/rhythm-*.png。未联机实测健康设备、真机跨午夜、进程重建或跨端同步，未部署。下一步可核对健康同步权限撤回与待上传记录的反馈。
+
+### 整体验收 24cdcae + 工作区
+- .appdata/qa/gate-24cdcae/README.md 及 tested.json 留档。初始 139 条，最终 141 条。Web 930/930、类型与生产构建、桌面 6 场景通过。Go 隔离 PG 全包 -race，284 顶层通过，另补通过 10 万条 opt-in。
+- Android 首轮唯一失败为菜单重复 setContent 且截图漏独立窗口，改真实 CalendarToolbar，12 组合验证。非今日精力请求异常与空态混淆已复现并修复，失败保留同日曲线，独立重试。最终 349/349（含 Compose 52），常规离线 assembleDebug 通过。
+- 未部署、未安装真机，未联机跨设备验证。后续可核对后台跨午夜后日历自动切日与手选日期保留。
+
+### 全量验收后的增量 · 搜索与清单
+- Web 微任务按标题、#标签、优先级和时长统一筛选待办/完成/归档，清除后焦点回搜索。桌面 1440/1920/2560 通过（含视图切换、Esc 详情返回、503 重试），7 定向单测和类型检查通过。
+- Android 无独立任务搜索，修复周/月/清单未加载完整时误报 0 项或暂无日程。8 状态 + 3 Compose 与调试构建通过。截图 .appdata/qa/unified/tasks-*-after.png、agenda-before.png 和 apps/android/build/reports/v2-ui/screenshots/agenda-load-failure.png。仅本地，接口未变，未部署、未装机。
+
+### 任务完成与恢复
+Web 已归档完成项恢复同时清除两个标志。PATCH 已确认后保留返回值，详情刷新失败可只重试 GET。Android 日历完成状态与待同步/团队并显，长按不再提供重复完成（原有保护）。Web tsc、定向 19 项、1440/1920/2560 模拟浏览器 3 项，Compose agendaCompletionStatus、隔离 PG TestPostgresPlanningHTTPCRUDIsolationAndAtomicBatch 均通过。Windows Go race 默认链接报 0xc0000139，-ldflags=-linkmode=external 通过。证据 .appdata/qa/unified/{transition-*,agenda-completion-*}。未部署，未验真机和跨设备并发，微任务 PATCH 暂无版本前置条件。
+
+### 微任务版本保护
+隔离 PG 复现两个旧版 PATCH 改名均成功。现复用 updatedAt，在用户行锁内校验可选 expectedUpdatedAt，过期 409、他人 404。Web 编辑、完成/恢复、归档/取消、批量完成均带版本。冲突保留输入，列出变化，合并后需明确确认，刷新失败只读重试。无迁移。未带版本的旧客户端仍可覆盖，DELETE 未改。Android 无原生微任务编辑入口。
+Go -race -ldflags=-linkmode=external 两项隔离测试及契约测试通过。Web tsc、定向 19 项、模拟桌面 6 项通过（含二次冲突）。日志 .appdata/qa/gate-24cdcae/version*，截图 .appdata/qa/unified/version-*.png。未部署，后续发布需先升级服务端。
+
+### Android 日程通知权限恢复
+API 34 Robolectric 复现关闭 App 通知或提醒频道仍写 delivered，离线刷新未对账。现在检查权限、总开关、频道，notify 正常返回才记录；编辑器提示并引导系统设置，回前台刷新，网络错误保留错误状态并按账号缓存校准。19 离线同步 + 3 接收器 + 3 Compose 全过（含上海 00:05 提前至前日 23:55、旧广播失效、设置返回）。见 .appdata/qa/gate-24cdcae/reminder.log 及 apps/android/build/reports/v2-ui/screenshots/editor-reminder-blocked-light.png。未验真机投递，未改 Go 或部署。待区分“不提醒”与自动专注提前提示的现有回退语义。
+已收尾「不提醒」：仅取消对应日程系统闹钟，专注页独立提示和默认值不变。Robolectric API 34 两项 silentSchedule* 通过，截图 .appdata/qa/unified/silent-preview.png，常规离线 assembleDebug 成功。见 gate-24cdcae/silent{,-apk}.log。未装机、未部署，按用户要求停止自动推进。

@@ -120,3 +120,26 @@ it("invalidates all review ranges after schedule mutations and rescue undo", asy
   const view = renderHook(() => useInvalidateSchedule(), { wrapper: ({ children }) => <QueryClientProvider client={cache}>{children}</QueryClientProvider> });
   await view.result.current(); expect(cache.getQueryState(key)?.isInvalidated).toBe(true);
 });
+
+it("keeps local notes and unsaved edits with the selected week",async()=>{
+  mount();const user=userEvent.setup();
+  const note=screen.getByLabelText("复盘笔记") as HTMLTextAreaElement;
+  await user.type(note,"这周的笔记");
+  await user.click(screen.getByRole("button",{name:"保存本机笔记"}));
+  await user.click(screen.getByRole("button",{name:"上个周期"}));
+  expect(note.value).toBe("");
+  await user.type(note,"草稿");
+  await user.click(screen.getByRole("button",{name:"下个周期"}));
+  expect(note.value).toBe("这周的笔记");
+  await user.click(screen.getByRole("button",{name:"上个周期"}));
+  expect(note.value).toBe("草稿");
+});
+it("retries only failed schedule details without losing the period",async()=>{
+  const original=vi.mocked(fetch).getMockImplementation()!;
+  let fail=true;
+  vi.stubGlobal("fetch",vi.fn(async(request:Request)=>fail && request.url.includes("/schedule/items") ? json({title:"Unavailable",status:503,code:"SERVICE_UNAVAILABLE",detail:"日程读取失败"},503):original(request)));
+  mount();const retry=await screen.findByRole("button",{name:"重试加载日程明细"});
+  fail=false;await userEvent.click(retry);
+  await waitFor(()=>expect((screen.getByRole("button",{name:"导出报告"}) as HTMLButtonElement).disabled).toBe(false));
+  expect(requests.filter(url=>url.pathname.endsWith("/review/summary"))).toHaveLength(1);
+});

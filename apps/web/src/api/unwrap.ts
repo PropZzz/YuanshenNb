@@ -9,7 +9,7 @@ export function assertSuccess({ error, response }: { error?: unknown; response: 
 }
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    const known: Record<string, string> = { UNAUTHORIZED: "登录已过期，请重新登录", INVALID_CREDENTIALS: "邮箱或密码不正确", EMAIL_ALREADY_EXISTS: "这个邮箱已注册，请直接登录", SCHEDULE_CONFLICT: "这段时间与已有日程冲突，请调整时间", BASELINE_VERSION_MISMATCH: "日程已发生变化，请刷新并重新计算方案", CONFLICT: "数据已发生变化，请刷新后重试", FORBIDDEN: "你没有执行此操作的权限" };
+    const known: Record<string, string> = { ALREADY_REVERTED: "这次调整已撤销，无需重复操作。", SNAPSHOT_RESTORE_CONFLICT: "日程已有新改动，无法撤销这次调整。请在日历中核对最新安排。", UNAUTHORIZED: "登录已过期，请重新登录", INVALID_CREDENTIALS: "邮箱或密码不正确", EMAIL_ALREADY_EXISTS: "这个邮箱已注册，请直接登录", SCHEDULE_CONFLICT: "这段时间与已有日程冲突，请调整时间", BASELINE_VERSION_MISMATCH: "日程已发生变化，请刷新并重新计算方案", CONFLICT: "数据已发生变化，请刷新后重试", FORBIDDEN: "你没有执行此操作的权限" };
     if (error.status === 503 && /^(Service Unavailable|HTTP 503)$/i.test(error.detail)) {
       return "服务暂时不可用，请稍后重试";
     }

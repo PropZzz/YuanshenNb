@@ -44,6 +44,22 @@ import javax.inject.Inject
 
 data class BackendProbeResult(val healthy: Boolean, val message: String)
 
+private val accountZones by lazy { java.time.ZoneId.getAvailableZoneIds() + "UTC" }
+
+internal fun accountTimezone(value: String): String? {
+    val zone = value.trim()
+    if (zone.equals("Local", ignoreCase = true)) return null
+    return accountZones.firstOrNull { it.equals(zone, ignoreCase = true) }
+}
+
+internal fun accountSaveFailure(result: ApiResult<*>): String? = when (result) {
+    is ApiResult.Success -> null
+    is ApiResult.HttpError -> if (result.httpCode == 503 || result.httpCode == 408) {
+        "暂时无法确认更改，请稍后重试"
+    } else ErrorMessageMapper.messageFor(result)
+    is ApiResult.NetworkError -> "网络连接中断，未能确认更改，请联网后重试"
+}
+
 data class SettingsDraftState(
     val displayName: String = "",
     val timezone: String = "Asia/Shanghai",
@@ -54,7 +70,13 @@ data class SettingsDraftState(
     val minRecoveryBufferMin: Long = 15L,
     val preferredFocusWindows: List<DailyMinuteWindow> = emptyList(),
     val isSavingProfile: Boolean = false,
+    val timezoneError: Boolean = false,
+    val profileError: String? = null,
+    val profileNotice: String? = null,
     val isSavingEnergyProfile: Boolean = false,
+    val rhythmDirty: Boolean = false,
+    val rhythmError: String? = null,
+    val rhythmNotice: String? = null,
     val isFlushingQueue: Boolean = false,
     val isFlushingSchedules: Boolean = false,
     val isSyncing: Boolean = false,
@@ -64,6 +86,42 @@ data class SettingsDraftState(
     val errorMessage: String? = null,
     val initializedFromServer: Boolean = false,
 )
+
+internal fun SettingsDraftState.rhythmRequest() = UpdateEnergyProfileRequest(
+    workStartMinute = workStartMinute, workEndMinute = workEndMinute,
+    chronotype = chronotype, preferredFocusWindows = preferredFocusWindows,
+    minRecoveryBufferMin = minRecoveryBufferMin,
+)
+
+internal fun SettingsDraftState.rhythmValidation(): String? {
+    if (workStartMinute >= workEndMinute) return "工作结束时间需晚于开始时间"
+    val invalid = preferredFocusWindows.indexOfFirst {
+        it.startMinute < workStartMinute || it.endMinute > workEndMinute || it.startMinute >= it.endMinute
+    }
+    return if (invalid >= 0) "专注时段 ${invalid + 1} 需在工作时间内，请移除后重新添加或调整工作时间" else null
+}
+
+internal fun SettingsDraftState.suggestedWindow(): DailyMinuteWindow? {
+    if (workStartMinute >= workEndMinute) return null
+    val start = if (workEndMinute <= 540) workStartMinute else maxOf(540L, workStartMinute)
+    val end = if (start < 720 && workEndMinute > 540) minOf(720L, workEndMinute)
+        else minOf(start + 180L, workEndMinute)
+    return DailyMinuteWindow(startMinute = start, endMinute = end).takeUnless { it in preferredFocusWindows }
+}
+
+internal fun SettingsDraftState.finishRhythmSave(sent: UpdateEnergyProfileRequest, failure: String?): SettingsDraftState {
+    val edited = rhythmRequest() != sent
+    return copy(
+        isSavingEnergyProfile = false,
+        rhythmDirty = edited || failure != null,
+        rhythmError = failure,
+        rhythmNotice = when {
+            failure != null -> null
+            edited -> "上次提交已保存，当前还有未保存的更改"
+            else -> "作息设置已更新"
+        },
+    )
+}
 
 data class SettingsUiState(
     val user: UserProfile? = null,
@@ -109,6 +167,9 @@ class SettingsViewModel @Inject constructor(
     )
 
     private val workspacesFlow = MutableStateFlow<List<WorkspaceDTO>>(emptyList())
+    private var themeRevision = 0L
+    private var pendingTheme: ThemeMode? = null
+    private var draftEpoch = -1L
     private val draftFlow = MutableStateFlow(SettingsDraftState())
 
     private val userIdFlow = authRepository.sessionState
@@ -174,6 +235,14 @@ class SettingsViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             authRepository.sessionState.collect { session ->
+                val epoch = authRepository.sessionEpoch.value
+                if (draftEpoch != epoch) {
+                    draftEpoch = epoch
+                    pendingTheme = null
+                    themeRevision++
+                    draftFlow.value = SettingsDraftState()
+                    workspacesFlow.value = emptyList()
+                }
                 if (session is AppSessionState.Authenticated) {
                     draftFlow.update { d ->
                         if (!d.initializedFromServer) {
@@ -184,7 +253,7 @@ class SettingsViewModel @Inject constructor(
                                 initializedFromServer = true,
                             )
                         } else {
-                            d.copy(themeMode = session.user.themeMode)
+                            d.copy(themeMode = pendingTheme ?: session.user.themeMode)
                         }
                     }
                     refreshAllSettings()
@@ -197,8 +266,9 @@ class SettingsViewModel @Inject constructor(
 
         viewModelScope.launch {
             energyRepository.energyProfile.collect { ep ->
-                if (ep != null) {
+                if (ep != null && ep.userId == (authRepository.sessionState.value as? AppSessionState.Authenticated)?.user?.id) {
                     draftFlow.update { d ->
+                        if (d.rhythmDirty || d.isSavingEnergyProfile) return@update d
                         d.copy(
                             workStartMinute = ep.workStartMinute,
                             workEndMinute = ep.workEndMinute,
@@ -224,83 +294,80 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun updateDraft(transform: (SettingsDraftState) -> SettingsDraftState) {
-        draftFlow.update(transform)
+        draftFlow.update { current ->
+            val next = transform(current)
+            if (current.rhythmRequest() == next.rhythmRequest()) next
+            else next.copy(rhythmDirty = true, rhythmError = null, rhythmNotice = null)
+        }
     }
 
     fun selectThemeMode(mode: ThemeMode) {
+        val epoch = authRepository.sessionEpoch.value
+        val revision = ++themeRevision
+        pendingTheme = mode
         draftFlow.update { it.copy(themeMode = mode, errorMessage = null, feedbackMessage = null) }
         viewModelScope.launch {
-            when (val res = authRepository.updateProfile(themeMode = mode)) {
-                is ApiResult.Success -> draftFlow.update { it.copy(feedbackMessage = "外观已更新") }
-                is ApiResult.HttpError -> draftFlow.update { it.copy(errorMessage = ErrorMessageMapper.messageFor(res)) }
-                is ApiResult.NetworkError -> draftFlow.update { it.copy(errorMessage = ErrorMessageMapper.messageFor(res)) }
-            }
+            val res = authRepository.updateProfile(themeMode = mode)
+            if (epoch != authRepository.sessionEpoch.value || revision != themeRevision) return@launch
+            pendingTheme = null
+            val confirmed = (authRepository.sessionState.value as? AppSessionState.Authenticated)?.user ?: return@launch
+            val failure = accountSaveFailure(res)
+            draftFlow.update { it.copy(themeMode = confirmed.themeMode, errorMessage = failure,
+                feedbackMessage = if (failure == null) "外观已更新" else null) }
         }
     }
 
     fun saveUserProfile() {
         val d = draftFlow.value
-        if (d.displayName.trim().isEmpty()) {
-            draftFlow.update { it.copy(errorMessage = "昵称不能为空") }
+        if (d.isSavingProfile) return
+        val zone = accountTimezone(d.timezone)
+        if (d.displayName.isBlank() || zone == null) {
+            draftFlow.update { it.copy(timezoneError = zone == null, profileNotice = null,
+                profileError = if (d.displayName.isBlank()) "昵称不能为空" else null) }
             return
         }
+        val epoch = authRepository.sessionEpoch.value
+        draftFlow.update { it.copy(isSavingProfile = true, timezoneError = false, profileError = null, profileNotice = null) }
         viewModelScope.launch {
-            draftFlow.update { it.copy(isSavingProfile = true, errorMessage = null, feedbackMessage = null) }
-            when (val res = authRepository.updateProfile(displayName = d.displayName, timezone = d.timezone, themeMode = d.themeMode)) {
-                is ApiResult.Success -> {
-                    draftFlow.update { it.copy(isSavingProfile = false, feedbackMessage = "个人资料已保存") }
-                    energyRepository.fetchTodayEnergy()
-                }
-
-                is ApiResult.HttpError -> {
-                    draftFlow.update { it.copy(isSavingProfile = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
-                }
-
-                is ApiResult.NetworkError -> {
-                    draftFlow.update { it.copy(isSavingProfile = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
+            val res = authRepository.updateProfile(displayName = d.displayName, timezone = zone)
+            if (epoch != authRepository.sessionEpoch.value) return@launch
+            draftFlow.update { draft ->
+                val done = draft.copy(isSavingProfile = false, profileNotice = null)
+                when (res) {
+                    is ApiResult.Success -> if (draft.displayName == d.displayName && draft.timezone == d.timezone) {
+                        done.copy(displayName = res.data.displayName, timezone = res.data.timezone, profileNotice = "个人资料已保存")
+                    } else done.copy(profileNotice = "上一版已保存，当前修改尚未保存")
+                    else -> done.copy(profileError = accountSaveFailure(res))
                 }
             }
+            if (res is ApiResult.Success) energyRepository.fetchTodayEnergy()
         }
     }
 
     fun saveEnergyProfile() {
-        val d = draftFlow.value
+        val draft = draftFlow.value
+        val epoch = authRepository.sessionEpoch.value
+        if (draftEpoch != epoch || draft.isSavingEnergyProfile || draft.rhythmValidation() != null) return
+        val request = draft.rhythmRequest()
+        draftFlow.update { it.copy(isSavingEnergyProfile = true, rhythmError = null, rhythmNotice = null) }
         viewModelScope.launch {
-            draftFlow.update { it.copy(isSavingEnergyProfile = true, errorMessage = null, feedbackMessage = null) }
-            val req = UpdateEnergyProfileRequest(
-                workStartMinute = d.workStartMinute,
-                workEndMinute = d.workEndMinute,
-                chronotype = d.chronotype,
-                preferredFocusWindows = d.preferredFocusWindows,
-                minRecoveryBufferMin = d.minRecoveryBufferMin,
-            )
-            when (val res = energyRepository.updateEnergyProfile(req)) {
-                is ApiResult.Success -> {
-                    draftFlow.update { it.copy(isSavingEnergyProfile = false, feedbackMessage = "作息设置已更新") }
-                }
-
-                is ApiResult.HttpError -> {
-                    draftFlow.update { it.copy(isSavingEnergyProfile = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
-                }
-
-                is ApiResult.NetworkError -> {
-                    draftFlow.update { it.copy(isSavingEnergyProfile = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
-                }
-            }
+            if (epoch != authRepository.sessionEpoch.value) return@launch
+            val result = energyRepository.updateEnergyProfile(request)
+            if (epoch != authRepository.sessionEpoch.value) return@launch
+            draftFlow.update { it.finishRhythmSave(request, accountSaveFailure(result)) }
         }
     }
 
     fun addDefaultFocusWindow() {
-        draftFlow.update { d ->
-            val next = d.preferredFocusWindows + DailyMinuteWindow(startMinute = 540L, endMinute = 720L)
-            d.copy(preferredFocusWindows = next)
+        updateDraft { d ->
+            val window = d.suggestedWindow() ?: return@updateDraft d
+            d.copy(preferredFocusWindows = d.preferredFocusWindows + window)
         }
     }
 
     fun removeFocusWindowAt(index: Int) {
-        draftFlow.update { d ->
-            val next = d.preferredFocusWindows.filterIndexed { i, _ -> i != index }
-            d.copy(preferredFocusWindows = next)
+        updateDraft { d ->
+            d.copy(preferredFocusWindows = d.preferredFocusWindows.filterIndexed { i, _ -> i != index })
         }
     }
 
@@ -352,7 +419,6 @@ class SettingsViewModel @Inject constructor(
                 BiometricFlushResult.Empty -> "已是最新状态"
                 BiometricFlushResult.Unauthenticated -> "请先登录后再同步"
                 is BiometricFlushResult.Success -> {
-                    result.latestEnergy?.let { energyRepository.acceptSyncedEnergy(it) }
                     "已同步完成"
                 }
 
@@ -402,9 +468,6 @@ class SettingsViewModel @Inject constructor(
             val schedRes = scheduleRepository.flushPendingMutations()
             scheduleRepository.refreshRollingWindow()
             val bioRes = uploadQueue.flushPending()
-            if (bioRes is BiometricFlushResult.Success) {
-                bioRes.latestEnergy?.let { energyRepository.acceptSyncedEnergy(it) }
-            }
             val msg = when {
                 schedRes == ScheduleFlushResult.Unauthenticated || bioRes == BiometricFlushResult.Unauthenticated ->
                     "请先登录后再同步"

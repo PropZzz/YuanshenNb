@@ -88,7 +88,7 @@ internal fun ReviewScreen(
     var anchor by rememberSaveable(user.id, zone.id) { mutableStateOf(today.toString()) }
     var customFrom by rememberSaveable(user.id, zone.id) { mutableStateOf(today.toString()) }
     var customTo by rememberSaveable(user.id, zone.id) { mutableStateOf(today.toString()) }
-    var choosingRange by rememberSaveable { mutableStateOf(false) }
+    var choosingRange by rememberSaveable(user.id, zone.id) { mutableStateOf(false) }
     val window = when (period) {
         ReviewPeriod.WEEK -> ReviewWindow.week(LocalDate.parse(anchor))
         ReviewPeriod.MONTH -> ReviewWindow.month(LocalDate.parse(anchor))
@@ -110,7 +110,10 @@ internal fun ReviewScreen(
                     is ReviewLoad.Finished -> {
                         loading = false
                         when (val result = update.result) {
-                            is ApiResult.Success -> summary = result.data
+                            is ApiResult.Success -> {
+                                if (window.matches(result.data, zone.id)) summary = result.data
+                                else error = "返回的周期或时区与当前选择不符，请重试。"
+                            }
                             is ApiResult.HttpError -> error = ErrorMessageMapper.messageFor(result)
                             is ApiResult.NetworkError -> error = if (result.isOffline) "请检查网络连接后重试。" else "暂时无法读取复盘数据。"
                         }
@@ -152,7 +155,7 @@ internal fun ReviewScreen(
                 onNext = { shift(1L) },
                 onCurrent = {
                     if (period == ReviewPeriod.CUSTOM) period = ReviewPeriod.WEEK
-                    anchor = today.toString()
+                    anchor = LocalDate.now(zone).toString()
                 },
                 onPickRange = { choosingRange = true },
             )

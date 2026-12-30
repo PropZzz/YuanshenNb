@@ -422,6 +422,85 @@ class ScheduleOfflineSyncEngineTest {
     }
 
     @Test
+    fun lostOnlineCreateResponseKeepsTheOriginalOperationAcrossEdits() = runTest {
+        val h = createHarness(initialOnline = true, name = "lost_create_edit")
+        try {
+            val created = mutableMapOf<String, ScheduleItemDTO>()
+            val original = createReq("原日程")
+            val sends = mutableListOf<CreateScheduleItemRequest>()
+            h.api.onCreate = { request, key ->
+                sends.add(request)
+                val item = created.getOrPut(requireNotNull(key)) {
+                    sampleDto(title = request.title, updatedAt = OffsetDateTime.parse("2026-12-09T01:00:00Z"))
+                }
+                if (sends.size == 1) throw IOException("response lost after commit")
+                Response.success(mutationResponse(item))
+            }
+            val local = (h.repo.createItemOfflineFirst(original) as ScheduleWriteResult.QueuedOffline).localItem!!
+            h.repo.updateItemOfflineFirst(local, UpdateScheduleItemRequest(title = "改后日程"))
+            val updates = mutableListOf<UUID>()
+            h.api.onUpdate = { id, request, version ->
+                updates.add(id)
+                assertEquals("2026-12-09T01:00:00Z", version)
+                Response.success(mutationResponse(sampleDto(id = id, title = request.title!!)))
+            }
+            h.repo.flushPendingMutations()
+            assertEquals(1, created.size)
+            assertEquals(listOf(original, original), sends)
+            assertEquals(listOf(created.values.single().id), updates)
+            assertEquals("改后日程", h.repo.observeCachedRecordsForUser(userId).first().single().item.title)
+        } finally { h.close() }
+    }
+
+    @Test
+    fun replayWithNewerServerEditKeepsTheOriginalVersionGuard() = runTest {
+        val h = createHarness(initialOnline = false, name = "lost_create_remote_edit")
+        try {
+            val local = (h.repo.createItemOfflineFirst(createReq("原日程")) as ScheduleWriteResult.QueuedOffline).localItem!!
+            h.connectivity.setOnline(true)
+            val server = sampleDto(title = "另一端改名")
+            var firstKey: String? = null
+            h.api.onCreate = { _, key ->
+                firstKey = key
+                Response.error(503, "busy".toResponseBody("text/plain".toMediaType()))
+            }
+            h.repo.flushPendingMutations()
+            h.repo.updateItemOfflineFirst(local, UpdateScheduleItemRequest(title = "离线修改"))
+            var replayKey: String? = null
+            h.api.onCreate = { _, key ->
+                replayKey = key
+                Response.success(mutationResponse(server))
+            }
+            var sentVersion: String? = null
+            h.api.onUpdate = { _, _, version ->
+                sentVersion = version
+                Response.error(409, "stale".toResponseBody("text/plain".toMediaType()))
+            }
+            val result = h.repo.flushPendingMutations()
+            assertEquals(ScheduleFlushResult.Completed(syncedCount = 1, conflictCount = 1), result)
+            assertTrue(firstKey != null && replayKey == firstKey)
+            assertEquals("2026-12-09T01:00:00Z", sentVersion)
+            assertEquals(server.id.toString(), h.repo.observeConflictMutations(userId).first().single().localItemId)
+        } finally { h.close() }
+    }
+
+    @Test
+    fun uncertainQueuedCreateCannotBeSilentlyDropped() = runTest {
+        val h = createHarness(initialOnline = false, name = "lost_create_delete")
+        try {
+            val local = (h.repo.createItemOfflineFirst(createReq("待确认")) as ScheduleWriteResult.QueuedOffline).localItem!!
+            h.connectivity.setOnline(true)
+            h.api.onCreate = { _, _ -> throw IOException("response lost after commit") }
+            h.repo.flushPendingMutations()
+            val before = h.mutationDao.getPendingForUser(userId.toString()).single()
+            val result = h.repo.deleteItemOfflineFirst(local)
+            assertTrue(result is ScheduleWriteResult.UnexpectedFailure)
+            assertEquals(before, h.mutationDao.getPendingForUser(userId.toString()).single())
+            assertTrue(h.cachedDao.getById(local.id.toString()) != null)
+        } finally { h.close() }
+    }
+
+    @Test
     fun retryable5xxOrIoExceptionRetainsQueueAndIncrementsRetryCount() = runTest {
         val h = createHarness(initialOnline = false, name = "retryable_5xx")
         try {
@@ -580,8 +659,33 @@ class ScheduleOfflineSyncEngineTest {
         }
     }
 
+    @Test
+    fun offlineReminderRefreshUsesCachedAccountSchedule() = runTest {
+        val reconciled = mutableListOf<Pair<List<ScheduleItemDTO>, ZoneId>>()
+        val h = createHarness(false, "reminder_refresh", alarmSink = { items, zone -> reconciled.add(items to zone) })
+        try {
+            val request = createReq("跨日提醒").copy(
+                startAt = OffsetDateTime.parse("2026-12-09T16:05:00Z"),
+                endAt = OffsetDateTime.parse("2026-12-09T16:35:00Z"),
+                reminderMinutes = 10L,
+            )
+            val local = (h.repo.createItemOfflineFirst(request) as ScheduleWriteResult.QueuedOffline).localItem!!
+            reconciled.clear()
+            h.api.onList = { _, _, _ -> throw java.io.IOException("offline") }
+            h.repo.refreshRollingWindow()
+            val (items, zone) = reconciled.single()
+            assertEquals(ZoneId.of("Asia/Shanghai"), zone)
+            assertEquals(local.id, items.single().id)
+            val trigger = items.single().startAt.atZoneSameInstant(zone).minusMinutes(items.single().reminderMinutes)
+            assertEquals("2026-12-09T23:55", trigger.toLocalDateTime().toString())
+        } finally {
+            h.close()
+        }
+    }
+
     private suspend fun createHarness(
         initialOnline: Boolean, name: String, failUndoWrite: Boolean = false,
+        alarmSink: (List<ScheduleItemDTO>, ZoneId) -> Unit = { _, _ -> },
         now: () -> Instant = { Instant.parse("2026-12-09T03:00:00Z") },
     ): TestHarness {
         val file = tempFolder.newFile("$name.preferences_pb")
@@ -626,7 +730,7 @@ class ScheduleOfflineSyncEngineTest {
             authRepository = authRepo,
             connectivityObserver = connectivity,
             clock = now,
-            reconcileAlarms = { _, _ -> },
+            reconcileAlarms = alarmSink,
             cancelAllAlarms = {},
             scheduleOnlineSync = { syncScheduled++ },
             cancelOnlineSync = {},

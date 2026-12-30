@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.CheckCircleOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -53,7 +52,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import java.time.Duration
+import java.time.OffsetDateTime
 import androidx.compose.ui.unit.dp
 import app.shixu.core.network.generated.models.CognitiveLoad
 import app.shixu.core.network.generated.models.DiffOp
@@ -94,7 +97,11 @@ fun RescueBottomSheet(
     onApply: () -> Unit,
     onUndoSnapshot: (UUID) -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val applying = androidx.compose.runtime.rememberUpdatedState(state.isApplying || state.undoingSnapshotId != null)
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { !applying.value || it != androidx.compose.material3.SheetValue.Hidden },
+    )
     val glass = LocalShixuGlassTokens.current
     val colors = MaterialTheme.colorScheme
     val semantic = LocalShixuSemanticColors.current
@@ -104,6 +111,10 @@ fun RescueBottomSheet(
         mutableStateOf(state.urgentDurationMinutes.toString())
     }
 
+    val scroll = rememberScrollState()
+    androidx.compose.runtime.LaunchedEffect(state.showHistoryTab) {
+        scroll.scrollTo(0)
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -115,7 +126,7 @@ fun RescueBottomSheet(
                 modifier =
                     Modifier.weight(1f)
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scroll)
                         .padding(horizontal = 20.dp, vertical = 8.dp)
                         .padding(bottom = 26.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -133,7 +144,7 @@ fun RescueBottomSheet(
                     onSelect = onSelectTab,
                 )
 
-                state.errorMessage?.let { err ->
+                state.errorMessage?.takeIf { state.showHistoryTab || state.options.isEmpty() }?.let { err ->
                     StateBanner(
                         tone = TagTone.warning,
                         icon = Icons.Outlined.WarningAmber,
@@ -322,7 +333,7 @@ fun RescueBottomSheet(
 
                     Button(
                         onClick = onPreview,
-                        enabled = !state.isPreviewLoading,
+                        enabled = !state.isPreviewLoading && !state.isApplying,
                         shape = CircleShape,
                         colors =
                             ButtonDefaults.buttonColors(
@@ -363,78 +374,7 @@ fun RescueBottomSheet(
                         }
                     }
                 } else {
-                    if (state.historyLoading && state.historySnapshots.isEmpty()) {
-                        Text("正在加载历史记录...", style = MaterialTheme.typography.bodyMedium)
-                    } else if (state.historySnapshots.isEmpty()) {
-                        Text(
-                            text = "暂无调整记录，采用方案后可随时撤销恢复。",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.onSurfaceVariant,
-                        )
-                    } else {
-                        state.historySnapshots.forEach { snap ->
-                            SecondaryPanel(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(16.dp),
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(14.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text =
-                                                "${ShixuFormatters.rescueStrategyLabel(snap.strategy)} · ${snap.localDay}",
-                                            style = MaterialTheme.typography.titleSmall,
-                                        )
-                                        Text(
-                                            text =
-                                                if (snap.status == RescueSnapshotStatus.applied)
-                                                    "已生效"
-                                                else "已撤销",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color =
-                                                if (snap.status == RescueSnapshotStatus.applied) {
-                                                    semantic.positive
-                                                } else {
-                                                    colors.onSurfaceVariant
-                                                },
-                                        )
-                                    }
-                                    Text(
-                                        text =
-                                            "应用时间 ${ShixuFormatters.formatDateTime(snap.appliedAt, zoneId)} · 变动 ${snap.beforeItems.size} → ${snap.afterItems.size} 项",
-                                        style =
-                                            MaterialTheme.typography.bodySmall.merge(
-                                                TabularNumeralStyle
-                                            ),
-                                    )
-                                    if (snap.status == RescueSnapshotStatus.applied) {
-                                        OutlinedButton(
-                                            onClick = { onUndoSnapshot(snap.id) },
-                                            enabled = state.undoingSnapshotId != snap.id,
-                                            shape = CircleShape,
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Outlined.Undo,
-                                                contentDescription = null,
-                                            )
-                                            Text(
-                                                text =
-                                                    if (state.undoingSnapshotId == snap.id) "恢复中..."
-                                                    else "撤销此次调整",
-                                                modifier = Modifier.padding(start = 6.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    RescueHistoryContent(state, zoneId, { onSelectTab(true) }, onUndoSnapshot)
                 }
             }
             if (!state.showHistoryTab && state.options.isNotEmpty()) {
@@ -445,9 +385,10 @@ fun RescueBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "确认后才会调整日程，可在调整记录中撤销。",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
+                        state.errorMessage ?: "确认后才会调整日程，可在调整记录中撤销。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (state.errorMessage == null) colors.onSurfaceVariant else colors.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     Button(
                         onClick = onApply,
@@ -460,7 +401,8 @@ fun RescueBottomSheet(
                         shape = CircleShape,
                     ) {
                         Text(
-                            if (state.isApplying) "正在更新日程…" else "确认调整日程",
+                            if (state.isApplying) "正在更新日程…" else "确认调整日程 · " +
+                                ShixuFormatters.rescueStrategyLabel(state.selectedStrategy),
                             style = MaterialTheme.typography.labelLarge,
                         )
                     }
@@ -717,20 +659,27 @@ internal fun RescuePlanCard(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            "时间较紧，当前方案不可应用",
+                            plan.summary.ifBlank { "当前方案不可应用，请修改条件" },
                             color = semantic.depleted,
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 HairlineDivider()
                 val changes = plan.diffItems.filter { it.op != DiffOp.unchanged }
-                if (changes.isEmpty())
+                val affected = changes.filter { it.beforeStartAt != null && it.beforeEndAt != null }
+                if (affected.isNotEmpty()) {
+                    val minutes = affected.sumOf { Duration.between(it.beforeStartAt, it.beforeEndAt).toMinutes() }
+                    Text("调整 ${affected.size} 项原日程 · 涉及 $minutes 分钟", style = MaterialTheme.typography.titleSmall)
+                }
+                if (changes.isEmpty() && plan.feasible)
                     Text(
                         "该方案无需更改日程",
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                     )
-                changes.forEach { diff ->
+                val fixed = plan.diffItems.filter { it.op == DiffOp.unchanged }
+                var expanded by rememberSaveable(plan.optionHash) { mutableStateOf(!plan.feasible) }
+                changes.sortedWith(compareBy({ it.op != DiffOp.create }, { it.afterStartAt.toInstant() })).forEach { diff ->
                     val recovery =
                         diff.op == DiffOp.create && diff.category == ScheduleCategory.recovery
                     Column(
@@ -742,38 +691,29 @@ internal fun RescuePlanCard(
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Text(
-                            (if (recovery) "+ 插入恢复缓冲 · " else "") + diff.title,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (recovery) semantic.peak else colors.onSurface,
-                        )
+                        val kind = when {
+                            recovery -> "新增休息"
+                            diff.op == DiffOp.create -> "新增任务"
+                            diff.op == DiffOp.defer -> "顺延"
+                            else -> "调整"
+                        }
+                        val duration = Duration.between(diff.afterStartAt, diff.afterEndAt).toMinutes()
+                        Text("$kind · $duration 分钟", style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                        Text(diff.title, style = MaterialTheme.typography.titleSmall)
                         val beforeStart = diff.beforeStartAt
                         val beforeEnd = diff.beforeEndAt
                         if (beforeStart != null && beforeEnd != null) {
                             Text(
-                                ShixuFormatters.formatDateTime(beforeStart, zoneId) +
-                                    " – " +
-                                    beforeEnd
-                                        .atZoneSameInstant(zoneId)
-                                        .format(
-                                            java.time.format.DateTimeFormatter.ofPattern("HH:mm")
-                                        ),
-                                textDecoration = TextDecoration.LineThrough,
-                                style =
-                                    MaterialTheme.typography.labelSmall.merge(TabularNumeralStyle),
+                                "原时段  " + rescueRange(beforeStart, beforeEnd, zoneId),
+                                style = MaterialTheme.typography.bodySmall.merge(TabularNumeralStyle),
                                 color = colors.onSurfaceVariant,
                             )
                         }
                         Text(
-                            (if (beforeStart != null) "→ " else "") +
-                                ShixuFormatters.formatDateTime(diff.afterStartAt, zoneId) +
-                                " – " +
-                                diff.afterEndAt
-                                    .atZoneSameInstant(zoneId)
-                                    .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
-                            style = MaterialTheme.typography.labelMedium.merge(TabularNumeralStyle),
-                            color = if (recovery) semantic.peak else colors.primary,
-                            fontWeight = FontWeight.SemiBold,
+                            (if (beforeStart != null) "调整后  " else "安排在  ") +
+                                rescueRange(diff.afterStartAt, diff.afterEndAt, zoneId),
+                            style = MaterialTheme.typography.bodyMedium.merge(TabularNumeralStyle),
+                            color = colors.primary, fontWeight = FontWeight.SemiBold,
                         )
                         val beforeEnergy = diff.beforeEnergyScore
                         val afterEnergy = diff.afterEnergyScore
@@ -796,6 +736,87 @@ internal fun RescuePlanCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.onSurfaceVariant,
                             )
+                    }
+                }
+                if (fixed.isNotEmpty()) {
+                    androidx.compose.material3.TextButton(onClick = { expanded = !expanded }) {
+                        Text((if (expanded) "收起" else "查看") + "不变的日程与原因（${fixed.size}）")
+                    }
+                    if (expanded) fixed.forEach { item ->
+                        Text(item.title + " · " + rescueRange(item.afterStartAt, item.afterEndAt, zoneId),
+                            style = MaterialTheme.typography.labelLarge)
+                        Text(item.reasonLabel, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun rescueRange(start: OffsetDateTime, end: OffsetDateTime, zone: ZoneId): String {
+    val finish = end.atZoneSameInstant(zone)
+    val pattern = if (finish.toLocalDate() == start.atZoneSameInstant(zone).toLocalDate()) "HH:mm" else "MM-dd HH:mm"
+    return ShixuFormatters.formatDateTime(start, zone) + "–" +
+        finish.format(java.time.format.DateTimeFormatter.ofPattern(pattern))
+}
+
+@Composable
+internal fun RescueHistoryContent(
+    state: RescueSheetState,
+    zoneId: ZoneId,
+    onRetry: () -> Unit,
+    onUndo: (UUID) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var confirming by rememberSaveable { mutableStateOf<String?>(null) }
+    if (state.historyLoading) {
+        Text("正在刷新调整记录…", style = MaterialTheme.typography.bodyMedium)
+    } else if (state.historyError != null) {
+        StateBanner(
+            tone = TagTone.warning, icon = Icons.Outlined.WarningAmber,
+            title = if (state.historySnapshots.isEmpty()) "调整记录加载失败" else "记录未能刷新，以下为上次结果",
+            message = state.historyError,
+        )
+        OutlinedButton(onClick = onRetry, enabled = state.undoingSnapshotId == null) { Text("重新加载记录") }
+    } else if (state.historySnapshots.isEmpty()) {
+        Text("暂无调整记录，采用方案后可在这里查看。", style = MaterialTheme.typography.bodyMedium)
+    }
+    state.historySnapshots.forEach { snap ->
+        val before = snap.beforeItems.associateBy { it.id }
+        val changes = snap.afterItems.filter { item ->
+            val old = before[item.id]
+            old == null || old.startAt.toInstant() != item.startAt.toInstant() || old.endAt.toInstant() != item.endAt.toInstant()
+        }
+        val applied = snap.status == RescueSnapshotStatus.applied
+        SecondaryPanel(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(ShixuFormatters.rescueStrategyLabel(snap.strategy), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                    Text(if (applied) "已生效" else "已撤销", color = if (applied) colors.primary else colors.onSurfaceVariant)
+                }
+                Text("${snap.localDay} · 变动 ${changes.size} 项", style = MaterialTheme.typography.bodyMedium)
+                Text("应用于 " + ShixuFormatters.formatDateTime(snap.appliedAt, zoneId), style = MaterialTheme.typography.bodySmall)
+                if (applied && snap.id == state.blockedUndoId) {
+                    Text("日程已变化，无法安全恢复", color = colors.error)
+                } else if (applied && confirming == snap.id.toString()) {
+                    HairlineDivider()
+                    Text("确认撤销这次调整？", style = MaterialTheme.typography.titleSmall)
+                    changes.forEach { item ->
+                        val old = before[item.id]
+                        Text(if (old == null) "移除新增 · " + item.title else
+                            "恢复 · " + item.title + " · " + rescueRange(old.startAt, old.endAt, zoneId))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { confirming = null }) { Text("保留调整") }
+                        Button(onClick = { confirming = null; onUndo(snap.id) },
+                            enabled = state.undoingSnapshotId == null && !state.historyLoading && state.historyError == null) {
+                            Text("确认撤销")
+                        }
+                    }
+                } else if (applied) {
+                    OutlinedButton(onClick = { confirming = snap.id.toString() },
+                        enabled = state.undoingSnapshotId == null && !state.historyLoading && state.historyError == null) {
+                        Text(if (state.undoingSnapshotId == snap.id) "恢复中…" else "撤销此次调整")
                     }
                 }
             }

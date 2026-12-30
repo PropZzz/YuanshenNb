@@ -117,7 +117,10 @@ test("rescue comparison preserves preview-only behavior and readable layout", as
   if (info.project.name === "desktop") {
     const choices = (await staging.locator(".rescue-option-grid").boundingBox())!;
     const preview = (await staging.locator(".rescue-preview-column").boundingBox())!;
-    expect(preview.x).toBeGreaterThan(choices.x + choices.width);
+    if (page.viewportSize()!.width >= 1280) {
+      expect(preview.y).toBeGreaterThanOrEqual(choices.y + choices.height);
+      expect(preview.width).toBeCloseTo(choices.width, 0);
+    } else expect(preview.x).toBeGreaterThan(choices.x + choices.width);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(writes).toEqual([]);

@@ -16,6 +16,24 @@ export const GUEST_PREVIEW_USER: UserProfile = {
   updatedAt: new Date().toISOString(),
 };
 
+// Validate the fields consumed during bootstrap before a new session replaces
+// the active workspace or receives a guest draft.
+export function usableSession(tokens: components["schemas"]["AuthTokensResponse"] | null | undefined) {
+  return !!tokens && typeof tokens.accessToken === "string" && !!tokens.accessToken.trim() &&
+    !/[\s\x00-\x1f\x7f]/.test(tokens.accessToken) &&
+    usableProfile(tokens.user) && tokens.user.id !== GUEST_PREVIEW_USER.id;
+}
+
+export function usableProfile(user: UserProfile | null | undefined): user is UserProfile {
+  if (!user || typeof user.id !== "string" || !user.id.trim() ||
+      typeof user.displayName !== "string" || typeof user.email !== "string" ||
+      typeof user.timezone !== "string" || !user.timezone.trim() ||
+      !["light","dark","system"].includes(user.themeMode)) return false;
+  try { new Intl.DateTimeFormat("zh-CN",{timeZone:user.timezone}); }
+  catch { return false; }
+  return true;
+}
+
 function guestMarker(enabled: boolean) {
   try {
     if (enabled) sessionStorage.setItem(GUEST_PREVIEW_STORAGE_KEY, "1");
@@ -138,10 +156,15 @@ export function initThemeListener(): () => void {
 }
 
 // Run even when the calendar bundle was never opened after a reload.
+export const focusLiveKey = "shixu:focus-live:v1";
+export const focusPendingKey = "shixu:focus-pending:v1";
+export const goalDraftKey = "shixu:goal-draft:v1";
 export const calendarUndoKey = "shixu:calendar-undo:v1";
 useAuthStore.subscribe((next, prev) => {
   if (next.status === "guest" || next.status === "unauthenticated" ||
       (prev.status === "authenticated" && next.sessionEpoch !== prev.sessionEpoch)) {
-    try { sessionStorage.removeItem(calendarUndoKey); } catch { /* Tab storage may be unavailable. */ }
+    for (const key of [calendarUndoKey, focusLiveKey, focusPendingKey, goalDraftKey]) {
+      try { sessionStorage.removeItem(key); } catch { /* Tab storage may be unavailable. */ }
+    }
   }
 });

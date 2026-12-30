@@ -72,7 +72,6 @@ import app.shixu.core.ui.components.rememberReducedMotion
 import app.shixu.core.ui.theme.LocalShixuSemanticColors
 import app.shixu.core.ui.theme.TabularNumeralStyle
 import java.time.ZoneId
-import java.util.UUID
 
 @Composable
 fun FocusScreen(
@@ -87,7 +86,6 @@ fun FocusScreen(
     val semantic = LocalShixuSemanticColors.current
     val reducedMotion = rememberReducedMotion()
     var freeFocus by rememberSaveable(accountKey) { mutableStateOf(false) }
-    var completingTask by remember { mutableStateOf<UUID?>(null) }
     LaunchedEffect(state.timer.selectedTaskId) {
         if (state.timer.selectedTaskId != null) freeFocus = false
     }
@@ -98,26 +96,7 @@ fun FocusScreen(
             kotlinx.coroutines.delay(15_000)
         }
     }
-    val boundTask =
-        if (freeFocus) null
-        else
-            state.todayItems.firstOrNull { it.id == state.timer.selectedTaskId }
-                ?: state.todayItems.firstOrNull { it.status == ScheduleStatus.in_progress }
-                ?: state.todayItems.firstOrNull { it.status == ScheduleStatus.planned && it.endAt.toInstant().isAfter(now) }
-    // Reset only after the existing mutation flow confirms completion, including queued offline
-    // writes.
-    LaunchedEffect(state.todayItems, state.isMutatingTask, completingTask) {
-        if (
-            completingTask != null &&
-                !state.isMutatingTask &&
-                state.todayItems.any {
-                    it.id == completingTask && it.status == ScheduleStatus.completed
-                }
-        ) {
-            viewModel.resetTimer()
-            completingTask = null
-        }
-    }
+    val boundTask = resolveFocusTask(state.timer, state.todayItems, freeFocus, now)
     val (nextItems, overdue) =
         state.todayItems.filter {
             it.id != boundTask?.id &&
@@ -138,6 +117,7 @@ fun FocusScreen(
             state.userZoneId,
             viewModel::startUpcomingFocus,
             viewModel::skipUpcomingAutoStart,
+            paused = state.timer.paused,
         )
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -201,13 +181,15 @@ fun FocusScreen(
             FocusActionRow(
                 state.timer,
                 state.isMutatingTask,
-                viewModel::toggleStartPause,
+                {
+                    if (!state.timer.hasSession && !state.timer.finished) viewModel.selectTask(boundTask?.id)
+                    viewModel.toggleStartPause()
+                },
                 viewModel::resetTimer,
             ) {
                 if (boundTask == null) viewModel.resetTimer()
                 else {
-                    completingTask = boundTask.id
-                    viewModel.updateTaskStatus(boundTask, ScheduleStatus.completed)
+                    viewModel.updateTaskStatus(boundTask, ScheduleStatus.completed, finishRound = true)
                 }
             }
         }
@@ -581,4 +563,21 @@ internal fun OverdueTasks(
             TextButton(onClick = onOpenCalendar) { Text("回顾今日安排") }
         }
     }
+}
+
+internal fun resolveFocusTask(
+    timer: FocusTimerState,
+    items: List<ScheduleItemDTO>,
+    freeFocus: Boolean,
+    now: java.time.Instant,
+): ScheduleItemDTO? {
+    if (freeFocus) return null
+    val selected = items.firstOrNull { it.id == timer.selectedTaskId &&
+        it.status != ScheduleStatus.cancelled && it.status != ScheduleStatus.completed }
+    // Suggestions are for an idle timer only. A vanished task must never
+    // redirect the completion action to an unrelated day or schedule.
+    if (timer.hasSession || timer.finished) return selected
+    return selected
+        ?: items.firstOrNull { it.status == ScheduleStatus.in_progress }
+        ?: items.firstOrNull { it.status == ScheduleStatus.planned && it.endAt.toInstant().isAfter(now) }
 }

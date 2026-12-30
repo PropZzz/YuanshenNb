@@ -158,7 +158,7 @@ class WidgetUpdateManager @Inject constructor(
         val records = owner?.let { schedules.observeCachedRecordsForUser(it.id).first() }.orEmpty()
         val now = clock()
         if (owner != null && ids.containsValue(Kind.Focus)) {
-            timer.bind(owner.id)
+            timer.bind(owner.id, now.toEpochMilli())
             timer.tick(now.toEpochMilli())
             scheduleEnd(timer.state.value.deadlineAtEpochMs)
         }
@@ -275,8 +275,8 @@ class WidgetUpdateManager @Inject constructor(
         val owner = state?.user ?: return
         withContext(Dispatchers.Main) {
             if (installed()[id] != Kind.Focus || token != intent.getStringExtra("owner") || timer.busy.value) return@withContext
-            timer.bind(owner.id)
             val now = clock().toEpochMilli()
+            timer.bind(owner.id, now)
             timer.tick(now)
             if (intent.getBooleanExtra("reset", false)) timer.reset()
             else if (timer.state.value.isRunning == intent.getBooleanExtra("running", false)) timer.toggle(now)

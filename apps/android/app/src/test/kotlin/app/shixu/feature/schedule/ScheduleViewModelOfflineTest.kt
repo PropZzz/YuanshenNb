@@ -24,6 +24,11 @@ import app.shixu.core.network.generated.models.CreateScheduleItemRequest
 import app.shixu.core.network.generated.models.EnergyProfileDTO
 import app.shixu.core.network.generated.models.EnergyTodayResponse
 import app.shixu.core.network.generated.models.Flexibility
+import app.shixu.core.network.generated.models.RescueOptionPlan
+import app.shixu.core.network.generated.models.RescueStrategy
+import app.shixu.core.network.generated.models.RescueSnapshotRecord
+import app.shixu.core.network.generated.models.RescueSnapshotStatus
+import app.shixu.core.network.generated.models.RescueTriggerReason
 import app.shixu.core.network.generated.models.RescueApplyRequest
 import app.shixu.core.network.generated.models.RescueApplyResponse
 import app.shixu.core.network.generated.models.RescueHistoryResponse
@@ -116,6 +121,169 @@ class ScheduleViewModelOfflineTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+    }
+
+    @Test
+    fun datedEnergyFailureIsNotAnEmptyDay() = runTest(dispatcher) {
+        var attempts = 0
+        val h = createHarness(true, "energy_failure", dated = { requested ->
+            when (++attempts) {
+                1 -> requested.minusDays(1)
+                3 -> throw java.io.IOException("offline")
+                else -> requested
+            }
+        })
+        val job = launch { h.vm.uiState.collect() }
+        try {
+            advanceUntilIdle()
+            val day = LocalDate.parse("2026-12-10")
+            h.vm.openDay(day)
+            advanceUntilIdle()
+            assertTrue(h.vm.uiState.value.energyError != null)
+            assertTrue(h.vm.uiState.value.energy == null)
+            h.vm.retrySelectedEnergy()
+            advanceUntilIdle()
+            assertEquals(day, h.vm.uiState.value.energy?.localDay)
+            assertTrue(h.vm.uiState.value.energyError == null)
+            h.vm.retrySelectedEnergy()
+            advanceUntilIdle()
+            assertEquals(day, h.vm.uiState.value.energy?.localDay)
+            assertTrue(h.vm.uiState.value.energyError != null)
+            h.vm.openDay(day.plusDays(1))
+            advanceUntilIdle()
+            assertEquals(day.plusDays(1), h.vm.uiState.value.energy?.localDay)
+            assertTrue(h.vm.uiState.value.energyError == null)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun historyIgnoresLateReadsAndSerializesUndo() = runTest(dispatcher) {
+        val h = createHarness(true, "history")
+        val job = launch { h.vm.uiState.collect() }
+        try {
+            advanceUntilIdle()
+            val id = UUID.randomUUID()
+            val snapshot = RescueSnapshotRecord(emptyList(), OffsetDateTime.parse("2026-12-09T10:00+08:00"),
+                "v1", emptyList(), id, LocalDate.parse("2026-12-09"), "hash",
+                RescueSnapshotStatus.applied, RescueStrategy.protect_deadline, RescueTriggerReason.urgent_task, userId)
+            var calls = 0
+            h.scheduleApi.history = {
+                if (++calls == 1) {
+                    kotlinx.coroutines.delay(500)
+                    emptyList()
+                } else listOf(snapshot)
+            }
+            h.vm.openRescueSheet()
+            kotlinx.coroutines.yield()
+            h.vm.setRescueTab(true)
+            advanceUntilIdle()
+            assertEquals(listOf(snapshot), h.vm.uiState.value.rescue.historySnapshots)
+            h.vm.undoSnapshot(id)
+            h.vm.undoSnapshot(id)
+            advanceUntilIdle()
+            assertTrue(h.vm.uiState.value.rescue.historyError != null)
+            assertEquals(1, h.scheduleApi.undoCalls)
+            assertEquals(RescueSnapshotStatus.reverted, h.vm.uiState.value.rescue.historySnapshots.single().status)
+        } finally {
+            job.cancel()
+        }
+    }
+
+    @Test
+    fun rescueBindsEditsAndRetriesToOnePreview() = runTest(dispatcher) {
+        val h = createHarness(true, "rescue_retry")
+        val collectJob = launch { h.vm.uiState.collect() }
+        try {
+            advanceUntilIdle()
+            h.vm.openRescueSheet()
+            h.vm.updateRescueState { it.copy(urgentTitle = "紧急报告") }
+            h.vm.previewRescueOptions()
+            advanceUntilIdle()
+            assertTrue(h.vm.uiState.value.rescue.options.isNotEmpty())
+            assertTrue(h.scheduleApi.applyKeys.isEmpty())
+            h.vm.applySelectedRescueOption()
+            h.vm.applySelectedRescueOption()
+            advanceUntilIdle()
+            assertEquals(1, h.scheduleApi.applyKeys.size)
+            h.vm.applySelectedRescueOption()
+            advanceUntilIdle()
+            assertEquals(2, h.scheduleApi.applyKeys.size)
+            assertEquals(1, h.scheduleApi.applyKeys.toSet().size)
+            h.vm.updateRescueState { it.copy(urgentTitle = "改过的报告") }
+            h.vm.applySelectedRescueOption()
+            advanceUntilIdle()
+            assertTrue(h.vm.uiState.value.rescue.options.isEmpty())
+            assertEquals(2, h.scheduleApi.applyKeys.size)
+            h.vm.previewRescueOptions()
+            advanceUntilIdle()
+            h.vm.openDay(LocalDate.parse("2026-12-10"))
+            h.vm.applySelectedRescueOption()
+            advanceUntilIdle()
+            assertEquals(2, h.scheduleApi.applyKeys.size)
+            assertTrue(h.vm.uiState.value.rescue.options.isEmpty())
+            h.vm.previewRescueOptions()
+            h.vm.closeRescueSheet()
+            advanceUntilIdle()
+            assertTrue(h.vm.uiState.value.rescue.options.isEmpty())
+        } finally {
+            collectJob.cancel()
+        }
+    }
+
+    @Test
+    fun conflictKeepsTheDraftButChangingTimeRequiresFreshApproval() = runTest(dispatcher) {
+        val h = createHarness(initialOnline = false, name = "vm_conflict")
+        val collectJob = launch { h.vm.uiState.collect() }
+        try {
+            advanceUntilIdle()
+            var attempts = 0
+            h.connectivity.setOnline(true)
+            h.scheduleApi.onCreate = { _, _ ->
+                attempts++
+                Response.error(409, """{"type":"about:blank","title":"Conflict","status":409,"detail":"时间重叠","code":"CONFLICT_SCHEDULE_OVERLAP"}"""
+                    .toResponseBody("application/problem+json".toMediaType()))
+            }
+            h.vm.openCreateEditor(LocalDate.of(2026, 12, 9))
+            h.vm.updateEditor { it.copy(title = "评审", notes = "保留备注") }
+            h.vm.saveEditor()
+            advanceUntilIdle()
+            val draft = requireNotNull(h.vm.uiState.value.editor)
+            assertTrue(draft.overlapConflictDetail != null && !draft.isSaving)
+            assertEquals("保留备注", draft.notes)
+            h.vm.updateEditor { it.copy(startMinuteOfDay = 920) }
+            h.vm.saveEditor(allowOverlap = true)
+            advanceUntilIdle()
+            assertNull(h.vm.uiState.value.editor?.overlapConflictDetail)
+            assertEquals(1, attempts)
+            h.vm.saveEditor()
+            advanceUntilIdle()
+            assertEquals(2, attempts)
+        } finally {
+            collectJob.cancel()
+            h.close()
+        }
+    }
+
+    @Test
+    fun doubleSaveAndDismissBeforeDispatchCreateOnlyOneItem() = runTest(dispatcher) {
+        val h = createHarness(initialOnline = false, name = "vm_double")
+        val collectJob = launch { h.vm.uiState.collect() }
+        try {
+            advanceUntilIdle()
+            h.vm.openCreateEditor(LocalDate.of(2026, 12, 9))
+            h.vm.updateEditor { it.copy(title = "只提交一次") }
+            repeat(2) { h.vm.saveEditor() }
+            h.vm.dismissEditor()
+            h.vm.updateEditor { it.copy(title = "迟到修改") }
+            advanceUntilIdle()
+            assertEquals(1, h.vm.uiState.value.pendingSyncCount)
+            assertEquals("只提交一次", h.vm.uiState.value.dayItems.single().title)
+        } finally {
+            collectJob.cancel()
+            h.close()
+        }
     }
 
     @Test
@@ -293,7 +461,7 @@ class ScheduleViewModelOfflineTest {
         } finally { third.close() }
     }
 
-    private suspend fun createHarness(initialOnline: Boolean, name: String, display: CalendarDisplayPreferences = TestDisplay()): VmHarness {
+    private suspend fun createHarness(initialOnline: Boolean, name: String, display: CalendarDisplayPreferences = TestDisplay(), dated: ((LocalDate) -> LocalDate)? = null): VmHarness {
         val file = tempFolder.newFile("$name.preferences_pb")
         val scope = CoroutineScope(dispatcher + SupervisorJob())
         val ds = PreferenceDataStoreFactory.create(scope = scope, produceFile = { file })
@@ -319,9 +487,11 @@ class ScheduleViewModelOfflineTest {
         authRepo.bootstrap()
         connectivity.setOnline(initialOnline)
 
-        val energyApi = Proxy.newProxyInstance(EnergyApi::class.java.classLoader, arrayOf(EnergyApi::class.java)) { _, method, _ ->
+        val energyApi = Proxy.newProxyInstance(EnergyApi::class.java.classLoader, arrayOf(EnergyApi::class.java)) { _, method, args ->
             when (method.name) {
-                "getTodayEnergy" -> Response.success(sampleEnergy(LocalDate.of(2026, 12, 9)))
+                "getTodayEnergy" -> Response.success(sampleEnergy(
+                    (args?.firstOrNull() as? LocalDate)?.let { dated?.invoke(it) } ?: LocalDate.of(2026, 12, 9)
+                ))
                 "getEnergyProfile" -> Response.success(
                     EnergyProfileDTO(
                         chronotype = Chronotype.balanced,
@@ -339,7 +509,10 @@ class ScheduleViewModelOfflineTest {
         val biometricsApi = Proxy.newProxyInstance(BiometricsApi::class.java.classLoader, arrayOf(BiometricsApi::class.java)) { _, _, _ ->
             error("unused")
         } as BiometricsApi
-        val energyRepo = EnergyRepository(energyApi, biometricsApi, prefs)
+        val energyRepo = EnergyRepository(energyApi, biometricsApi, prefs) {
+            app.shixu.core.data.EnergyScope(userId.toString(), authRepo.sessionEpoch.value,
+                LocalDate.parse("2026-12-09"), user.timezone)
+        }
 
         val cachedDao = FakeCachedScheduleDao()
         val mutationDao = FakePendingScheduleMutationDao()
@@ -604,11 +777,26 @@ class ScheduleViewModelOfflineTest {
             includeCancelled: Boolean?,
         ): Response<ScheduleItemListResponse> = onList(from, to, includeCancelled)
 
-        override suspend fun applyRescueOption(rescueApplyRequest: RescueApplyRequest, idempotencyKey: String?): Response<RescueApplyResponse> = error("unused")
+        var history: suspend () -> List<RescueSnapshotRecord> = { emptyList() }
+        var undoCalls = 0
+        val applyKeys = mutableListOf<String>()
+        override suspend fun applyRescueOption(rescueApplyRequest: RescueApplyRequest, idempotencyKey: String?): Response<RescueApplyResponse> {
+            applyKeys.add(requireNotNull(idempotencyKey))
+            throw java.io.IOException("lost response")
+        }
         override suspend fun getCaptureCapabilities(): Response<AICaptureCapabilitiesResponse> = error("unused")
-        override suspend fun listRescueHistory(limit: Long?, cursor: String?): Response<RescueHistoryResponse> = error("unused")
+        override suspend fun listRescueHistory(limit: Long?, cursor: String?): Response<RescueHistoryResponse> = Response.success(RescueHistoryResponse(history()))
         override suspend fun parseCapture(aiCaptureParseRequest: AICaptureParseRequest): Response<AICaptureParseResponse> = error("unused")
-        override suspend fun previewRescueOptions(rescueOptionsRequest: RescueOptionsRequest): Response<RescueOptionsResponse> = error("unused")
-        override suspend fun undoRescueSnapshot(rescueUndoRequest: RescueUndoRequest): Response<RescueUndoResponse> = error("unused")
+        override suspend fun previewRescueOptions(rescueOptionsRequest: RescueOptionsRequest): Response<RescueOptionsResponse> =
+            Response.success(RescueOptionsResponse("v1", rescueOptionsRequest.day, listOf(
+                RescueOptionPlan(0, emptyList(), 75, emptyList(), RescueOptionPlan.FatigueRiskLevel.low,
+                    true, 0, "hash", 0, true, 0, RescueStrategy.protect_recovery, "推荐")
+            )))
+        override suspend fun undoRescueSnapshot(rescueUndoRequest: RescueUndoRequest): Response<RescueUndoResponse> {
+            undoCalls++
+            history = { throw java.io.IOException("offline after undo") }
+            return Response.success(RescueUndoResponse(LocalDate.parse("2026-12-09"), "v2", emptyList(),
+                rescueUndoRequest.snapshotId, RescueSnapshotStatus.reverted))
+        }
     }
 }

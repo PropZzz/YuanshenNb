@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { apiClient, type ApiComponents } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { errorMessage, unwrap } from "@/api/unwrap";
+import { useImportOperation } from "@/features/calendar/use-import-operation";
 import { useInvalidateSchedule } from "@/features/calendar/queries";
 import { markImportDuplicates, parseIcsImport, type ImportPreviewRow } from "@/features/calendar/schedule-import-parser";
 import { useAuthStore } from "@/stores/auth-store";
@@ -36,7 +37,9 @@ export function useIcsTextImport(timezone: string) {
 
   const saved = Object.values(results).filter(result => result.state === "saved").length;
   const failed = Object.values(results).filter(result => result.state === "failed").length;
-  const uncertain = Object.values(results).some(result => result.state === "uncertain");
+  const operation = useImportOperation();
+  const paused = rows.find(row => results[row.id]?.state === "uncertain");
+  const uncertain = !!paused;
   const sourceLocked = busy || saved > 0 || uncertain;
   const eligible = rows.filter(row => row.payload && !row.duplicate && results[row.id]?.state !== "saved" && results[row.id]?.state !== "uncertain");
   const count = eligible.filter(row => selected.has(row.id)).length;
@@ -78,16 +81,17 @@ export function useIcsTextImport(timezone: string) {
     if (busy || uncertain || !eligible.some(row => row.id === id)) return;
     setSelected(previous => { const next = new Set(previous); if (checked) next.add(id); else next.delete(id); return next; });
   }
-  async function confirm() {
-    if (submitting.current || reading || uncertain || !count) return;
+  async function confirm(retry?: ImportPreviewRow) {
+    if (submitting.current || reading || retry !== paused || (!retry && !count)) return;
     submitting.current = true; setBusy(true); setError(undefined);
-    const current = sessionGuard(generation.current), pending = eligible.filter(row => selected.has(row.id));
+    const current = sessionGuard(generation.current), pending = retry ? [retry] : eligible.filter(row => selected.has(row.id));
     let successCount = saved, failureCount = 0, unknownCount = 0;
     try {
       for (const row of pending) {
         if (!current()) return;
+        const request = operation(row, !!retry);
         try {
-          const response = unwrap(await apiClient.POST("/api/v1/schedule/items", { body: row.payload! }));
+          const response = unwrap(await apiClient.POST("/api/v1/schedule/items", request));
           if (!current()) return;
           if (!response.item?.id) throw new Error("服务端响应缺少保存确认");
           successCount++;
@@ -95,22 +99,24 @@ export function useIcsTextImport(timezone: string) {
           setSelected(previous => { const next = new Set(previous); next.delete(row.id); return next; });
         } catch (cause) {
           if (!current()) return;
-          const unknown = !(cause instanceof ApiError);
+          const unknown = !!retry || !(cause instanceof ApiError) || cause.status >= 500 || cause.status === 408;
           if (unknown) { unknownCount++; setSelected(previous => { const next = new Set(previous); next.delete(row.id); return next; }); }
           else failureCount++;
-          setResults(previous => ({ ...previous, [row.id]: { state: unknown ? "uncertain" : "failed", message: unknown ? "结果未确认，请先刷新日历核对，避免重复创建。" : errorMessage(cause) } }));
+          setResults(previous => ({ ...previous, [row.id]: { state: unknown ? "uncertain" : "failed", message: cause instanceof ApiError ? errorMessage(cause) : "保存结果未确认" } }));
           if (unknown) break;
         }
       }
       if (!current()) return;
-      setStatus(unknownCount ? `已成功导入 ${successCount} 条，${unknownCount} 条结果未确认，剩余条目尚未提交。请先核对日历。` : failureCount ? `已成功导入 ${successCount} 条，${failureCount} 条导入失败。请检查后重试；已成功的日程不会再次提交。` : `已成功导入 ${successCount} 条。`);
+      setStatus(unknownCount ? `已成功导入 ${successCount} 条，导入已暂停。` : failureCount ? `已成功导入 ${successCount} 条，${failureCount} 条导入失败。请检查后重试；已成功的日程不会再次提交。` : `已成功导入 ${successCount} 条。`);
       await invalidate();
+    } catch (cause) {
+      if (current()) setError(cause);
     } finally {
       submitting.current = false;
       if (current()) setBusy(false);
     }
   }
-  return { rows, selected, results, reading, busy, error, status, saved, failed, uncertain, sourceLocked, count, parse, reset, select, confirm };
+  return { rows, selected, results, reading, busy, error, status, saved, failed, paused, uncertain, sourceLocked, count, parse, reset, select, confirm };
 }
 
 export type IcsTextImport = ReturnType<typeof useIcsTextImport>;

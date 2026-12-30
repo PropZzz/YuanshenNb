@@ -103,3 +103,43 @@ describe("focus segment recording", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+it("刷新后只恢复同账号未确认的片段，重试沿用原键与计时", async () => {
+  const original = queueFocusRecord(segment(),false)!;
+  const raw = sessionStorage.getItem("shixu:focus-pending:v1");
+  expect(raw).toBeTruthy();
+  const fetch = vi.fn(async (request: Request) => new Response(JSON.stringify({userId:user.id,...await request.json()})));
+  vi.stubGlobal("fetch",fetch);
+  useAuthStore.getState().clearSession();
+  expect(sessionStorage.getItem("shixu:focus-pending:v1")).toBeNull();
+  sessionStorage.setItem("shixu:focus-pending:v1",raw!);
+  useAuthStore.setState({status:"unknown"});
+  useAuthStore.getState().setSession("fresh",user,"refresh");
+  const restored = useFocusRecords.getState().records[0];
+  expect(restored).toMatchObject({key:original.key,body:original.body,status:"failed"});
+  expect(fetch).not.toHaveBeenCalled();
+  await Promise.all([sendFocusRecord(original.key,cache),sendFocusRecord(original.key,cache)]);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch.mock.calls[0][0].headers.get("Idempotency-Key")).toBe(original.key);
+  expect(sessionStorage.getItem("shixu:focus-pending:v1")).toBeNull();
+});
+
+it("不恢复过期、异主或损坏片段", () => {
+  const original=queueFocusRecord(segment(),false)!;
+  useAuthStore.getState().clearSession();
+  sessionStorage.setItem("shixu:focus-pending:v1",JSON.stringify([
+    {...original,ownerId:"other"},{...original,queuedAt:Date.now()-86400000},
+    {...original,body:{...original.body,durationSeconds:0}}
+  ]));
+  useAuthStore.setState({status:"unknown"});
+  useAuthStore.getState().setSession("fresh",user,"refresh");
+  expect(useFocusRecords.getState().records).toEqual([]);
+});
+it("标签页存储失败时保留内存中的计时并告警", () => {
+  const blocked=vi.spyOn(Storage.prototype,"setItem").mockImplementation(()=>{throw new Error("quota")});
+  try {
+    queueFocusRecord(segment(),false);
+    expect(useFocusRecords.getState().storageFailed).toBe(true);
+    expect(useFocusRecords.getState().records).toHaveLength(1);
+  } finally { blocked.mockRestore(); }
+});

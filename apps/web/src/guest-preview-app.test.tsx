@@ -203,3 +203,31 @@ it("keeps a guest calendar draft through account sign-in without submitting it",
   expect((screen.getByLabelText("日程标题") as HTMLTextAreaElement).value).toBe("校对周报");
   expect(fetcher.mock.calls.some(([request]) => request.method === "POST" && request.url.endsWith("/schedule/items"))).toBe(false);
 });
+
+it("游客新建目标取消登录不丢输入，登录后仅恢复草稿", async () => {
+  const user=await enter("/goals?panel=new");
+  const title=await screen.findByLabelText("目标名称");
+  await user.type(title,"期末复习");
+  await user.type(screen.getByLabelText("执行步骤（每行一项）"),"核对笔记");
+  const login=screen.getByRole("button",{name:"登录后保存"});
+  await user.click(login);
+  await screen.findByRole("dialog",{name:"登录正式账号"});
+  await user.keyboard("{Escape}");
+  await waitFor(()=>expect(screen.queryByRole("dialog",{name:"登录正式账号"})).toBeNull());
+  expect((title as HTMLInputElement).value).toBe("期末复习");
+  await user.click(login);
+  const dialog=await screen.findByRole("dialog",{name:"登录正式账号"});
+  const account={id:"goal-owner",displayName:"测试",email:"owner@example.com",timezone:"Asia/Shanghai",themeMode:"light"};
+  fetcher.mockImplementation(async (request:Request)=>{
+    const path=new URL(request.url).pathname;
+    if (path.endsWith("/review/summary")) return Response.json({status:503,detail:"统计暂不可用"},{status:503});
+    return Response.json(path.endsWith("/auth/login")?{user:account,accessToken:"fixture"}:{items:[]});
+  });
+  await user.type(within(dialog).getByLabelText("邮箱地址"),account.email);
+  await user.type(within(dialog).getByLabelText("密码",{exact:true}),"Valid-Password-1");
+  await user.click(within(dialog).getByRole("button",{name:"登录并进入工作台"}));
+  await screen.findByText(/已恢复预览时填写的目标/);
+  expect((screen.getByLabelText("目标名称") as HTMLInputElement).value).toBe("期末复习");
+  expect((screen.getByLabelText("执行步骤（每行一项）") as HTMLTextAreaElement).value).toBe("核对笔记");
+  expect(fetcher.mock.calls.some(([r])=>r.method==="POST" && r.url.endsWith("/goals"))).toBe(false);
+});

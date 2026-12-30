@@ -3,7 +3,7 @@ import { Navigate, useLocation } from "react-router-dom";
 import { apiClient } from "@/api/client";
 import { ApiError } from "@/api/errors";
 import { unwrap } from "@/api/unwrap";
-import { GUEST_PREVIEW_STORAGE_KEY, useAuthStore } from "@/stores/auth-store";
+import { GUEST_PREVIEW_STORAGE_KEY, usableSession, useAuthStore } from "@/stores/auth-store";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 let bootstrap: Promise<void> | null = null;
 export function restoreSession(): Promise<void> {
@@ -17,7 +17,9 @@ export function restoreSession(): Promise<void> {
     const originalState = useAuthStore.getState();
     try {
       const tokens = unwrap(await apiClient.POST("/api/v1/auth/refresh", { body: {} }));
-      if (useAuthStore.getState().sessionEpoch === originalState.sessionEpoch) useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
+      if (useAuthStore.getState().sessionEpoch !== originalState.sessionEpoch) return;
+      if (!usableSession(tokens)) throw new Error("登录信息不完整，请重新加载或前往登录。");
+      useAuthStore.getState().setSession(tokens.accessToken, tokens.user);
     } catch (error) {
       if (useAuthStore.getState().sessionEpoch !== originalState.sessionEpoch) return;
       if (error instanceof ApiError && [401,403].includes(error.status)) useAuthStore.getState().markUnauthenticated();

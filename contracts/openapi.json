@@ -5189,6 +5189,11 @@
             "maxLength": 4000,
             "type": "string"
           },
+          "expectedUpdatedAt": {
+            "description": "编辑开始时的 updatedAt，版本变化时返回 409",
+            "format": "date-time",
+            "type": "string"
+          },
           "priority": {
             "$ref": "#/components/schemas/Priority"
           },
@@ -5246,6 +5251,11 @@
             "maximum": 1440,
             "minimum": 1,
             "type": "integer"
+          },
+          "expectedUpdatedAt": {
+            "description": "编辑开始时的 updatedAt，版本变化时返回 409",
+            "format": "date-time",
+            "type": "string"
           },
           "goalId": {
             "description": "传 null 清空目标关联；省略保留原值",
@@ -9641,6 +9651,18 @@
       },
       "post": {
         "operationId": "createGoal",
+        "parameters": [
+          {
+            "description": "按用户隔离，重试需使用同一键及相同创建内容",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "schema": {
+              "description": "按用户隔离，重试需使用同一键及相同创建内容",
+              "maxLength": 200,
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -9836,6 +9858,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -10451,6 +10483,16 @@
               }
             },
             "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -11645,6 +11687,28 @@
       "get": {
         "operationId": "listRescueHistory",
         "parameters": [
+          {
+            "description": "与 to 一起指定本地日期闭区间，最多 62 天",
+            "explode": false,
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "description": "与 to 一起指定本地日期闭区间，最多 62 天",
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "本地结束日期，含当日",
+            "explode": false,
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "description": "本地结束日期，含当日",
+              "format": "date",
+              "type": "string"
+            }
+          },
           {
             "explode": false,
             "in": "query",

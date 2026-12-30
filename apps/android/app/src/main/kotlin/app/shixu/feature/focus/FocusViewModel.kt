@@ -138,11 +138,13 @@ class FocusViewModel @Inject constructor(
         val zone = session?.let { runCatching { ZoneId.of(it.user.timezone) }.getOrNull() }
             ?: ZoneId.systemDefault()
         val today = clock().atZone(zone).toLocalDate()
+        val dayStart = today.atStartOfDay(zone).toInstant()
+        val dayEnd = today.plusDays(1).atStartOfDay(zone).toInstant()
         val todayRecords = scheduleSnap.records
             .filter { record ->
-                val itemDate = record.item.startAt.atZoneSameInstant(zone).toLocalDate()
                 record.item.userId == session?.user?.id &&
-                    itemDate == today &&
+                    record.item.startAt.toInstant().isBefore(dayEnd) &&
+                    record.item.endAt.toInstant().isAfter(dayStart) &&
                     record.item.status != ScheduleStatus.cancelled
             }
             .sortedBy { it.item.startAt }
@@ -252,18 +254,23 @@ class FocusViewModel @Inject constructor(
         timerInternal.update { it.copy(selectedTaskId = taskId) }
     }
 
-    fun updateTaskStatus(item: ScheduleItemDTO, targetStatus: ScheduleStatus) {
+    fun updateTaskStatus(item: ScheduleItemDTO, targetStatus: ScheduleStatus, finishRound: Boolean = false) {
         if (mutationBusy.value) return
-        if (targetStatus == ScheduleStatus.in_progress || targetStatus == ScheduleStatus.completed) autoStart.started(item)
         val identity = currentIdentity()
+        if (identity.first != item.userId || (finishRound && item.id != timerInternal.value.selectedTaskId)) return
         if (item.meetingProposalId != null && !connectivityObserver.isOnline.value) {
             feedback.value = "团队会议需联网同步"
             return
         }
+        if (targetStatus == ScheduleStatus.in_progress || targetStatus == ScheduleStatus.completed) autoStart.started(item)
+        mutationBusy.value = true
         viewModelScope.launch {
-            mutationBusy.value = true
             feedback.value = null
-            val res = scheduleRepository.updateItemOfflineFirst(item, UpdateScheduleItemRequest(status = targetStatus))
+            val res = try {
+                scheduleRepository.updateItemOfflineFirst(item, UpdateScheduleItemRequest(status = targetStatus))
+            } finally {
+                if (currentIdentity() == identity) mutationBusy.value = false
+            }
             if (currentIdentity() != identity) return@launch
             when (res) {
                 is ScheduleWriteResult.Synced -> {
@@ -281,7 +288,17 @@ class FocusViewModel @Inject constructor(
                 is ScheduleWriteResult.HttpFailure -> feedback.value = ErrorMessageMapper.messageFor(res.error)
                 is ScheduleWriteResult.UnexpectedFailure -> feedback.value = res.message
             }
-            mutationBusy.value = false
+            val confirmed = when (res) {
+                is ScheduleWriteResult.Synced -> res.item
+                is ScheduleWriteResult.QueuedOffline -> res.localItem
+                else -> null
+            }
+            if (finishRound && confirmed?.id == item.id && confirmed.userId == item.userId &&
+                confirmed.status == ScheduleStatus.completed && timerInternal.value.selectedTaskId == item.id
+            ) {
+                resetTimer()
+                selectTask(null)
+            }
         }
     }
 
@@ -291,17 +308,17 @@ class FocusViewModel @Inject constructor(
         val identity = currentIdentity()
         if (autoIdentity != identity) {
             autoIdentity = identity; notificationSelection = null; autoStart.reset(); promptInternal.value = null
-            sharedTimer.bind(identity.first); mutationBusy.value = false; feedback.value = null; timerVersion++
+            sharedTimer.bind(identity.first, clock().toEpochMilli()); mutationBusy.value = false; feedback.value = null; timerVersion++
         }
         notificationSelection?.let { (itemId, owner) ->
-            if (identity.first == owner && !timerInternal.value.isRunning && autoItems.any { it.id == itemId && it.userId == owner }) {
+            if (identity.first == owner && !timerInternal.value.hasSession && autoItems.any { it.id == itemId && it.userId == owner }) {
                 selectTask(itemId); notificationSelection = null
             }
         }
         val preferenceState = focusPreferences.state.value.takeIf { it.ownerId == identity.first && it.epoch == identity.second }
         val prefs = preferenceState?.value ?: defaultFocusPreferences()
         val automatic = preferenceState?.loaded == true && prefs.autoStartScheduledFocus
-        val decision = autoStart.reconcile(identity.first, identity.second, autoItems, automatic, prefs.focusLeadNoticeMinutes, timerInternal.value.isRunning || mutationBusy.value)
+        val decision = autoStart.reconcile(identity.first, identity.second, autoItems, automatic, prefs.focusLeadNoticeMinutes, timerInternal.value.hasSession || mutationBusy.value)
         promptInternal.value = decision.prompt
         if (decision.autoStart != null) startUpcoming(decision.autoStart, automatic = true)
     }
@@ -311,7 +328,7 @@ class FocusViewModel @Inject constructor(
 
     private fun startUpcoming(item: ScheduleItemDTO, automatic: Boolean = false, switchCurrent: Boolean = false) {
         val identity = currentIdentity()
-        if (identity.first != item.userId || mutationBusy.value || (timerInternal.value.isRunning && !switchCurrent)) return
+        if (identity.first != item.userId || mutationBusy.value || (timerInternal.value.hasSession && !switchCurrent)) return
         if (!automatic && !autoStart.claim(item)) return
         val version = timerVersion
         mutationBusy.value = true; promptInternal.value = null
@@ -326,9 +343,10 @@ class FocusViewModel @Inject constructor(
             }
             val now = clock()
             if (updated != null && updated.userId == identity.first && updated.id == item.id && updated.startAt.toInstant() == item.startAt.toInstant() && updated.endAt.toInstant().isAfter(now) && timerVersion == version) {
-                val remaining = ((updated.endAt.toInstant().toEpochMilli() - now.toEpochMilli()) / 1000).coerceAtLeast(60)
+                val deadline = updated.endAt.toInstant().toEpochMilli()
+                val remaining = ((deadline - now.toEpochMilli() + 999) / 1000).coerceAtLeast(1)
                 timerVersion++
-                timerInternal.value = FocusTimerState(mode = FocusTimerMode.POMODORO, presetMinutes = ((remaining + 59) / 60).toInt(), targetSeconds = remaining, isRunning = true, startedAtEpochMs = now.toEpochMilli(), deadlineAtEpochMs = now.toEpochMilli() + remaining * 1000, pausedSeconds = remaining, displaySeconds = remaining, selectedTaskId = item.id)
+                timerInternal.value = FocusTimerState(mode = FocusTimerMode.POMODORO, presetMinutes = ((remaining + 59) / 60).toInt(), targetSeconds = remaining, isRunning = true, startedAtEpochMs = now.toEpochMilli(), deadlineAtEpochMs = deadline, pausedSeconds = remaining, displaySeconds = remaining, selectedTaskId = item.id)
                 autoStart.started(item)
                 feedback.value = if (result is ScheduleWriteResult.QueuedOffline) "已本地开始专注，状态将在联网后同步" else if (automatic) "已到点，自动开始专注《" + item.title + "》" else "已开始专注《" + item.title + "》"
             } else {
@@ -343,11 +361,16 @@ class FocusViewModel @Inject constructor(
         }
     }
 
-    fun onForegrounded() { wallClock.value = clock(); reconcileAutoStart() }
+    fun onForegrounded() {
+        val now = clock()
+        wallClock.value = now
+        if (sharedTimer.tick(now.toEpochMilli())) feedback.value = "专注计时完成，建议休息一下"
+        reconcileAutoStart()
+    }
 
     fun selectNotificationTask(itemId: UUID, ownerId: UUID?, epoch: Long?) {
         val identity = currentIdentity()
-        if (identity.first != ownerId || (epoch != null && identity.second != epoch) || timerInternal.value.isRunning || ownerId == null) return
+        if (identity.first != ownerId || (epoch != null && identity.second != epoch) || timerInternal.value.hasSession || ownerId == null) return
         notificationSelection = itemId to ownerId
         reconcileAutoStart()
     }

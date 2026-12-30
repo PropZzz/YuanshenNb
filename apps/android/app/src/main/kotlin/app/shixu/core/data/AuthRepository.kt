@@ -21,6 +21,8 @@ import app.shixu.core.network.generated.models.UpdateMeRequest
 import app.shixu.core.network.generated.models.UserProfile
 import app.shixu.core.network.safeApiCall
 import app.shixu.core.network.safeUnitApiCall
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -182,34 +184,56 @@ class AuthRepository @Inject constructor(
         return handleAuthSuccess(result)
     }
 
-    suspend fun refreshProfile(): ApiResult<UserProfile> {
-        val result = safeApiCall { authApi.getCurrentUser() }
-        if (result is ApiResult.Success) {
-            syncPreferencesStore.saveCachedUserJson(ShixuJson.json.encodeToString(result.data))
-            _sessionState.value = AppSessionState.Authenticated(user = result.data, isOfflineMode = false)
+    private val profileMutex = Mutex()
+
+    // Serialize profile reads and writes, but never make logout wait for the network.
+    private suspend fun profileRequest(
+        request: suspend () -> ApiResult<UserProfile>,
+    ): ApiResult<UserProfile> {
+        val epoch = sessionEpoch.value
+        val owner = (sessionState.value as? AppSessionState.Authenticated)?.user?.id
+        val expired = ApiResult.HttpError(401, null, "登录状态已变更，请重新确认")
+        if (owner == null) return expired
+        fun current() = epoch == sessionEpoch.value &&
+            (sessionState.value as? AppSessionState.Authenticated)?.user?.id == owner
+
+        return profileMutex.withLock {
+            val before = sessionState.value
+            if (!current()) return@withLock expired
+            val result = request()
+            if (!current()) return@withLock expired
+            if (result !is ApiResult.Success) return@withLock result
+            val user = result.data
+            if (user.id != owner || user.timezone.isBlank() || user.displayName.isBlank()) {
+                return@withLock ApiResult.HttpError(502, null, "账户资料不完整，请重试")
+            }
+            syncPreferencesStore.saveCachedUserJson(ShixuJson.json.encodeToString(user), ::current)
+            if (!current() || !_sessionState.compareAndSet(before, AppSessionState.Authenticated(user))) expired
+            else result
         }
-        return result
     }
+
+    suspend fun refreshProfile(): ApiResult<UserProfile> =
+        profileRequest { safeApiCall { authApi.getCurrentUser() } }
 
     suspend fun updateProfile(
         displayName: String? = null,
         timezone: String? = null,
         themeMode: ThemeMode? = null,
-    ): ApiResult<UserProfile> {
-        val result = safeApiCall {
-            authApi.updateCurrentUser(
-                UpdateMeRequest(
-                    displayName = displayName?.trim()?.takeIf { it.isNotEmpty() },
-                    timezone = timezone?.trim()?.takeIf { it.isNotEmpty() },
-                    themeMode = themeMode,
-                ),
+    ): ApiResult<UserProfile> = profileRequest {
+        val body = UpdateMeRequest(
+            displayName = displayName?.trim()?.takeIf { it.isNotEmpty() },
+            timezone = timezone?.trim()?.takeIf { it.isNotEmpty() },
+            themeMode = themeMode,
+        )
+        val result = safeApiCall { authApi.updateCurrentUser(body) }
+        if (result is ApiResult.Success && (
+                body.displayName?.let { it != result.data.displayName } == true ||
+                body.timezone?.let { it != result.data.timezone } == true ||
+                body.themeMode?.let { it != result.data.themeMode } == true
             )
-        }
-        if (result is ApiResult.Success) {
-            syncPreferencesStore.saveCachedUserJson(ShixuJson.json.encodeToString(result.data))
-            _sessionState.value = AppSessionState.Authenticated(user = result.data, isOfflineMode = false)
-        }
-        return result
+        ) ApiResult.HttpError(502, null, "未能确认保存结果，已保留输入，请重试")
+        else result
     }
 
     suspend fun logout() {

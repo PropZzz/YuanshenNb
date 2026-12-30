@@ -25,6 +25,7 @@ import app.shixu.core.network.generated.models.ErrorCode
 import app.shixu.core.network.generated.models.Flexibility
 import app.shixu.core.network.generated.models.RescueOptionPlan
 import app.shixu.core.network.generated.models.RescueSnapshotRecord
+import app.shixu.core.network.generated.models.RescueSnapshotStatus
 import app.shixu.core.network.generated.models.RescueStrategy
 import app.shixu.core.network.generated.models.RescueTriggerReason
 import app.shixu.core.network.generated.models.ScheduleCategory
@@ -36,6 +37,7 @@ import app.shixu.core.network.generated.models.UrgentTaskDTO
 import app.shixu.core.ui.components.ShixuFormatters
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +78,7 @@ data class ScheduleEditorState(
     val overlapConflictDetail: String? = null,
     val errorMessage: String? = null,
     val isSaving: Boolean = false,
+    val isDeleting: Boolean = false,
 ) {
     val isTeamManagedMeeting: Boolean
         get() = editingItem?.meetingProposalId != null
@@ -97,10 +100,16 @@ data class RescueSheetState(
     val aiAnalysis: RescueAIAnalysisDTO? = null,
     val isPreviewLoading: Boolean = false,
     val isApplying: Boolean = false,
+    val previewId: UUID? = null,
+    val previewDay: LocalDate? = null,
+    val previewZone: ZoneId? = null,
+    val previewEpoch: Long? = null,
     val previewBaselineVersion: String? = null,
     val options: List<RescueOptionPlan> = emptyList(),
     val selectedStrategy: RescueStrategy = RescueStrategy.protect_recovery,
     val historyLoading: Boolean = false,
+    val historyError: String? = null,
+    val blockedUndoId: UUID? = null,
     val historySnapshots: List<RescueSnapshotRecord> = emptyList(),
     val undoingSnapshotId: UUID? = null,
     val errorMessage: String? = null,
@@ -125,6 +134,8 @@ data class CalendarUiState(
     val isLoading: Boolean = false,
     val hasCompleteRange: Boolean = false,
     val rangeError: String? = null,
+    val energyError: String? = null,
+    val energyLoading: Boolean = false,
     val isOffline: Boolean = false,
     val pendingSyncCount: Int = 0,
     val conflictMutations: List<PendingScheduleMutationEntity> = emptyList(),
@@ -164,7 +175,14 @@ class ScheduleViewModel @Inject constructor(
         val isOffline: Boolean = false,
     )
 
-    private data class DatedEnergy(val accountId: UUID, val response: EnergyTodayResponse)
+    private data class DatedEnergy(
+        val accountId: UUID,
+        val zone: ZoneId,
+        val day: LocalDate,
+        val response: EnergyTodayResponse? = null,
+        val error: String? = null,
+        val loading: Boolean = false,
+    )
 
     private data class SyncStatusSnapshot(
         val repoOffline: Boolean,
@@ -232,6 +250,9 @@ class ScheduleViewModel @Inject constructor(
         val range = selection.view.range(day, selection.scale)
         val accountId = (session as? AppSessionState.Authenticated)?.user?.id
         val activeWindow = window?.takeIf { it.key == accountId?.let { id -> WindowKey(id, zone, range) } }
+        val selectedEnergy = datedEnergy?.takeIf {
+            it.accountId == accountId && it.day == day && day != today && it.zone == zone
+        }
         val cachedItems = cachedRecords.map { it.item }
         val rangeItems = range.itemsInRange(cachedItems, zone)
         // Day and list have a one-day range. Use only this account's cached week for markers.
@@ -253,9 +274,9 @@ class ScheduleViewModel @Inject constructor(
             dayItems = CalendarRange.day(day).itemsInRange(rangeItems, zone),
             rangeItems = rangeItems,
             syncStatesByItemId = syncStatesByItemId,
-            energy = datedEnergy?.takeIf {
-                it.accountId == accountId && it.response.localDay == day && day != today && it.response.timezone == zone.id
-            }?.response,
+            energy = selectedEnergy?.response,
+            energyError = selectedEnergy?.error,
+            energyLoading = selectedEnergy?.loading == true,
             isLoading = accountId != null && (activeWindow == null || activeWindow.isLoading),
             hasCompleteRange = activeWindow?.hasFetched == true && activeWindow.error == null,
             rangeError = activeWindow?.error,
@@ -317,8 +338,9 @@ class ScheduleViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            authRepository.sessionState.map { (it as? AppSessionState.Authenticated)?.user?.id }
-                .distinctUntilChanged().drop(1).collect {
+            combine(authRepository.sessionState, authRepository.sessionEpoch) { session, epoch ->
+                (session as? AppSessionState.Authenticated)?.user?.id to epoch
+            }.distinctUntilChanged().drop(1).collect {
                     refreshJob?.cancel()
                     energyRefreshJob?.cancel()
                     windowFlow.value = null
@@ -552,13 +574,40 @@ class ScheduleViewModel @Inject constructor(
                 }
             }
         }
+        refreshSelectedEnergy(syncPendingFirst)
+    }
+
+    fun retrySelectedEnergy() = refreshSelectedEnergy(true)
+
+    private fun refreshSelectedEnergy(force: Boolean) {
+        val account = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
+        val zone = zoneFor(account)
+        val today = clock().atZone(zone).toLocalDate()
+        val selection = selectionFlow.value
+        val day = selection.day ?: today
         energyRefreshJob?.cancel()
+        if (day == today) {
+            if (force || energyRepository.todayEnergy.value?.localDay != today) {
+                energyRefreshJob = viewModelScope.launch { energyRepository.fetchTodayEnergy() }
+            }
+            return
+        }
+        if (selection.view == CalendarView.MONTH || selection.view == CalendarView.GANTT) return
+        val previous = datedEnergyFlow.value?.takeIf {
+            it.accountId == account.user.id && it.day == day && it.zone == zone
+        }
+        val request = DatedEnergy(account.user.id, zone, day, previous?.response, loading = true)
+        datedEnergyFlow.value = request
         energyRefreshJob = viewModelScope.launch {
-            if (day != today && (selection.view == CalendarView.DAY || selection.view == CalendarView.WEEK || selection.view == CalendarView.LIST)) {
-                val response = energyRepository.fetchEnergyForDay(day)
-                if (response is ApiResult.Success) datedEnergyFlow.value = DatedEnergy(account.user.id, response.data)
-            } else if (day == today && (syncPendingFirst || energyRepository.todayEnergy.value?.localDay != day)) {
-                energyRepository.fetchTodayEnergy()
+            val result = energyRepository.fetchEnergyForDay(day)
+            if (!isActive || datedEnergyFlow.value != request) return@launch
+            datedEnergyFlow.value = when (result) {
+                is ApiResult.Success -> request.copy(response = result.data, loading = false)
+                is ApiResult.HttpError -> request.copy(error = ErrorMessageMapper.messageFor(result), loading = false)
+                is ApiResult.NetworkError -> request.copy(
+                    error = if (result.isOffline) "当前未联网，请检查网络后重试。" else "暂时无法核对当天的精力数据。",
+                    loading = false,
+                )
             }
         }
     }
@@ -608,11 +657,15 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun updateEditor(transform: (ScheduleEditorState) -> ScheduleEditorState) {
-        editorFlow.update { current -> current?.let(transform) }
+        editorFlow.update { current ->
+            if (current == null || current.isSaving) current
+            else transform(current).copy(errorMessage = null, overlapConflictDetail = null)
+        }
     }
 
     fun saveEditor(allowOverlap: Boolean = false) {
         val current = editorFlow.value?.takeUnless { it.isSaving } ?: return
+        if (allowOverlap && current.overlapConflictDetail == null) return
         val day = currentDay()
         val zone = uiState.value.userZoneId
         val existing = current.editingItem
@@ -649,8 +702,12 @@ class ScheduleViewModel @Inject constructor(
             null
         }
 
+        val saving = current.copy(isSaving = true, errorMessage = null, overlapConflictDetail = null)
+        if (!editorFlow.compareAndSet(current, saving)) return
+        val epoch = authRepository.sessionEpoch.value
+        fun active() = authRepository.sessionEpoch.value == epoch && editorFlow.value === saving
         viewModelScope.launch {
-            editorFlow.update { it?.copy(isSaving = true, errorMessage = null, overlapConflictDetail = null) }
+            if (!active()) return@launch
             if (existing == null) {
                 val writeResult = scheduleRepository.createItemOfflineFirst(
                     CreateScheduleItemRequest(
@@ -667,6 +724,7 @@ class ScheduleViewModel @Inject constructor(
                         allowOverlap = allowOverlap,
                     ),
                 )
+                if (!active()) return@launch
                 handleWriteResult(writeResult, syncedMsg = "已创建并同步", queuedMsg = "已保存到本地，联网后自动同步")
             } else if (current.isTeamManagedMeeting) {
                 if (uiState.value.isOffline) {
@@ -681,7 +739,9 @@ class ScheduleViewModel @Inject constructor(
                         reminderMinutes = current.reminderMinutes.toLong(),
                         status = if (current.status == ScheduleStatus.completed) ScheduleStatus.completed else null,
                     ),
+                    expectedUpdatedAt = existing.updatedAt,
                 )
+                if (!active()) return@launch
                 when (result) {
                     is ApiResult.Success -> {
                         editorFlow.value = null
@@ -716,6 +776,7 @@ class ScheduleViewModel @Inject constructor(
                         allowOverlap = allowOverlap,
                     ),
                 )
+                if (!active()) return@launch
                 handleWriteResult(writeResult, syncedMsg = "日程已更新并同步", queuedMsg = "已保存到本地，联网后自动同步")
             }
         }
@@ -755,14 +816,21 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun deleteEditingItem() {
-        val existing = editorFlow.value?.takeUnless { it.isSaving }?.editingItem ?: return
+        val current = editorFlow.value?.takeUnless { it.isSaving } ?: return
+        val existing = current.editingItem ?: return
         if (existing.meetingProposalId != null) {
             editorFlow.update { it?.copy(errorMessage = "团队会议需在「团队」页取消或拒绝") }
             return
         }
+        val saving = current.copy(isSaving = true, isDeleting = true, errorMessage = null, overlapConflictDetail = null)
+        if (!editorFlow.compareAndSet(current, saving)) return
+        val epoch = authRepository.sessionEpoch.value
+        fun active() = authRepository.sessionEpoch.value == epoch && editorFlow.value === saving
         viewModelScope.launch {
-            editorFlow.update { it?.copy(isSaving = true, errorMessage = null) }
-            when (val res = scheduleRepository.deleteItemOfflineFirst(existing)) {
+            if (!active()) return@launch
+            val res = scheduleRepository.deleteItemOfflineFirst(existing)
+            if (!active()) return@launch
+            when (res) {
                 is ScheduleWriteResult.Synced -> {
                     editorFlow.value = null
                     if (owns(existing)) {
@@ -777,11 +845,11 @@ class ScheduleViewModel @Inject constructor(
                 }
 
                 is ScheduleWriteResult.HttpFailure -> {
-                    editorFlow.update { it?.copy(isSaving = false, errorMessage = ErrorMessageMapper.messageFor(res.error)) }
+                    editorFlow.update { it?.copy(isSaving = false, isDeleting = false, errorMessage = ErrorMessageMapper.messageFor(res.error)) }
                 }
 
                 is ScheduleWriteResult.UnexpectedFailure -> {
-                    editorFlow.update { it?.copy(isSaving = false, errorMessage = res.message) }
+                    editorFlow.update { it?.copy(isSaving = false, isDeleting = false, errorMessage = res.message) }
                 }
             }
         }
@@ -862,11 +930,18 @@ class ScheduleViewModel @Inject constructor(
         refresh()
     }
 
+    private fun RescueSheetState.clearPreview() = copy(
+        previewId = null, previewDay = null, previewZone = null, previewEpoch = null,
+        previewBaselineVersion = null, isPreviewLoading = false, options = emptyList(),
+        aiAnalysis = null, currentEnergyScore = null, currentEnergyTier = null,
+    )
+
     fun openRescueSheet(reason: RescueTriggerReason? = null) {
         if (uiState.value.isOffline) {
             feedbackFlow.value = CalendarFeedback("紧急救援需要联网分析并同步日程", isError = true)
             return
         }
+        if (rescueFlow.value.isApplying || rescueFlow.value.undoingSnapshotId != null) return
         val defaultReason = reason ?: RescueTriggerReason.urgent_task
         if (defaultReason != RescueTriggerReason.urgent_task) {
             val zone = zoneFor(authRepository.sessionState.value)
@@ -874,7 +949,7 @@ class ScheduleViewModel @Inject constructor(
             if (currentDay() != today) openDay(today)
         }
         rescueFlow.update {
-            it.copy(
+            it.clearPreview().copy(
                 isOpen = true,
                 showHistoryTab = false,
                 triggerReason = defaultReason,
@@ -891,6 +966,7 @@ class ScheduleViewModel @Inject constructor(
     fun openCaptureRescue(request: app.shixu.core.network.generated.models.RescueOptionsRequest, sessionKey: String) {
         val account = authRepository.sessionState.value as? AppSessionState.Authenticated ?: return
         if (sessionKey != "${account.user.id}:${authRepository.sessionEpoch.value}") return
+        if (rescueFlow.value.isApplying || rescueFlow.value.undoingSnapshotId != null) return
         val task = request.urgentTask ?: return
         val zone = zoneFor(authRepository.sessionState.value)
         val deadline = task.deadlineAt.atZoneSameInstant(zone)
@@ -905,10 +981,13 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun closeRescueSheet() {
-        rescueFlow.update { it.copy(isOpen = false, errorMessage = null, successMessage = null) }
+        if (rescueFlow.value.isApplying || rescueFlow.value.undoingSnapshotId != null) return
+        historyGeneration++
+        rescueFlow.update { it.clearPreview().copy(isOpen = false, blockedUndoId = null, errorMessage = null, successMessage = null) }
     }
 
     fun setRescueTab(showHistory: Boolean) {
+        if (rescueFlow.value.isApplying || rescueFlow.value.undoingSnapshotId != null) return
         rescueFlow.update { it.copy(showHistoryTab = showHistory, errorMessage = null, successMessage = null) }
         if (showHistory) {
             loadRescueHistory()
@@ -916,7 +995,17 @@ class ScheduleViewModel @Inject constructor(
     }
 
     fun updateRescueState(transform: (RescueSheetState) -> RescueSheetState) {
-        rescueFlow.update(transform)
+        rescueFlow.update { old ->
+            if (old.isApplying) return@update old
+            val next = transform(old)
+            if (old.triggerReason != next.triggerReason || old.includeAiAnalysis != next.includeAiAnalysis ||
+                old.urgentTitle != next.urgentTitle || old.urgentNotes != next.urgentNotes ||
+                old.urgentDurationMinutes != next.urgentDurationMinutes ||
+                old.urgentCognitiveLoad != next.urgentCognitiveLoad ||
+                old.urgentDeadlineDayOffset != next.urgentDeadlineDayOffset ||
+                old.urgentDeadlineMinuteOfDay != next.urgentDeadlineMinuteOfDay
+            ) next.clearPreview().copy(errorMessage = null, successMessage = null) else next
+        }
     }
 
     fun previewRescueOptions() {
@@ -928,14 +1017,30 @@ class ScheduleViewModel @Inject constructor(
             return
         }
 
+        if (!state.isOpen || state.showHistoryTab || state.isPreviewLoading || state.isApplying) return
+        val id = UUID.randomUUID()
+        val epoch = authRepository.sessionEpoch.value
+        rescueFlow.value = state.clearPreview().copy(
+            previewId = id, previewEpoch = epoch, previewDay = day, previewZone = zone,
+            isPreviewLoading = true, errorMessage = null, successMessage = null,
+        )
         viewModelScope.launch {
-            rescueFlow.update { it.copy(isPreviewLoading = true, errorMessage = null, successMessage = null) }
-            when (val res = scheduleRepository.previewRescueOptions(
+            fun active() = rescueFlow.value.previewId == id && authRepository.sessionEpoch.value == epoch
+            if (!active()) return@launch
+            val res = scheduleRepository.previewRescueOptions(
                 day = day,
                 triggerReason = state.triggerReason,
                 urgentTask = urgentTask,
                 includeAiAnalysis = if (state.includeAiAnalysis) null else false,
-            )) {
+            )
+            if (!active()) return@launch
+            if (currentDay() != day || uiState.value.userZoneId != zone ||
+                (res is ApiResult.Success && res.data.day != day)
+            ) {
+                rescueFlow.update { it.clearPreview().copy(errorMessage = "日期或时区已变化，请重新生成方案") }
+                return@launch
+            }
+            when (res) {
                 is ApiResult.Success -> {
                     val options = res.data.options
                     val chosen = options.firstOrNull { it.recommended && it.feasible }?.strategy
@@ -972,8 +1077,16 @@ class ScheduleViewModel @Inject constructor(
         val day = currentDay()
         val zone = uiState.value.userZoneId
         val selectedPlan = state.options.firstOrNull { it.strategy == state.selectedStrategy }
-        val baseline = state.previewBaselineVersion ?: uiState.value.baselineVersion
-        if (selectedPlan == null || baseline.isNullOrBlank()) {
+        if (!state.isOpen || state.isApplying || state.isPreviewLoading || state.showHistoryTab) return
+        val baseline = state.previewBaselineVersion
+        val id = state.previewId
+        if (id == null || state.previewDay != day || state.previewZone != zone ||
+            state.previewEpoch != authRepository.sessionEpoch.value
+        ) {
+            rescueFlow.update { it.clearPreview().copy(errorMessage = "预览已失效，请重新生成方案") }
+            return
+        }
+        if (selectedPlan == null || !selectedPlan.feasible || baseline.isNullOrBlank() || selectedPlan.optionHash.isBlank()) {
             rescueFlow.update { it.copy(errorMessage = "请先生成并选择一个救援方案") }
             return
         }
@@ -983,9 +1096,14 @@ class ScheduleViewModel @Inject constructor(
             return
         }
 
+        rescueFlow.value = state.copy(isApplying = true, errorMessage = null, successMessage = null)
+        // A failed response can follow a committed write. Retry this exact strategy with the same key.
+        val key = UUID.nameUUIDFromBytes("$id:${selectedPlan.strategy}".toByteArray()).toString()
         viewModelScope.launch {
-            rescueFlow.update { it.copy(isApplying = true, errorMessage = null, successMessage = null) }
+            fun active() = rescueFlow.value.previewId == id && authRepository.sessionEpoch.value == state.previewEpoch
+            if (!active()) return@launch
             val result = scheduleRepository.applyRescueOption(
+                idempotencyKey = key,
                 day = day,
                 baselineVersion = baseline,
                 strategy = selectedPlan.strategy,
@@ -993,29 +1111,30 @@ class ScheduleViewModel @Inject constructor(
                 urgentTask = urgentTask,
                 expectedOptionHash = selectedPlan.optionHash,
             )
+            if (!active()) return@launch
             when (result) {
                 is ApiResult.Success -> {
                     rescueFlow.update {
                         it.copy(
                             isApplying = false,
                             options = emptyList(),
-                            successMessage = "已采用「${ShixuFormatters.rescueStrategyLabel(selectedPlan.strategy)}」方案，可随时撤销",
+                            showHistoryTab = true,
+                            successMessage = "已采用「${ShixuFormatters.rescueStrategyLabel(selectedPlan.strategy)}」方案，可在下方核对或撤销",
                         )
                     }
                     feedbackFlow.value = CalendarFeedback("已采用调整方案")
-                    refreshAfterMutation()
                     loadRescueHistory()
+                    refreshAfterMutation()
                 }
 
                 is ApiResult.HttpError -> {
                     if (result.problem?.code == ErrorCode.STALE_BASELINE_VERSION) {
                         rescueFlow.update {
-                            it.copy(
+                            it.clearPreview().copy(
                                 isApplying = false,
-                                errorMessage = ErrorMessageMapper.messageFor(result),
+                                errorMessage = "日程已变化，请重新生成方案并核对时间",
                             )
                         }
-                        previewRescueOptions()
                     } else {
                         rescueFlow.update {
                             it.copy(isApplying = false, errorMessage = ErrorMessageMapper.messageFor(result))
@@ -1032,53 +1151,70 @@ class ScheduleViewModel @Inject constructor(
         }
     }
 
+    private var historyGeneration = 0L
+
     fun loadRescueHistory() {
+        if (!rescueFlow.value.isOpen || rescueFlow.value.undoingSnapshotId != null) return
+        val request = ++historyGeneration
+        val epoch = authRepository.sessionEpoch.value
+        rescueFlow.update { it.copy(historyLoading = true, historyError = null) }
         viewModelScope.launch {
-            rescueFlow.update { it.copy(historyLoading = true) }
-            when (val res = scheduleRepository.listRescueHistory()) {
-                is ApiResult.Success -> {
-                    rescueFlow.update { it.copy(historyLoading = false, historySnapshots = res.data.snapshots) }
-                }
-
-                is ApiResult.HttpError -> {
-                    rescueFlow.update { it.copy(historyLoading = false, errorMessage = ErrorMessageMapper.messageFor(res)) }
-                }
-
-                is ApiResult.NetworkError -> {
-                    rescueFlow.update { it.copy(historyLoading = false) }
+            fun active() = request == historyGeneration && epoch == authRepository.sessionEpoch.value &&
+                rescueFlow.value.isOpen
+            if (!active()) return@launch
+            val result = scheduleRepository.listRescueHistory()
+            if (!active()) return@launch
+            rescueFlow.update { state ->
+                when (result) {
+                    is ApiResult.Success -> state.copy(historyLoading = false, historySnapshots = result.data.snapshots)
+                    is ApiResult.HttpError -> state.copy(historyLoading = false, historyError = ErrorMessageMapper.messageFor(result))
+                    is ApiResult.NetworkError -> state.copy(historyLoading = false, historyError = ErrorMessageMapper.messageFor(result))
                 }
             }
         }
     }
 
     fun undoSnapshot(snapshotId: UUID) {
+        val state = rescueFlow.value
+        if (!state.isOpen || !state.showHistoryTab || state.isApplying || state.historyLoading ||
+            state.undoingSnapshotId != null || state.historyError != null || state.blockedUndoId == snapshotId ||
+            state.historySnapshots.none { it.id == snapshotId && it.status == RescueSnapshotStatus.applied }
+        ) return
+        val epoch = authRepository.sessionEpoch.value
+        val generation = ++historyGeneration
+        rescueFlow.value = state.copy(undoingSnapshotId = snapshotId, errorMessage = null, successMessage = null)
         viewModelScope.launch {
-            rescueFlow.update { it.copy(undoingSnapshotId = snapshotId, errorMessage = null, successMessage = null) }
-            when (val res = scheduleRepository.undoRescueSnapshot(snapshotId)) {
-                is ApiResult.Success -> {
-                    rescueFlow.update {
-                        it.copy(
-                            undoingSnapshotId = null,
-                            successMessage = "已撤销此次调整并恢复原日程",
-                        )
-                    }
-                    refreshAfterMutation()
-                    loadRescueHistory()
-                }
-
-                is ApiResult.HttpError -> {
-                    rescueFlow.update {
-                        it.copy(undoingSnapshotId = null, errorMessage = ErrorMessageMapper.messageFor(res))
-                    }
-                    loadRescueHistory()
-                }
-
-                is ApiResult.NetworkError -> {
-                    rescueFlow.update {
-                        it.copy(undoingSnapshotId = null, errorMessage = ErrorMessageMapper.messageFor(res))
-                    }
+            fun active() = generation == historyGeneration && epoch == authRepository.sessionEpoch.value
+            if (!active()) return@launch
+            val result = scheduleRepository.undoRescueSnapshot(snapshotId)
+            if (!active()) return@launch
+            val code = (result as? ApiResult.HttpError)?.problem?.code
+            val reverted = result is ApiResult.Success || code == ErrorCode.ALREADY_REVERTED
+            val conflict = code == ErrorCode.SNAPSHOT_RESTORE_CONFLICT
+            rescueFlow.update { current ->
+                if (reverted) {
+                    current.clearPreview().copy(
+                        undoingSnapshotId = null,
+                        historySnapshots = current.historySnapshots.map {
+                            if (it.id == snapshotId) it.copy(status = RescueSnapshotStatus.reverted) else it
+                        },
+                        successMessage = if (result is ApiResult.Success) "已撤销此次调整并恢复原日程"
+                            else "这次调整已撤销，正在刷新日程",
+                    )
+                } else {
+                    current.copy(
+                        undoingSnapshotId = null,
+                        blockedUndoId = if (conflict) snapshotId else current.blockedUndoId,
+                        errorMessage = when (result) {
+                            is ApiResult.HttpError -> if (conflict) "日程已有新变动，无法撤销。已保留当前安排。" else ErrorMessageMapper.messageFor(result)
+                            is ApiResult.NetworkError -> "未能确认撤销结果，请联网后刷新记录再核对。"
+                            is ApiResult.Success -> null
+                        },
+                    )
                 }
             }
+            loadRescueHistory()
+            if (reverted || conflict || result is ApiResult.NetworkError) refreshAfterMutation()
         }
     }
 

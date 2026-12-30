@@ -31,12 +31,16 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import retrofit2.Response
+import app.shixu.core.data.EnergyScope
+import kotlinx.coroutines.async
 import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.util.UUID
 
 class EnergyHonestyStateTest {
+
+    private val session = EnergyScope("owner", 1, LocalDate.parse("2026-11-19"), "Asia/Shanghai")
 
     @get:Rule
     val tempFolder = TemporaryFolder()
@@ -52,7 +56,7 @@ class EnergyHonestyStateTest {
         val prefs = SyncPreferencesStore(ds)
         val energyApi = StubEnergyApi()
         val bioApi = StubBiometricsApi()
-        val repo = EnergyRepository(energyApi, bioApi, prefs)
+        val repo = EnergyRepository(energyApi, bioApi, prefs) { session }
 
         repo.todayEnergy.test {
             assertNull(awaitItem())
@@ -80,7 +84,74 @@ class EnergyHonestyStateTest {
         }
     }
 
+    @Test
+    fun newerResponseWinsAndClearedSessionCannotRepopulateEnergy() = runTest {
+        val prefs = SyncPreferencesStore(PreferenceDataStoreFactory.create(
+            produceFile = { tempFolder.newFile("late.preferences_pb") }))
+        val api = StubEnergyApi()
+        val repo = EnergyRepository(api, StubBiometricsApi(), prefs) { session }
+        prefs.readMetadata()
+        api.delayNext = true
+        val older = async { repo.fetchTodayEnergy() }
+        api.started.await()
+        api.nextToday = sampleEnergy(DataFreshness.baseline_only, 86L)
+        repo.fetchTodayEnergy()
+        older.await()
+        assertEquals(86L, repo.todayEnergy.value?.score)
+        api.started = kotlinx.coroutines.CompletableDeferred()
+        api.delayNext = true
+        val prior = async { repo.fetchTodayEnergy() }
+        api.started.await()
+        repo.clear()
+        prior.await()
+        assertNull(repo.todayEnergy.value)
+    }
+
+    @Test
+    fun cacheMustBelongToAccountDayAndTimezone() = runTest {
+        val prefs = SyncPreferencesStore(PreferenceDataStoreFactory.create(
+            produceFile = { tempFolder.newFile("owner.preferences_pb") }))
+        val api = StubEnergyApi()
+        val bio = StubBiometricsApi()
+        val account = EnergyScope("owner", 1, api.nextToday.localDay, api.nextToday.timezone)
+        val initial = EnergyRepository(api, bio, prefs) { account }
+        initial.fetchTodayEnergy()
+        for (other in listOf(account.copy(owner = "other"), account.copy(day = account.day.plusDays(1)),
+            account.copy(timezone = "UTC"))) {
+            val repo = EnergyRepository(api, bio, prefs) { other }
+            repo.hydrateFromCache()
+            assertNull(repo.todayEnergy.value)
+        }
+        val restored = EnergyRepository(api, bio, prefs) { account }
+        restored.hydrateFromCache()
+        assertEquals(70L, restored.todayEnergy.value?.score)
+        assertTrue(restored.isOfflineSnapshot.value)
+        api.nextToday = api.nextToday.copy(localDay = api.nextToday.localDay.minusDays(1))
+        assertTrue(restored.fetchTodayEnergy() is ApiResult.NetworkError)
+        assertTrue(restored.lastError.value != null)
+        assertFalse(restored.refreshing.value)
+    }
+
+    @Test
+    fun accountSwitchDuringNetworkCannotWriteOtherAccountsCache() = runTest {
+        val prefs = SyncPreferencesStore(PreferenceDataStoreFactory.create(
+            produceFile = { tempFolder.newFile("switch.preferences_pb") }))
+        val api = StubEnergyApi()
+        var active = session
+        val repo = EnergyRepository(api, StubBiometricsApi(), prefs) { active }
+        api.delayNext = true
+        val prior = async { repo.fetchTodayEnergy() }
+        api.started.await()
+        active = session.copy(owner = "next", epoch = 2L)
+        prior.await()
+        assertNull(repo.todayEnergy.value)
+        assertNull(prefs.readMetadata().cachedEnergyJson)
+        assertFalse(repo.refreshing.value)
+    }
+
     private class StubEnergyApi : EnergyApi {
+        var started = kotlinx.coroutines.CompletableDeferred<Unit>()
+        var delayNext = false
         var throwIo = false
         var nextToday: EnergyTodayResponse = sampleEnergy(DataFreshness.baseline_only, 70L)
 
@@ -98,7 +169,13 @@ class EnergyHonestyStateTest {
 
         override suspend fun getTodayEnergy(day: LocalDate?): Response<EnergyTodayResponse> {
             if (throwIo) throw IOException("offline")
-            return Response.success(nextToday)
+            val response = nextToday
+            if (delayNext) {
+                delayNext = false
+                started.complete(Unit)
+                kotlinx.coroutines.delay(500)
+            }
+            return Response.success(response)
         }
 
         override suspend fun updateEnergyProfile(

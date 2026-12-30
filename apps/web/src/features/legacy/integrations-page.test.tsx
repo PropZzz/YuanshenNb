@@ -105,14 +105,27 @@ describe("pasted ICS import", () => {
   });
 
   it("stops the batch and blocks blind retry after an unknown network result", async () => {
-    onPost = async () => { throw new TypeError("response lost"); };
+    const keys: (string|null)[] = [];
+    onPost = async request => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      if (keys.length === 1) throw new TypeError("response lost");
+      return json({item:existing});
+    };
     mount(); await preview(ics(event("结果未知"), event("尚未提交", "20261205T030000Z", "20261205T040000Z")));
     await userEvent.setup().click(await screen.findByRole("button", { name: /确认导入选中日程/ }));
-    expect(await screen.findByText(/结果未确认，请先刷新日历核对/)).toBeTruthy();
+    expect(await screen.findByText(/结果未确认。单独重试/)).toBeTruthy();
+    expect(keys[0]).toBeTruthy();
     expect(writes.map(item => item.title)).toEqual(["结果未知"]);
     expect(screen.getByRole("button", { name: /确认导入选中日程/ })).toBeDisabled();
     expect(screen.getByRole("button", { name: "解析 ICS 文本" })).toBeDisabled();
     expect(screen.getByRole("checkbox", { name: "选择结果未知" })).toBeDisabled();
+    await userEvent.setup().click(screen.getByRole("button",{name:/单独重试.*结果未知/}));
+    expect(await screen.findByText(/已成功导入 1 条/)).toBeTruthy();
+    expect(keys).toEqual([keys[0],keys[0]]);
+    expect(writes).toEqual([writes[0],writes[0]]);
+    await userEvent.setup().click(screen.getByRole("button",{name:/确认导入选中日程/}));
+    expect(await screen.findByText(/已成功导入 2 条/)).toBeTruthy();
+    expect(keys[2]).not.toBe(keys[0]);
   });
 
   it("invalidates an old preview immediately when text or source changes", async () => {
@@ -199,7 +212,7 @@ describe("pasted ICS import", () => {
     onPost = async () => json({});
     mount(); await preview(ics(event("缺少确认"), event("尚未保存", "20261205T030000Z", "20261205T040000Z")));
     await userEvent.setup().click(await screen.findByRole("button", { name: /确认导入选中日程/ }));
-    expect(await screen.findByText(/结果未确认，请先刷新日历核对/)).toBeTruthy();
+    expect(await screen.findByText(/结果未确认。单独重试/)).toBeTruthy();
     expect(writes).toHaveLength(1);
     expect(screen.getByRole("button", { name: /确认导入选中日程/ })).toBeDisabled();
   });

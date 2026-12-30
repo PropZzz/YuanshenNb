@@ -1,10 +1,9 @@
 import { ListChecks, Target, ChartNoAxesCombined } from "lucide-react";
 import { useState, type CSSProperties, type ReactNode } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { apiClient } from "@/api/client";
-import { queryKeys } from "@/api/query-keys";
-import { assertSuccess, unwrap } from "@/api/unwrap";
+import { assertSuccess } from "@/api/unwrap";
 import { Button } from "@/components/ui/button";
 import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { Drawer } from "@/components/ui/drawer";
@@ -20,7 +19,7 @@ import { ProfileWeek, ProfileWeekPlan } from "./profile-week";
 import { AuthSessions } from "./auth-sessions";
 import { useProfileExport } from "./profile-export";
 import { FocusPreferencesEditor } from "./focus-preferences-editor";
-import { AccountSettings, RhythmSettings, WorkspacePrivacy } from "./settings-page";
+import { useAccountProfile, AccountSettings, RhythmSettings, WorkspacePrivacy } from "./settings-page";
 import { PreferencesDrawer } from "./preferences-drawer";
 import { useProfileAppearance, type ProfileTone } from "./profile-appearance";
 import "./profile.css";
@@ -37,7 +36,7 @@ export function ProfilePage(props: { onOpenPreferences?: () => void } = {}) {
 }
 function ProfileWorkspace({ onOpenPreferences }: { onOpenPreferences?: () => void } = {}) {
   const authUser = useAuthStore(state => state.user), cache = useQueryClient(), navigate = useNavigate();
-  const me = useQuery({ queryKey: queryKeys.auth.me, queryFn: async () => unwrap(await apiClient.GET("/api/v1/auth/me")), staleTime: 60_000 });
+  const me = useAccountProfile();
   const user = me.data ?? authUser, timezone = user?.timezone ?? "Asia/Shanghai", day = localDate(new Date(), timezone), range = dayRange(day, timezone);
   const week = useReviewSummary(shiftDay(day, -6), day), exporter = useProfileExport();
   const weekRange = dayRange(shiftDay(day, -6), timezone, 7), weekSchedules = useSchedules(weekRange.from, weekRange.to);

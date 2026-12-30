@@ -21,31 +21,37 @@ import javax.inject.Singleton
  * 依据服务端最新日程对账本地 AlarmManager 提醒闹钟，确保会议新增、改期或取消后秒级校准/注销。
  */
 @Singleton
-class ScheduleAlarmScheduler @Inject constructor(
-    @ApplicationContext private val context: Context,
+class ScheduleAlarmScheduler internal constructor(
+    private val context: Context,
     private val clock: () -> Instant,
-    private val preferences: app.shixu.core.data.FocusPreferencesRepository,
-    private val auth: app.shixu.core.data.AuthRepository,
+    private val session: () -> Pair<java.util.UUID, Long>?,
 ) {
+    @Inject constructor(
+        @ApplicationContext context: Context,
+        clock: () -> Instant,
+        auth: app.shixu.core.data.AuthRepository,
+    ) : this(context, clock, {
+        (auth.sessionState.value as? app.shixu.core.data.AppSessionState.Authenticated)?.user?.id?.let { it to auth.sessionEpoch.value }
+    }) {
+        auth.onSessionInvalidated { cancelAll() }
+    }
+
     private val alarmManager: AlarmManager? = context.getSystemService(AlarmManager::class.java)
     private val registry = context.getSharedPreferences("shixu_alarm_registry", Context.MODE_PRIVATE)
-
-    init { auth.onSessionInvalidated { cancelAll() } }
 
     @Synchronized
     fun reconcile(items: List<ScheduleItemDTO>, zoneId: ZoneId = ZoneId.systemDefault()) {
         val manager = alarmManager ?: return
         val nowMs = clock().toEpochMilli()
-        val owner = (auth.sessionState.value as? app.shixu.core.data.AppSessionState.Authenticated)?.user?.id ?: return
-        val epoch = auth.sessionEpoch.value
-        val fallback = preferences.state.value.takeIf { it.ownerId == owner && it.epoch == epoch }?.value?.focusLeadNoticeMinutes ?: 5L
-        fun lead(item: ScheduleItemDTO) = if (item.reminderMinutes > 0) item.reminderMinutes else fallback
+        val (owner, epoch) = session() ?: return
 
         registry.edit { putString("active_session", owner.toString() + ":" + epoch) }
         val previousIds = registry.getStringSet(KEY_ACTIVE_IDS, emptySet()).orEmpty()
 
         val activeTargets = items.filter { item ->
-            item.userId == owner && (item.category != ScheduleCategory.recovery || item.reminderMinutes > 0) && (item.status == ScheduleStatus.planned || item.status == ScheduleStatus.in_progress) &&
+            // Zero disables system alarms. The focus screen owns its independent lead-time fallback.
+            item.userId == owner && item.reminderMinutes > 0 &&
+                (item.status == ScheduleStatus.planned || item.status == ScheduleStatus.in_progress) &&
                 item.startAt.toInstant().toEpochMilli() > nowMs && item.endAt.toInstant().isAfter(item.startAt.toInstant())
         }
         val nextIds = activeTargets.map { it.id.toString() }.toSet()
@@ -57,7 +63,7 @@ class ScheduleAlarmScheduler @Inject constructor(
 
         for (item in activeTargets) {
             val triggerAtMs = item.startAt.toInstant()
-                .minusSeconds(lead(item) * 60L)
+                .minusSeconds(item.reminderMinutes * 60L)
                 .toEpochMilli()
             val occurrence = owner.toString() + ":" + epoch + ":" + item.id + ":" + item.startAt.toInstant()
             registry.edit { putString("occurrence:" + item.id, occurrence) }

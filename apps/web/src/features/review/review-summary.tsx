@@ -21,6 +21,7 @@ export function ReviewSummary({ summary }: { summary: ApiComponents["ReviewSumma
     </div>
     <div className="review-completion-bar"><span>周期日程完成进度</span><CompletionScale completed={schedule.completedItems} total={schedule.totalItems} label="本周期完成"/></div>
   </section>
+    <div className="review-insights">
     <ReviewEnergyTrend summary={summary} />
     <div className="legacy-review-charts" data-adjusted={rescue.totalCount > 0}>
       <section className="legacy-card legacy-workload"><SectionHeading icon={PieChart} title="计划时间分配" detail={`本周期计划 ${(plannedMinutes / 60).toFixed(1)}h`} /><details className="copy-details"><summary>统计说明</summary><p>按本周期日程的完整计划时长统计，跨周期日程也计入，实际专注单独统计。</p></details>
@@ -33,6 +34,7 @@ export function ReviewSummary({ summary }: { summary: ApiComponents["ReviewSumma
         <div className="review-rescue-distribution" role="group" aria-label="周期救援采纳策略"><h3>采纳策略</h3><dl>{(Object.keys(strategyLabels) as Array<keyof typeof strategyLabels>).map(strategy => <div key={strategy}><dt>{strategyLabels[strategy]}</dt><dd>{rescue.byStrategy[strategy]} 次</dd></div>)}</dl></div>
         </>}
       </section>
+    </div>
     </div>
   </>;
 }

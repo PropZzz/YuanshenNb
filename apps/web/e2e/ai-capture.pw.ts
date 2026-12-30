@@ -1,10 +1,10 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { components } from "../src/api/schema";
 
 type Schemas = components["schemas"];
-for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: review, responsive layout and Rescue prefill`, async ({ page }, info) => {
+async function openCapture(page:Page, info:TestInfo, theme:"light"|"dark") {
   const errors: string[] = [], writes: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce", colorScheme: theme });
@@ -42,6 +42,11 @@ for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: revie
   await page.evaluate(() => document.fonts.ready);
   expect(await modal.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  return {modal,errors,writes};
+}
+
+for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: review, responsive layout and Rescue prefill`, async ({ page }, info) => {
+  const {modal,errors,writes}=await openCapture(page,info,theme);
   const output = path.resolve(".impeccable/review"); await mkdir(output, { recursive: true });
   await page.screenshot({ animations: "disabled", path: path.join(output, `capture-${info.project.name}-${theme}.png`) });
   await modal.getByRole("button", { name: "进入救援重排", exact: true }).click();
@@ -50,4 +55,28 @@ for (const theme of ["light", "dark"] as const) test(`AI capture ${theme}: revie
   await expect(rescue.getByRole("combobox", { name: "需要时长", exact: true })).toHaveAttribute("data-value", "60");
   await expect(rescue.getByRole("textbox", { name: "最晚完成时间", exact: true })).toHaveValue("2026-12-07T18:00");
   expect(writes).toEqual([]); expect(errors).toEqual([]);
+});
+
+test("capture retries a single unconfirmed row",async({page},info)=>{
+  const {modal,errors}=await openCapture(page,info,"light");
+  const attempts:{key:string;body:unknown}[]=[];
+  await page.route("**/api/v1/schedule/items",route=>{
+    const req=route.request();
+    if(req.method()!=="POST")return route.fallback();
+    attempts.push({key:req.headers()["idempotency-key"],body:req.postDataJSON()});
+    if(attempts.length===1)return route.abort("failed");
+    return route.fulfill({json:{item:{id:"saved",...req.postDataJSON()}}});
+  });
+  await modal.getByRole("button",{name:"确认录入 1 项"}).click();
+  const retry=modal.getByRole("button",{name:"重试保存第 1 项"});
+  await retry.evaluate(el=>el.scrollIntoView({block:"center"}));
+  await page.screenshot({path:"../../.appdata/qa/unified/capture-retry-"+info.project.name+".png"});
+  if(info.project.name==="mobile")await retry.tap();
+  else await retry.press("Enter");
+  await expect(modal.getByText("已录入日历")).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[0].key).toBeTruthy();
+  expect(attempts[1]).toEqual(attempts[0]);
+  expect(errors).toEqual([]);
 });

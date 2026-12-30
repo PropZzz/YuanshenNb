@@ -1,6 +1,6 @@
 import { selectOption } from "@/test/select-option";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -43,6 +43,22 @@ describe("account, rhythm and workspace privacy settings", () => {
     const request = calls.find(call => call.method === "PATCH")!; expect(JSON.parse(await request.clone().text())).toEqual({ themeMode: "dark" });
     expect(document.documentElement.classList.contains("dark")).toBe(true);
   });
+  it("keeps an out-of-hours focus window editable without sending an invalid profile", async () => {
+    mount();
+    const user = userEvent.setup();
+    fireEvent.change(await screen.findByLabelText("工作开始"), { target: { value: "10:00" } });
+    await user.click(screen.getByRole("button", { name: "添加专注时段" }));
+    fireEvent.change(screen.getByLabelText("专注时段 1 开始"), { target: { value: "09:00" } });
+    fireEvent.change(screen.getByLabelText("专注时段 1 结束"), { target: { value: "12:00" } });
+    await user.click(screen.getByRole("button", { name: "保存作息" }));
+    expect(calls.filter(call => call.method === "PUT")).toHaveLength(0);
+    await screen.findByText(/专注时段 1 需在工作时间内/);
+    fireEvent.change(screen.getByLabelText("专注时段 1 开始"), { target: { value: "10:00" } });
+    await user.click(screen.getByRole("button", { name: "保存作息" }));
+    await screen.findByText("作息已保存");
+    expect(calls.filter(call => call.method === "PUT")).toHaveLength(1);
+  });
+
   it("puts contracted work hours, chronotype, recovery buffer and editable focus windows", async () => {
     mount(); await screen.findByLabelText("工作开始"); const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "选择工作开始" }));
@@ -68,4 +84,51 @@ describe("account, rhythm and workspace privacy settings", () => {
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("保存未完成"));
     expect(screen.queryByText("账户信息已保存")).toBeNull(); expect(useAuthStore.getState().user?.displayName).toBe("测试用户");
   });
+});
+
+it("ignores late theme saves after signing in again, even as the same user", async () => {
+  mount(); await screen.findByDisplayValue("测试用户");
+  const cache=caches.at(-1)!;
+  let release!:(response:Response)=>void;
+  const response=new Promise<Response>(done=>{release=done;});
+  vi.stubGlobal("fetch",vi.fn(()=>response));
+  await userEvent.setup().click(screen.getByRole("button",{name:"深色"}));
+  const next={...initialUser,displayName:"新会话"};
+  cleanup();
+  useAuthStore.getState().setSession("new-session",next);
+  cache.setQueryData(["auth","me"],next);
+  await act(async()=>{release(json({...initialUser,themeMode:"dark"}));await response;});
+  await waitFor(()=>expect(cache.isMutating()).toBe(0));
+  expect(cache.getQueryData(["auth","me"])).toEqual(next);
+  expect(useAuthStore.getState().user).toEqual(next);
+});
+
+it("submits canonical zone names and rejects offset-only zones without losing edits",async()=>{
+  mount(); await screen.findByDisplayValue("测试用户");
+  const zone=screen.getByLabelText("所在时区"), save=screen.getByRole("button",{name:"保存账户信息"});
+  fireEvent.change(zone,{target:{value:"+08:00"}});
+  await userEvent.setup().click(save);
+  expect(calls.filter(c=>c.method==="PATCH")).toHaveLength(0);
+  expect(screen.getByText(/请选择有效时区/)).toBeTruthy();
+  fireEvent.change(zone,{target:{value:"asia/shanghai"}});
+  await userEvent.setup().click(save);
+  await screen.findByText("账户信息已保存");
+  expect(currentUser.timezone).toBe("Asia/Shanghai");
+});
+
+it("keeps the edited name when a 200 response lacks the saved profile, then allows retry",async()=>{
+  mount(); await screen.findByDisplayValue("测试用户");
+  const fetch=globalThis.fetch;
+  vi.stubGlobal("fetch",vi.fn(async()=>json({id:initialUser.id})));
+  const user=userEvent.setup();
+  fireEvent.change(screen.getByLabelText("显示名称"),{target:{value:"保留草稿"}});
+  await user.click(screen.getByRole("button",{name:"保存账户信息"}));
+  expect(await screen.findByText(/未能确认保存结果/)).toBeTruthy();
+  expect(screen.queryByText("账户信息已保存")).toBeNull();
+  expect(useAuthStore.getState().user).toEqual(initialUser);
+  expect(screen.getByDisplayValue("保留草稿")).toBeTruthy();
+  vi.stubGlobal("fetch",fetch);
+  await user.click(screen.getByRole("button",{name:"保存账户信息"}));
+  await screen.findByText("账户信息已保存");
+  expect(useAuthStore.getState().user?.displayName).toBe("保留草稿");
 });

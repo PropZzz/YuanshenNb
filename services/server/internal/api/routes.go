@@ -164,6 +164,8 @@ type RescueUndoOutput struct {
 }
 
 type RescueHistoryInput struct {
+	From   string `query:"from" format:"date" doc:"与 to 一起指定本地日期闭区间，最多 62 天"`
+	To     string `query:"to" format:"date" doc:"本地结束日期，含当日"`
 	Limit  int    `query:"limit" minimum:"1" maximum:"50" default:"20"`
 	Cursor string `query:"cursor"`
 }

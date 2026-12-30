@@ -136,11 +136,6 @@ class RealtimeSyncCoordinator @Inject constructor(
             }
         }
 
-        scope.launch {
-            healthSyncCoordinator.latestSyncedEnergy.collect { energy ->
-                energyRepository.acceptSyncedEnergy(energy)
-            }
-        }
 
     }
 

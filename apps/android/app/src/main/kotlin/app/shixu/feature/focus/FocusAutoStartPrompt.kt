@@ -9,7 +9,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
-fun FocusAutoStartPrompt(prompt: UpcomingAutoStartPrompt?, autoStartEnabled: Boolean, currentTitle: String?, zone: ZoneId, onStart: () -> Unit, onSkip: () -> Unit) {
+fun FocusAutoStartPrompt(prompt: UpcomingAutoStartPrompt?, autoStartEnabled: Boolean, currentTitle: String?, zone: ZoneId, onStart: () -> Unit, onSkip: () -> Unit, paused: Boolean = false) {
  if (prompt == null) return
  val seconds = prompt.remainingSeconds
  val countdown = "%02d:%02d".format(seconds / 60, seconds % 60)
@@ -24,6 +24,7 @@ fun FocusAutoStartPrompt(prompt: UpcomingAutoStartPrompt?, autoStartEnabled: Boo
    Text(fmt.format(prompt.item.startAt.atZoneSameInstant(zone)) + " — " + fmt.format(prompt.item.endAt.atZoneSameInstant(zone)))
    Text(category + " · " + load)
    Text(when {
+    prompt.conflict && paused -> "当前计时已暂停。切换到新日程会清除已计时长。"
     prompt.conflict -> "当前正在进行《" + (currentTitle ?: "当前计时") + "》。确认切换前保持当前计时。"
     prompt.late -> "《" + prompt.item.title + "》已开始 " + prompt.lateMinutes + " 分钟，是否立即开始计时？"
     seconds == 0L -> "已到计划开始时间，等待你确认开始"
@@ -44,7 +45,7 @@ fun FocusAutoStartPrompt(prompt: UpcomingAutoStartPrompt?, autoStartEnabled: Boo
   dismissButton = {
    TextButton(onClick = onSkip) {
     Text(
-     if (prompt.conflict) "继续当前" else if (prompt.late) "暂不开始" else "跳过本次",
+     if (prompt.conflict && paused) "保留暂停" else if (prompt.conflict) "继续当前" else if (prompt.late) "暂不开始" else "跳过本次",
      maxLines = 1,
      softWrap = false,
     )

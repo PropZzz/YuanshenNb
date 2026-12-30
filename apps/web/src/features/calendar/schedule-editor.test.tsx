@@ -209,3 +209,27 @@ it("moves a single category selection with arrow keys", async () => {
   expect(radios[1].getAttribute("aria-checked")).toBe("true");
   expect(group.querySelectorAll('[aria-checked="true"]').length).toBe(1);
 });
+
+it("同一轮连续提交只发一次，失败可重试，修改后重新分配创建键", async () => {
+  const keys: (string|null)[]=[];
+  vi.stubGlobal("fetch",vi.fn(async (request:Request)=>{
+    keys.push(request.headers.get("Idempotency-Key"));
+    return Response.json({type:"about:blank",title:"Failure",code:"SERVICE_UNAVAILABLE",detail:"暂未保存",status:503},{status:503});
+  }));
+  const {user}=editor();
+  const title=screen.getByLabelText("日程标题");
+  await user.type(title,"周五讨论");
+  const save=screen.getByRole("button",{name:"保存日程"}) as HTMLButtonElement;
+  fireEvent.submit(save.form!);
+  fireEvent.submit(save.form!);
+  await screen.findByText("暂未保存");
+  expect(keys).toHaveLength(1);
+  await user.click(save);
+  await waitFor(()=>expect(keys).toHaveLength(2));
+  expect(keys[0]).toBeTruthy();
+  expect(keys[1]).toEqual(keys[0]);
+  await user.type(title,"会");
+  await user.click(save);
+  await waitFor(()=>expect(keys).toHaveLength(3));
+  expect(keys[2]).not.toEqual(keys[0]);
+});

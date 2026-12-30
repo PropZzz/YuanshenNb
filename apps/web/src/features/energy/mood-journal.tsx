@@ -29,20 +29,24 @@ export function LegacyMoodImport({ journal }: { journal: MoodJournal }) {
 }
 
 export function MoodCheckIn({ journal, timezone, day }: { journal: MoodJournal; timezone: string; day: string }) {
-  const [selected, setSelected] = useState<MoodEntry["emotion"]>("Focused"), [note, setNote] = useState(""), [saved, setSaved] = useState(false);
+  const [selected, setSelected] = useState<MoodEntry["emotion"]>("Focused"), [note, setNote] = useState(""), [saved, setSaved] = useState<false | "current" | "previous">(false);
   const editVersion = useRef(0);
   const todayCount = journal.entries.filter(entry => localDate(entry.recordedAt, timezone) === day).length;
   async function submit(event: FormEvent) {
     event.preventDefault(); setSaved(false);
     const version = editVersion.current;
-    if (await journal.record(selected, note)) { if (version === editVersion.current) setNote(""); setSaved(true); }
+    if (await journal.record(selected, note)) {
+      const unchanged = version === editVersion.current;
+      if (unchanged) setNote("");
+      setSaved(unchanged ? "current" : "previous");
+    }
   }
   return <article className="surface-card mood-checkin">
     <header><div><h2>记录心情</h2><p>{journal.isGuest ? "游客示例 · 只读。登录后可保存自己的主观心境，并用于温和校准精力预测。" : "心情记录会帮助估算今天的精力。"}</p></div><span>{journal.isGuest ? `今日 ${todayCount} 条示例 · 只读` : journal.isPending ? "正在读取" : journal.isError ? "读取失败" : `今日 ${todayCount} 次`}</span></header>
     <div className="mood-options" aria-label="选择当下心境">{emotions.map(emotion => <button type="button" key={emotion.value} className={`mood-option mood-${emotion.value} ${selected === emotion.value ? "selected" : ""}`} aria-label={`${emotion.label} ${emotion.value}`} aria-pressed={selected === emotion.value} onClick={() => { setSelected(emotion.value); setSaved(false); editVersion.current++; }}><i /><strong>{emotion.label}</strong></button>)}</div>
     <form onSubmit={event => void submit(event)} className="mood-note-form"><label className="sr-only" htmlFor="mood-note-input">添加状态笔记</label><input id="mood-note-input" value={note} maxLength={1000} onChange={event => { setNote(event.target.value); setSaved(false); editVersion.current++; }} autoComplete="off" placeholder="添加简短状态笔记，记录此刻的感受…" /><Button type="submit" variant="secondary" pending={journal.isSaving} disabled={journal.isImporting || journal.isDeleting}><Symbol>check</Symbol>记录打卡</Button></form>
     <InlineError error={journal.createKind === "checkin" ? journal.createError : null} />
-    {saved && <p role="status" className="mood-save-note">已保存到云端，仅本人可见。</p>}
+    {saved && <p role="status" className="mood-save-note">{saved === "current" ? "已保存到云端，仅本人可见。" : "上一条已保存，当前修改尚未提交。"}</p>}
   </article>;
 }
 

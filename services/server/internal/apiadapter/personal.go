@@ -323,7 +323,7 @@ func (p *Personal) rescueMutation(ctx context.Context, id uuid.UUID, day string,
 	p.Mutation(ctx, id, from, to, reason, ids)
 }
 func (p *Personal) ListRescueHistory(ctx context.Context, in *api.RescueHistoryInput) (*api.RescueHistoryOutput, error) {
-	out, e := p.rescue.History(ctx, auth.UserID(ctx), in.Limit, in.Cursor)
+	out, e := p.rescue.HistoryRange(ctx, auth.UserID(ctx), in.Limit, in.Cursor, in.From, in.To)
 	if e != nil {
 		return nil, personalProblem(e)
 	}

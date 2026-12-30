@@ -6,6 +6,7 @@ import { SemanticIcon } from "@/components/ui/semantic-icon";
 import { ApiError } from "@/api/errors";
 import { errorMessage } from "@/api/unwrap";
 import { useAuthStore } from "@/stores/auth-store";
+import { createLocalId } from "@/features/legacy/local-id";
 import { localDate } from "@/lib/datetime";
 import { CaptureDraftCard, type DraftRow } from "./capture-draft-card";
 import { blobBase64, imageAttachment, startRecording, type RecordingSession } from "./media-utils";
@@ -77,32 +78,35 @@ function CaptureSession({ onOpenChange, timezone }: { onOpenChange: (open: boole
     try {
       const result = await parse.mutateAsync({ text, attachments, clientNow: new Date().toISOString(), timezone, previousDrafts: pendingRows.map(row => row.draft) });
       if (!mounted.current) return;
-      setRows(previous => [...previous.filter(row => row.status === "saved" || row.status === "uncertain"), ...result.drafts.map((draft, index) => ({ id: `${Date.now()}-${index}`, draft, selected: draft.suggestedAction !== "trigger_rescue", changed: false }))]);
+      setRows(previous => [...previous.filter(row => row.status === "saved" || row.status === "uncertain"), ...result.drafts.map(draft => ({ id: createLocalId(), draft, selected: draft.suggestedAction !== "trigger_rescue", changed: false }))]);
       setWarnings(result.warnings); setTranscript(result.transcript); setText(""); setAttachments([]);
     } catch (cause) { if (mounted.current) setError(errorMessage(cause)); }
   }
-  async function confirm() {
-    if (busy || recording || !selected.length || needsReview) return;
+  const submitting = useRef(false);
+  async function confirm(retry?: DraftRow) {
+    if (submitting.current || busy || recording) return;
+    if (retry ? retry.status !== "uncertain" : !selected.length || needsReview) return;
+    submitting.current = true;
     setError(""); setSaving(true);
     try {
-      for (const row of selected) {
+      for (const row of retry ? [retry] : selected) {
         if (!mounted.current) break;
         if (!row.draft.title.trim() || Date.parse(row.draft.endAt) <= Date.parse(row.draft.startAt)) throw new Error("请核对标题和起止时间");
         const { missingFields: _missing, conflicts: _conflicts, energyAdvice: _energy, suggestedAction: _action, rescuePrefill: _rescue, ...body } = row.draft;
         try {
-          await create.mutateAsync(body);
+          await create.mutateAsync({body,key:row.id});
           if (!mounted.current) break;
-          setRows(previous => previous.map(current => current.id === row.id ? { ...current, status: "saved", selected: false } : current));
+          setRows(previous => previous.map(current => current.id === row.id ? { ...current, status: "saved", message: undefined, selected: false } : current));
         } catch (cause) {
           if (!mounted.current) break;
           const uncertain = !(cause instanceof ApiError) || cause.status >= 500;
-          setRows(previous => previous.map(current => current.id === row.id ? { ...current, status: uncertain ? "uncertain" : "failed", selected: false, message: uncertain ? "保存结果尚未确认，请先刷新日历核对，避免重复创建。" : errorMessage(cause) } : current));
+          setRows(previous => previous.map(current => current.id === row.id ? { ...current, status: uncertain ? "uncertain" : "failed", selected: false, message: uncertain ? "保存结果尚未确认。可单独重试此项，其他草稿不会提交。" : errorMessage(cause) } : current));
           if (cause instanceof ApiError && cause.status === 409) setError("日程已变化，请点击“更新草稿”重新核对冲突，或进入救援重排。");
           break;
         }
       }
     } catch (cause) { if (mounted.current) setError(errorMessage(cause)); }
-    finally { if (mounted.current) setSaving(false); }
+    finally { submitting.current = false; if (mounted.current) setSaving(false); }
   }
   function rescue(row: DraftRow) {
     const prefill = row.draft.rescuePrefill, task = prefill?.urgentTask;
@@ -134,7 +138,7 @@ function CaptureSession({ onOpenChange, timezone }: { onOpenChange: (open: boole
       {error && <p role="alert" className="capture-error">{error}</p>}
       {warnings.map((warning, index) => <p className="capture-advice" key={index}>{warning}</p>)}
       {transcript && <details className="capture-transcript"><summary>查看识别原文</summary><p>{transcript}</p></details>}
-      {rows.length > 0 && <div className="capture-drafts" aria-live="polite">{rows.map((row, index) => <CaptureDraftCard key={row.id} row={row} index={index} timezone={timezone} busy={busy || recording} onChange={next => setRows(previous => previous.map(current => current.id === row.id ? next : current))} onRescue={() => rescue(row)} onError={cause => setError(errorMessage(cause))} />)}</div>}
+      {rows.length > 0 && <div className="capture-drafts" aria-live="polite">{rows.map((row, index) => <CaptureDraftCard key={row.id} row={row} index={index} timezone={timezone} busy={busy || recording} onChange={next => setRows(previous => previous.map(current => current.id === row.id ? next : current))} onRetry={() => void confirm(row)} onRescue={() => rescue(row)} onError={cause => setError(errorMessage(cause))} />)}</div>}
     </Dialog>
     <Dialog open={discard} onOpenChange={setDiscard} title="关闭快速录入？" description="未确认的草稿和附件将被清除，已录入日历的条目会保留。" footer={<><Button variant="secondary" onClick={() => setDiscard(false)}>继续编辑</Button><Button variant="danger" onClick={() => { microphone.current?.cancel(); onOpenChange(false); }}>放弃未保存内容</Button></>}><p>你可以继续编辑，或放弃本次未保存的内容。</p></Dialog>
   </>;

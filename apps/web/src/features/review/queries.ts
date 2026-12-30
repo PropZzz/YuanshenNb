@@ -21,17 +21,15 @@ export function useRecentReviewSummary() {
   return useReviewSummary(from, to);
 }
 
-// The server sorts by application time, not localDay. A page outside the
-// selected period cannot prove there are no older matches.
-export function useReviewHistory() {
+export function useReviewHistory(from: string, to: string) {
   const owner = useAuthStore(state => state.user?.id);
   const epoch = useAuthStore(state => state.sessionEpoch);
   return useInfiniteQuery({
-    queryKey: [...queryKeys.schedule.rescueHistory, "review", owner, epoch],
+    queryKey: [...queryKeys.schedule.rescueHistory, "review", owner, epoch, from, to],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       const result = unwrap(await apiClient.GET("/api/v1/schedule/rescue/history", {
-        params: { query: { limit: pageParam ? 50 : 10, cursor: pageParam } }, signal,
+        params: { query: { from, to, limit: pageParam ? 50 : 10, cursor: pageParam } }, signal,
       }));
       const auth = useAuthStore.getState();
       if (auth.user?.id !== owner || auth.sessionEpoch !== epoch) throw new Error("账户已切换，复盘读取已停止。");

@@ -49,6 +49,17 @@ func TestPostgresBiometricsDeduplicateAndKeepSourcesHonest(t *testing.T) {
 		t.Fatal("invalid batch partially persisted")
 	}
 	profile, _ := s.Profile(ctx, id)
+	work := api.UpdateEnergyProfileRequest{
+		WorkStartMinute: 600, WorkEndMinute: 1080, Chronotype: profile.Chronotype,
+		MinRecoveryBufferMin: 15, PreferredFocusWindows: []api.DailyMinuteWindow{{StartMinute: 540, EndMinute: 720}},
+	}
+	if _, err = s.UpdateProfile(ctx, id, work); !errors.Is(err, ErrHours) {
+		t.Fatalf("09:00 focus window outside a 10:00 shift accepted: %v", err)
+	}
+	work.PreferredFocusWindows[0].StartMinute = 600
+	if _, err = s.UpdateProfile(ctx, id, work); err != nil {
+		t.Fatalf("valid 10:00 focus window rejected: %v", err)
+	}
 	profile.WorkEndMinute = profile.WorkStartMinute
 	if _, err = s.UpdateProfile(ctx, id, api.UpdateEnergyProfileRequest{WorkStartMinute: profile.WorkStartMinute, WorkEndMinute: profile.WorkEndMinute, Chronotype: profile.Chronotype, PreferredFocusWindows: profile.PreferredFocusWindows, MinRecoveryBufferMin: 15}); !errors.Is(err, ErrHours) {
 		t.Fatal("invalid work hours accepted")
@@ -71,5 +82,30 @@ func TestPostgresHistoricalEnergyDoesNotEraseCurrentPhysiologicalBaseline(t *tes
 	}
 	if profile.HRVBaselineMs == nil || *profile.HRVBaselineMs != 61 || profile.RHRBaselineBpm == nil || *profile.RHRBaselineBpm != 57 {
 		t.Fatal("historical day lookup overwrote the user's current baseline cache")
+	}
+}
+
+func TestEnergyInputExcludesFollowingMidnight(t *testing.T) {
+	db := testutil.Postgres(t)
+	ctx := context.Background()
+	user := uuid.New()
+	if _, err := db.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash,timezone) VALUES($1,$2,'Test','hash','UTC')", user, user.String()+"@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, "INSERT INTO energy_profiles(user_id) VALUES($1)", user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, `INSERT INTO mood_entries(user_id,emotion,note,kind,recorded_at) VALUES
+ ($1,'Focused','','checkin','2026-12-01 23:59:59+00'),($1,'Focused','','checkin','2026-12-02 00:00:00+00')`, user); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	in, err := LoadInput(ctx, db, user, "2026-12-01", now)
+	if err != nil || len(in.DayMoods) != 1 || !in.DayMoods[0].RecordedAt.Before(now) {
+		t.Fatal(err, in.DayMoods)
+	}
+	today, err := LoadInput(ctx, db, user, "2026-12-02", now)
+	if err != nil || len(today.DayMoods) != 2 {
+		t.Fatal(err, today.DayMoods)
 	}
 }

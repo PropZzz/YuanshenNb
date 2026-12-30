@@ -3,6 +3,7 @@ package app.shixu.visual
 import android.app.Application
 import android.graphics.Bitmap
 import android.provider.Settings
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.shixu.core.network.generated.models.*
+import app.shixu.core.notifications.NotificationChannels
 import app.shixu.core.ui.components.*
 import app.shixu.core.ui.theme.*
 import app.shixu.feature.assistant.*
@@ -203,6 +205,45 @@ class V2VisualTest {
         render("auth-dark", true) { AuthContent(AuthUiState(), null, {}, {}, {}, {}, {}, {}) }
 
     @Test
+    fun agendaCompletionStatus() {
+        val item = task().copy(status = ScheduleStatus.completed)
+        val pending = app.shixu.core.database.CachedScheduleItemEntity.SYNC_STATE_PENDING_UPDATE
+        val sync = androidx.compose.runtime.mutableStateOf<String?>(pending)
+        render("agenda-completion") {
+            ScheduleItemCard(at.toInstant(), item, sync.value, zone, {}, onComplete = { error("already completed") })
+        }
+        compose.onNodeWithText("已完成 · 待同步").assertIsDisplayed()
+        compose.onNodeWithText(item.title).performTouchInput { longClick() }
+        compose.onNodeWithText("查看详情").assertIsDisplayed()
+        compose.onNodeWithText("标为完成").assertDoesNotExist()
+        compose.onNodeWithText("查看详情").performClick()
+        compose.runOnIdle { sync.value = null }
+        compose.onNodeWithText("已完成").assertIsDisplayed()
+    }
+
+    @Test
+    fun agendaErrorIsNotEmpty() {
+        val failed = CalendarUiState(selectedDay = LocalDate.of(2026, 12, 11), view = CalendarView.WEEK,
+            rangeError = "连接中断", hasCompleteRange = false)
+        val state = androidx.compose.runtime.mutableStateOf(failed)
+        render("agenda-load-failure") {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CalendarToolbar(state.value, {}, {}, {}, {}, {}, {}, {})
+                SelectedDayAgendaHeader(state.value) {}
+                CalendarEmpty(state.value) {}
+            }
+        }
+        compose.onNodeWithText("暂无日程").assertDoesNotExist()
+        compose.onNodeWithText("共 0 项安排").assertDoesNotExist()
+        compose.onNodeWithText("当日安排尚未确认").assertIsDisplayed()
+        compose.runOnIdle { state.value = failed.copy(rangeError = null, isLoading = true) }
+        compose.onNodeWithText("暂无日程").assertDoesNotExist()
+        compose.runOnIdle { state.value = failed.copy(rangeError = null, hasCompleteRange = true) }
+        compose.onNodeWithText("暂无日程").assertIsDisplayed()
+        compose.onNodeWithText("新增当天日程").assertIsDisplayed()
+    }
+
+    @Test
     fun calendarEmptyAction() {
         var creates = 0
         compose.setContent { ShixuTheme(false) { EmptyDayAction { creates++ } } }
@@ -306,6 +347,92 @@ class V2VisualTest {
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
             }
         }
+    }
+
+    @Test fun silentScheduleExplainsFocus() {
+        var state by mutableStateOf(ScheduleEditorState(title = "核对明日安排"))
+        render("silent-schedule-host") {
+            ScheduleEditorSheet(state, false, { state = it(state) }, {}, {}, {})
+        }
+        compose.onNodeWithText("不提醒").performScrollTo().performClick()
+        val note = compose.onNodeWithText("本机不发送日程通知。专注页仍按专注偏好提前提示。")
+        note.performScrollTo().assertIsDisplayed()
+        captureOverlay("silent-schedule", false)
+        compose.runOnIdle { state = state.copy(category = ScheduleCategory.recovery) }
+        note.assertDoesNotExist()
+        compose.onNodeWithText("打开通知设置").assertDoesNotExist()
+    }
+
+    @Test fun silentScheduleKeepsOnlyFocusPrompt() {
+        val context = RuntimeEnvironment.getApplication()
+        val item = task()
+        val now = item.startAt.toInstant().minusSeconds(600)
+        val scheduler = app.shixu.core.notifications.ScheduleAlarmScheduler(context, { now }) { item.userId to 1L }
+        val alarms = org.robolectric.Shadows.shadowOf(context.getSystemService(android.app.AlarmManager::class.java)!!)
+        fun hasAlarm() = alarms.scheduledAlarms.any { it.operation?.let { op -> org.robolectric.Shadows.shadowOf(op).requestCode } == item.id.toString().hashCode() }
+        scheduler.reconcile(listOf(item), zone)
+        check(hasAlarm())
+        val silent = item.copy(reminderMinutes = 0)
+        val prompt = ScheduledFocusAutoStart { now }.reconcile(item.userId, 1L, listOf(silent), false, 10L, false)
+        check(prompt.prompt?.remainingSeconds == 600L && prompt.autoStart == null)
+        scheduler.reconcile(listOf(silent), zone)
+        check(!hasAlarm()) { "不提醒仍保留系统闹钟" }
+        scheduler.reconcile(listOf(silent.copy(category = ScheduleCategory.meeting)), zone)
+        check(!hasAlarm())
+        scheduler.reconcile(listOf(item.copy(category = ScheduleCategory.recovery)), zone)
+        check(hasAlarm())
+        scheduler.cancelAll()
+    }
+
+    @Test fun editorReminderBlocked() {
+        val app = RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app).denyPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        var state by mutableStateOf(ScheduleEditorState(title = "核对明日安排"))
+        var saved = false
+        render("editor-reminder-host") {
+            ScheduleEditorSheet(state, true, { state = it(state) }, { saved = true }, {}, {})
+        }
+        compose.onNodeWithText("打开通知设置").performScrollTo().assertIsDisplayed()
+        captureOverlay("editor-reminder-blocked", false)
+        compose.onNodeWithText("不提醒").performScrollTo().performClick()
+        compose.onNodeWithText("打开通知设置").assertDoesNotExist()
+        compose.onNodeWithText("10分钟").performClick()
+        compose.onNodeWithText("打开通知设置").performScrollTo().assertIsDisplayed().performClick()
+        val settings = org.robolectric.Shadows.shadowOf(app).nextStartedActivity
+        check(settings.action == android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+        check(settings.getStringExtra(android.provider.Settings.EXTRA_APP_PACKAGE) == app.packageName)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.STARTED)
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        NotificationChannels.ensureCreated(app)
+        compose.activityRule.scenario.moveToState(androidx.lifecycle.Lifecycle.State.RESUMED)
+        compose.onNodeWithText("打开通知设置").assertDoesNotExist()
+        compose.onNodeWithText("保存").performClick()
+        check(saved)
+    }
+
+    @Test fun editorCreateOffline() {
+        var submitted = false
+        render("editor-offline-host", true) {
+            ScheduleEditorSheet(ScheduleEditorState(title = "明天的准备"), true, {}, { submitted = !it }, {}, {})
+        }
+        compose.onNodeWithText("离线保存到本机，联网后自动同步").assertIsDisplayed()
+        captureOverlay("editor-offline", true)
+        compose.onNodeWithText("保存").assertIsDisplayed().performClick()
+        check(submitted)
+    }
+
+    @Test fun editorConflict() {
+        val item = task()
+        val state = ScheduleEditorState(editingItem = item, title = item.title,
+            notes = "带上评审材料", overlapConflictDetail = "与已有日程重叠，请调整时间或确认保留两条日程。")
+        var confirmed = false
+        render("editor-host") {
+            ScheduleEditorSheet(state, false, {}, { confirmed = it }, {}, {})
+        }
+        compose.onNodeWithText("编辑日程").assertExists()
+        captureOverlay("editor-conflict", false)
+        compose.onNodeWithText("仍然保存").assertIsDisplayed().performClick()
+        check(confirmed)
     }
 
     @Test fun specimenSchedule() {
@@ -474,6 +601,39 @@ class V2VisualTest {
     }
 
     @Test
+    fun datedEnergyRetry() {
+        var retries = 0
+        render("calendar-energy-retry") {
+            val day = LocalDate.of(2026, 12, 11)
+            val state = CalendarUiState(selectedDay = day, energyError = "当前未联网，请检查网络后重试。")
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CalendarToolbar(state, {}, {}, {}, {}, {}, {}, {})
+                DatedEnergyStatus(state) { retries++ }
+            }
+        }
+        compose.onNodeWithText("精力走势加载失败").assertIsDisplayed()
+        compose.onNodeWithText("重试").performClick()
+        check(retries == 1)
+    }
+
+    @Test
+    fun energyStatusRetry() {
+        val loading = androidx.compose.runtime.mutableStateOf(false)
+        render("energy-status-retry") {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                EnergyHeaderStrip(null, false, {})
+                EnergyLoadStatus(EnergyUiState(loadError = "网络连接中断，请检查连接后重试。", refreshing = loading.value)) {
+                    loading.value = true
+                }
+            }
+        }
+        compose.onNodeWithText("今日精力加载失败").assertIsDisplayed()
+        compose.onNodeWithText("重试").performClick()
+        compose.onNodeWithText("正在更新今日精力…").assertIsDisplayed()
+        compose.onNodeWithText("今日精力加载失败").assertDoesNotExist()
+    }
+
+    @Test
     fun energyLight() =
         render("energy-light") {
             val value = energy()
@@ -532,6 +692,53 @@ class V2VisualTest {
                 )
             }
         }
+
+    @Test
+    fun focusRestoreAfterRecreation() {
+        val prefs = compose.activity.getSharedPreferences("test-focus-restore", 0)
+        val owner = java.util.UUID.randomUUID()
+        fun restored(at: Long) = SharedFocusTimer().apply {
+            storage = prefs
+            bind(owner, at)
+        }
+        restored(1000).apply { toggle(1000); save() }
+        val running = restored(11000)
+        check(running.state.value.isRunning && running.state.value.displaySeconds == 1490L)
+        running.toggle(11000)
+        running.save()
+        val paused = restored(100000)
+        check(paused.state.value.paused && paused.state.value.displaySeconds == 1490L)
+        paused.toggle(100000)
+        paused.save()
+        val expired = restored(1590000)
+        check(expired.state.value.finished && !expired.state.value.hasSession)
+        check(restored(1600000).state.value.finished)
+        expired.bind(java.util.UUID.randomUUID(), 1600000)
+        check(expired.state.value == FocusTimerState())
+    }
+
+    @Test
+    fun focusPausedConflict() {
+        val prompt = UpcomingAutoStartPrompt(task(), 0, false, 0, true)
+        render("focus-paused-host") {
+            FocusAutoStartPrompt(prompt, true, null, zone, {}, {}, paused = true)
+        }
+        compose.onNodeWithText("保留暂停").assertExists()
+        captureOverlay("focus-paused", false)
+    }
+
+    @Test
+    fun focusExpiredTimer() {
+        val timer = FocusTimerState(displaySeconds = 0, progress = 1f)
+        render("focus-expired") {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                FocusHeroCard(timer, energy(), null, emptyList(), zone, {}, {}, {}, {})
+                FocusActionRow(timer, false, {}, {}, {})
+            }
+        }
+        compose.onNodeWithText("计时结束").assertExists()
+        compose.onNodeWithText("重新开始").assertExists()
+    }
 
     @Test
     fun focusBoundLight() =
@@ -625,6 +832,32 @@ class V2VisualTest {
     }
 
     @Test
+    fun rhythmSaveRetry() {
+        val draft = androidx.compose.runtime.mutableStateOf(SettingsDraftState(
+            workStartMinute = 600, rhythmDirty = true, rhythmError = "网络连接中断，未能确认更改，请联网后重试",
+            preferredFocusWindows = listOf(DailyMinuteWindow(startMinute = 600, endMinute = 720))))
+        render("rhythm-save-retry") {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("作息节律与工作时间窗", style = MaterialTheme.typography.titleLarge)
+                WorkTimeControl("工作开始", draft.value.workStartMinute) {}
+                WorkTimeControl("工作结束", draft.value.workEndMinute) {}
+                RhythmSaveAction(draft.value) { draft.value = draft.value.copy(isSavingEnergyProfile = true, rhythmError = null) }
+            }
+        }
+        compose.onNodeWithText("重试保存作息").performClick()
+        compose.onNodeWithText("正在保存作息…").assertIsDisplayed()
+    }
+
+    @Test
+    fun settingsZoneError() = render("settings-zone-error") {
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
+            SettingsIdentityCard("林知夏", "lin@example.test", zone.id, ThemeMode.light, {}, true, {}) {
+                AccountTimezoneField("+08:00", true) {}
+            }
+        }
+    }
+
+    @Test
     fun settingsLight() =
         render("settings-light") {
             Column(
@@ -667,8 +900,41 @@ class V2VisualTest {
         }
 
     @Test
-    fun rescueLight() =
-        render("rescue-light") {
+    fun rescueHistory() {
+        val id = UUID.randomUUID()
+        val task = ScheduleItemSnapshot(ScheduleCategory.urgent, CognitiveLoad.high, 60, at.plusHours(2),
+            Flexibility.flexible, UUID.randomUUID(), "", 0, at.plusHours(1), ScheduleStatus.planned,
+            "紧急报告", at, UUID.randomUUID())
+        val record = RescueSnapshotRecord(listOf(task), at, "v1", emptyList(), id, at.toLocalDate(),
+            "hash", RescueSnapshotStatus.applied, RescueStrategy.protect_deadline, RescueTriggerReason.urgent_task, UUID.randomUUID())
+        val error = androidx.compose.runtime.mutableStateOf<String?>("网络连接中断，请检查网络后重试。")
+        val calls = mutableListOf<UUID>()
+        render("rescue-history-retry") {
+            Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("调整记录", style = MaterialTheme.typography.headlineSmall)
+                RescueHistoryContent(RescueSheetState(historyError = error.value, historySnapshots = listOf(record)),
+                    zone, { error.value = null }, { calls.add(it) })
+            }
+        }
+        compose.onNodeWithText("重新加载记录").performClick()
+        compose.onNodeWithText("撤销此次调整").performClick()
+        compose.onNodeWithText("移除新增 · 紧急报告").assertIsDisplayed()
+        compose.onNodeWithText("保留调整").performClick()
+        check(calls.isEmpty())
+        compose.onNodeWithText("撤销此次调整").performClick()
+        compose.onNodeWithText("确认撤销").performClick()
+        check(calls == listOf(id))
+    }
+
+    @Test
+    fun rescueLight() = rescueCard(false)
+
+    @Test
+    fun rescueDark() = rescueCard(true)
+
+    private fun rescueCard(dark: Boolean) {
+        val second = androidx.compose.runtime.mutableStateOf(false)
+        render(if (dark) "rescue-dark" else "rescue-light", dark) {
             val change =
                 RescueDiffItem(
                     at.plusDays(1).plusMinutes(90),
@@ -703,7 +969,7 @@ class V2VisualTest {
                 RescuePlanCard(
                     RescueOptionPlan(
                         0,
-                        listOf(change, recovery),
+                        listOf(change, recovery.copy(title = "提交紧急报告", reasonLabel = "在截止前插入", category = ScheduleCategory.routine, afterStartAt = at.plusHours(5), afterEndAt = at.plusHours(5).plusMinutes(30))),
                         86, emptyList(), RescueOptionPlan.FatigueRiskLevel.low,
                         true,
                         1,
@@ -713,10 +979,10 @@ class V2VisualTest {
                         RescueStrategy.protect_recovery,
                         "保护恢复",
                     ),
-                    true,
+                    !second.value,
                     true,
                     zone,
-                    {},
+                    { second.value = false },
                 )
                 RescuePlanCard(
                     RescueOptionPlan(
@@ -731,13 +997,20 @@ class V2VisualTest {
                         RescueStrategy.protect_deadline,
                         "保持今日任务全部完成",
                     ),
-                    false,
+                    second.value,
                     false,
                     zone,
-                    {},
+                    { second.value = true },
                 )
             }
         }
+        compose.onNodeWithText("新增任务 · 30 分钟", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("调整 1 项原日程 · 涉及 60 分钟", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("保护截止时间").performClick()
+        compose.onNodeWithText("新增任务 · 30 分钟", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("优先留出休息").performClick()
+        compose.onNodeWithText("新增任务 · 30 分钟", useUnmergedTree = true).assertIsDisplayed()
+    }
 
     @Test
     fun assistantDark() =

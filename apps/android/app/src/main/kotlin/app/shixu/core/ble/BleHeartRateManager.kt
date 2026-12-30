@@ -24,7 +24,6 @@ import app.shixu.core.database.PendingBiometricEntity
 import app.shixu.core.datastore.SyncPreferencesStore
 import app.shixu.core.health.BiometricFlushResult
 import app.shixu.core.health.BiometricUploadQueue
-import app.shixu.core.network.ShixuJson
 import app.shixu.core.network.generated.models.EnergyTodayResponse
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +38,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
 import java.time.Instant
 import java.util.UUID
 import javax.inject.Inject
@@ -936,10 +934,6 @@ class BleHeartRateManager @Inject constructor(
             val current = _state.value
             if (current is BleConnectionState.Streaming) {
                 _state.value = current.copy(uploadedWindowsCount = uploadedWindowsCount)
-            }
-            if (result.latestEnergy != null) {
-                syncPreferencesStore.saveCachedEnergyJson(ShixuJson.json.encodeToString(result.latestEnergy))
-                _latestEnergyFromBle.tryEmit(result.latestEnergy)
             }
         }
     }

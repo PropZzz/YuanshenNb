@@ -153,3 +153,30 @@ it("keeps an ineligible rescue draft visible and prevents an empty rescue handof
   expect(screen.getByText(/当前时长或截止时间不符合救援要求/)).toBeDefined();
   expect(screen.getByTestId("location").textContent).not.toContain("rescue=1");
 });
+
+it("快录响应丢失后只用原键重试当前草稿，相同内容的下一项独立保存",async()=>{
+  const original=vi.mocked(fetch).getMockImplementation()!;
+  drafts=[draft("准备提纲"),draft("准备提纲")];
+  const posts:{key:string|null;body:unknown}[]=[];
+  vi.stubGlobal("fetch",vi.fn(async (...args:Parameters<typeof fetch>)=>{
+    const request=args[0] as Request;
+    if(new URL(request.url).pathname.endsWith("/items") && request.method==="POST"){
+      posts.push({key:request.headers.get("Idempotency-Key"),body:await request.clone().json()});
+      if(posts.length===1)throw new TypeError("response lost");
+    }
+    return original(...args);
+  }));
+  mount();await screen.findByText(/支持文字、图片/);
+  await userEvent.type(screen.getByLabelText("录入内容"),"两次提纲");
+  await userEvent.click(screen.getByRole("button",{name:"解析为草稿"}));
+  await userEvent.click(await screen.findByRole("button",{name:"确认录入 2 项"}));
+  await screen.findByText(/保存结果尚未确认/);
+  expect(posts[0].key).toBeTruthy();
+  await userEvent.click(screen.getByRole("button",{name:"重试保存第 1 项"}));
+  await screen.findByText("已录入日历");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]).toEqual(posts[0]);
+  await userEvent.click(screen.getByRole("button",{name:"确认录入 1 项"}));
+  await waitFor(()=>expect(posts).toHaveLength(3));
+  expect(posts[2].key).not.toBe(posts[0].key);
+});

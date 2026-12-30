@@ -40,6 +40,15 @@ func (p *Planning) emit(ctx context.Context, scope api.PlanningUpdateScope, acti
 	}
 }
 func planningProblem(err error) error {
+	if errors.Is(err, planning.ErrCreateConflict) {
+		return api.NewProblem(409, api.ErrConflict, "goal creation key already used or goal removed")
+	}
+	if errors.Is(err, planning.ErrMicrotaskChanged) {
+		return api.NewProblem(409, api.ErrConflict, "microtask has changed since editing began")
+	}
+	if errors.Is(err, planning.ErrGoalChanged) {
+		return api.NewProblem(409, api.ErrConflict, "goal has changed since editing began")
+	}
 	if errors.Is(err, planning.ErrNotFound) {
 		return api.NewProblem(404, api.ErrNotFound, "planning item was not found")
 	}
@@ -62,11 +71,13 @@ func (p *Planning) ListGoals(ctx context.Context, _ *struct{}) (*api.GoalListOut
 	return &api.GoalListOutput{Body: api.GoalListResponse{Items: out}}, nil
 }
 func (p *Planning) CreateGoal(ctx context.Context, in *api.CreateGoalInput) (*api.GoalOutput, error) {
-	out, err := p.service.CreateGoal(ctx, auth.UserID(ctx), in.Body)
+	out, created, err := p.service.CreateGoalOnce(ctx, auth.UserID(ctx), in.Body, in.IdempotencyKey)
 	if err != nil {
 		return nil, planningProblem(err)
 	}
-	p.emit(ctx, api.PlanningScopeGoals, api.PlanningActionCreated, out.ID)
+	if created {
+		p.emit(ctx, api.PlanningScopeGoals, api.PlanningActionCreated, out.ID)
+	}
 	return &api.GoalOutput{Body: out}, nil
 }
 func (p *Planning) UpdateGoal(ctx context.Context, in *api.UpdateGoalInput) (*api.GoalOutput, error) {

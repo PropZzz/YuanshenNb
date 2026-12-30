@@ -11,7 +11,7 @@ import { unwrap } from "@/api/unwrap";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { EmptyState, ErrorState, InlineError, LoadingState } from "@/components/ui/states";
-import { displayDay, localDate, localTime } from "@/lib/datetime";
+import { dayRange, displayDay, localDate, localTime } from "@/lib/datetime";
 import { useAuthStore } from "@/stores/auth-store";
 import { freshnessLabels, tierLabels, useEnergy } from "./queries";
 import { CareTools, LegacyMoodImport, MoodCheckIn, MoodTimeline, SourceDetails } from "./mood-journal";
@@ -37,16 +37,39 @@ export function EnergyPage() {
   return <EnergyPageContent key={`${ownerId}:${sessionEpoch}`} />;
 }
 
+function useEnergyDay(timezone: string) {
+  const [now,setNow] = useState(Date.now);
+  useEffect(() => {
+    let timer: number;
+    function refresh() {
+      clearTimeout(timer);
+      const instant = Date.now();
+      setNow(instant);
+      const next = Date.parse(dayRange(localDate(instant,timezone),timezone).to);
+      timer = window.setTimeout(refresh,Math.max(1,next-instant));
+    }
+    refresh();
+    document.addEventListener("visibilitychange",refresh);
+    window.addEventListener("pageshow",refresh);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange",refresh);
+      window.removeEventListener("pageshow",refresh);
+    };
+  },[timezone]);
+  return localDate(now,timezone);
+}
+
 function EnergyPageContent() {
   const timezone = useAuthStore(state => state.user?.timezone ?? "Asia/Shanghai");
-  const day = localDate(new Date(), timezone), energy = useEnergy(day), cache = useQueryClient();
+  const day = useEnergyDay(timezone), energy = useEnergy(day), cache = useQueryClient();
   useEffect(() => { useAssistantBridgeStore.getState().syncContext({ activeRoute: "/energy", focusedDay: day }); }, [day]);
   const [replayOpen, setReplayOpen] = useState(false), [scenario, setScenario] = useState<Scenario>("well_rested"), [confirmed, setConfirmed] = useState(false);
   const [explain, setExplain] = useState(false);
   const [careOpen, setCareOpen] = useState(false), [sourceOpen, setSourceOpen] = useState(false), journal = useCloudMoodJournal();
   const replay = useMutation({
     mutationFn: async () => unwrap(await apiClient.POST("/api/v1/biometrics/replay-seed", { body: { day: energy.data?.localDay ?? day, scenario } satisfies ApiComponents["ReplaySeedRequest"] })),
-    onSuccess: result => { cache.setQueryData(queryKeys.energy.today(day), result.latestEnergy); void cache.invalidateQueries({ queryKey: queryKeys.energy.profile }); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); setReplayOpen(false); setConfirmed(false); },
+    onSuccess: result => { cache.setQueryData(queryKeys.energy.today(result.latestEnergy.localDay), result.latestEnergy); void cache.invalidateQueries({ queryKey: queryKeys.energy.profile }); void cache.invalidateQueries({ queryKey: queryKeys.review.all }); setReplayOpen(false); setConfirmed(false); },
   });
   function openReplay() { replay.reset(); setConfirmed(false); setReplayOpen(true); }
   const data = energy.data;
@@ -59,9 +82,11 @@ function EnergyPageContent() {
     <LegacyMoodImport journal={journal} />
     {authenticated && data?.overloadAlert && <Button variant="outline" onClick={() => useAssistantBridgeStore.getState().requestLaunch({ prompt: "请核对当天精力过载和真实日程，帮我生成减负重排方案，先展示待确认提案。", autoSend: true, focusDay: data.localDay }, { activeRoute: "/energy", focusedDay: data.localDay })}>让 AI 帮我减负重排</Button>}
     {replay.isSuccess && <p role="status" className="energy-replay-result"><Check size={15} /><strong>回放测试源</strong>已载入“{scenarios.find(item => item.value === replay.data.scenario)?.label}”场景，共 {replay.data.seededCount} 条测试样本。</p>}
-    {energy.isPending ? <section className="surface-card"><LoadingState label="正在读取穿戴精力与预测曲线" /></section> : !data ? <section className="surface-card"><ErrorState error={energy.error} retry={() => void energy.refetch()} /></section> : <>
+    <div className="energy-overview-frame">
+    <div className="energy-console-grid">
+      {data && <>
       {energy.isError && <InlineError error={energy.error} />}
-      <div className="energy-console-grid"><section className="energy-top-grid">
+      <section className="energy-top-grid">
         <article className="energy-hero surface-card"><div className="energy-hero-head"><div><h2 className="energy-hero-label">今日精力</h2>
           {data.diagnostics?.modelConfidence !== undefined && <span className="energy-estimate-note">{freshnessLabels[data.dataFreshness]} · 参考度 {Math.round(data.diagnostics.modelConfidence * 100)}%</span>}<div className="energy-score"><strong>{data.score}</strong><span>/ 100 分</span><em className={`energy-tier tier-${data.tier}`}>{tierLabels[data.tier]}</em></div></div><button type="button" className="score-help" aria-haspopup="dialog" onClick={() => setExplain(true)}><CircleHelp size={17}/>评分依据</button></div>
           <Dialog open={explain} onOpenChange={setExplain} title="今天的精力分数怎么算？" description={freshnessLabels[data.dataFreshness] + " · " + formattedInstant(data.computedAt, data.timezone)}>
@@ -109,10 +134,17 @@ function EnergyPageContent() {
       </section>
       <CareTools journal={journal} open={careOpen} onOpenChange={setCareOpen} />
       {(data.overloadAlert || data.dataFreshness !== "baseline_only") && <section className={`energy-care-strip ${data.overloadAlert ? "energy-care-alert" : ""}`}><span className="energy-care-icon">{data.overloadAlert ? <ShieldCheck size={21} /> : <Leaf size={21} />}</span><div><h2>{data.overloadAlert ? "精力保护建议" : data.dataFreshness === "replay_demo" ? "演示数据" : data.dataFreshness === "baseline_only" ? "精力估算" : "用精力变化安排工作"}</h2><p>{data.overloadAlert?.message ?? (data.dataFreshness === "baseline_only" ? "暂未同步穿戴数据。当前分数根据个人作息和日程估算，不代表实时身体测量。" : data.dataFreshness === "replay_demo" ? "正在查看你载入的测试数据，不代表真实穿戴记录。" : "精力曲线会随穿戴数据同步和日程变化更新。调整日程前会先让你确认。")}</p></div><Link to={data.overloadAlert ? "/calendar?rescue=1&trigger=wearable_fatigue" : "/settings"} className="button button-outline button-sm">{data.overloadAlert ? "查看保护安排" : "调整工作节律"}<ArrowRight size={14} /></Link></section>}
-      <section className="energy-lower-grid"><article className="energy-curve-card surface-card"><div className="energy-card-title"><div><h2>今日精力变化</h2><p>{displayDay(data.localDay)} · {data.hourlyCurve.length} 个时间点</p></div><span className="energy-legend energy-tier-legend" aria-label="精力档位">{Object.entries(tierLabels).map(([key,label])=><span key={key}><i className={`tier-${key}`}/>{label}</span>)}</span></div><EnergyCurve energy={data} /><div className="energy-curve-note"><Waves size={16} /><span>数据同步或日程变化后会更新</span></div></article>
-        <div className="energy-checkin-column"><MoodCheckIn journal={journal} timezone={timezone} day={day} /><Link to="/review" className="button button-outline energy-review-link">查看周期复盘与完成刻度 <ArrowRight size={14}/></Link></div></section></div><DriverPanel energy={data} />
+      </>}
+      <section className="energy-lower-grid">
+        {!data ? <section className="surface-card energy-load-panel">
+          {energy.isPending ? <LoadingState label="正在读取穿戴精力与预测曲线" />
+            : <ErrorState error={energy.error} retry={() => void energy.refetch()} />}
+        </section> : <article className="energy-curve-card surface-card"><div className="energy-card-title"><div><h2>今日精力变化</h2><p>{displayDay(data.localDay)} · {data.hourlyCurve.length} 个时间点</p></div><span className="energy-legend energy-tier-legend" aria-label="精力档位">{Object.entries(tierLabels).map(([key,label])=><span key={key}><i className={`tier-${key}`}/>{label}</span>)}</span></div><EnergyCurve energy={data} /><div className="energy-curve-note"><Waves size={16} /><span>数据同步或日程变化后会更新</span></div></article>}
+        <div className="energy-checkin-column"><MoodCheckIn journal={journal} timezone={timezone} day={day} /><Link to="/review" className="button button-outline energy-review-link">查看周期复盘与完成刻度 <ArrowRight size={14}/></Link></div></section></div>{data && <DriverPanel energy={data} />}
       <MoodTimeline journal={journal} timezone={timezone} day={day} onAdd={() => { document.getElementById("mood-note-input")?.focus(); document.getElementById("mood-note-input")?.scrollIntoView?.({ behavior: "smooth", block: "center" }); }} />
 
+    </div>
+    {data && <>
       <section id="recommended-windows" tabIndex={-1} className="energy-shields surface-card"><div className="energy-card-title"><div><h2><ShieldCheck size={18} />专注建议时段</h2><p>结合分时精力预测与工作时间推荐。确认后才会添加到日历。</p></div><Link to="/calendar" className="energy-text-link">打开日历<ArrowRight size={14} /></Link></div>{data.focusShields.length ? <div className="energy-shield-list">{data.focusShields.map((shield, index) => {
         const shieldDay = localDate(shield.startAt, data.timezone);
         const startLabel = localTime(shield.startAt, data.timezone);

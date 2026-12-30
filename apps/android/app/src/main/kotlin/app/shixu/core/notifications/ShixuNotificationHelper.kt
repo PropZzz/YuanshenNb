@@ -2,6 +2,7 @@ package app.shixu.core.notifications
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
@@ -110,6 +111,15 @@ class ShixuNotificationHelper @Inject constructor(
         NotificationManagerCompat.from(context).notify(payload.proposalId.hashCode(), notification)
     }
 
+    fun reminderBlock(): ReminderBlock? {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!canPostNotifications() || manager?.areNotificationsEnabled() != true) return ReminderBlock.APP
+        val channel = manager.getNotificationChannel(NotificationChannels.CHANNEL_REMINDERS)
+        return if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) ReminderBlock.CHANNEL else null
+    }
+
+    enum class ReminderBlock { APP, CHANNEL }
+
     @SuppressLint("MissingPermission")
     fun showScheduleReminder(
         itemId: String,
@@ -117,8 +127,8 @@ class ShixuNotificationHelper @Inject constructor(
         title: String,
         timeLabel: String,
         categoryLabel: String,
-    ) {
-        if (!canPostNotifications()) return
+    ): Boolean {
+        if (reminderBlock() != null) return false
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(EXTRA_NAV_ROUTE, "focus")
@@ -140,7 +150,13 @@ class ShixuNotificationHelper @Inject constructor(
             .setContentIntent(pendingIntent)
             .build()
 
-        NotificationManagerCompat.from(context).notify(itemId.hashCode(), notification)
+        return try {
+            NotificationManagerCompat.from(context).notify(itemId.hashCode(), notification)
+            true
+        } catch (_: SecurityException) {
+            // Permission may have changed since the check. Keep this occurrence retryable.
+            false
+        }
     }
 
     companion object {

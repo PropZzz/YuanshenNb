@@ -320,3 +320,12 @@ describe("guest API boundary", () => {
     expect(response.response.status).toBe(204); expect(useAuthStore.getState().status).toBe("unauthenticated"); expect(sessionStorage.getItem(marker)).toBeNull(); expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+it("会话恢复响应缺少有效凭据时保持未决并允许重新加载",async()=>{
+  useAuthStore.setState({status:"unknown",user:null,accessToken:null});
+  sessionStorage.removeItem(marker);
+  vi.stubGlobal("fetch",vi.fn(async()=>Response.json({accessToken:"",user:{id:"partial"}})));
+  await expect(restoreSession()).rejects.toThrow(/登录信息/);
+  expect(useAuthStore.getState().status).toBe("unknown");
+  expect(useAuthStore.getState().user).toBeNull();
+});

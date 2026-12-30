@@ -41,7 +41,7 @@ type PlanningAction =
   | { kind: "batchTasks"; items: CreateMicrotask[] }
   | { kind: "updateTask"; id: string; body: UpdateMicrotask }
   | { kind: "deleteTask"; id: string }
-  | { kind: "createGoal"; body: CreateGoal }
+  | { kind: "createGoal"; key?: string; body: CreateGoal }
   | { kind: "updateGoal"; id: string; body: UpdateGoal }
   | { kind: "deleteGoal"; id: string };
 
@@ -52,7 +52,7 @@ export async function planningRequest(action: PlanningAction, identity: Planning
     case "batchTasks": { const result = unwrap(await apiClient.POST("/api/v1/microtasks/batch", { body: { items: action.items } })); assertPlanningIdentity(identity); assertMicrotaskListResponse(result, identity.ownerId, "云端响应", action.items.length); return result; }
     case "updateTask": { const result = unwrap(await apiClient.PATCH("/api/v1/microtasks/{id}", { params: { path: { id: action.id } }, body: action.body })); assertPlanningIdentity(identity); assertMicrotaskResponse(result, identity.ownerId, "云端响应", action.id); return result; }
     case "deleteTask": assertSuccess(await apiClient.DELETE("/api/v1/microtasks/{id}", { params: { path: { id: action.id } } })); break;
-    case "createGoal": { const result = unwrap(await apiClient.POST("/api/v1/goals", { body: action.body })); assertPlanningIdentity(identity); assertGoalResponse(result, identity.ownerId); return result; }
+    case "createGoal": { const result = unwrap(await apiClient.POST("/api/v1/goals", { headers: action.key ? { "Idempotency-Key": action.key } : undefined, body: action.body })); assertPlanningIdentity(identity); assertGoalResponse(result, identity.ownerId); return result; }
     case "updateGoal": { const result = unwrap(await apiClient.PATCH("/api/v1/goals/{id}", { params: { path: { id: action.id } }, body: action.body })); assertPlanningIdentity(identity); assertGoalResponse(result, identity.ownerId, "云端响应", action.id); return result; }
     case "deleteGoal": assertSuccess(await apiClient.DELETE("/api/v1/goals/{id}", { params: { path: { id: action.id } } })); break;
   }
@@ -108,7 +108,22 @@ export function usePlanningMutation() {
   return useMutation({ retry: false, networkMode: "always", mutationKey: ["planning", identity.ownerId, identity.epoch], mutationFn: async (action: PlanningAction | PlanningAction[]) => {
     const actions = Array.isArray(action) ? action : [action];
     // Recheck before each request: switching accounts must also stop the remaining batch.
-    try { for (const item of actions) await planningRequest(item, identity); }
+    try {
+      for (const item of actions) {
+        const result = await planningRequest(item, identity);
+        if (item.kind !== "updateTask") continue;
+        assertPlanningIdentity(identity);
+        assertMicrotaskResponse(result, identity.ownerId, "云端响应", item.id);
+        // Keep acknowledged changes even if the subsequent list refresh fails.
+        const queryKey = queryKeys.microtasks.all(identity.ownerId, identity.epoch);
+        await client.cancelQueries({ queryKey, exact: true });
+        assertPlanningIdentity(identity);
+        client.setQueryData<Schemas["MicrotaskListResponse"]>(queryKey, current => current && ({
+          ...current,
+          items: current.items.map(task => task.id === result.id && Date.parse(task.updatedAt) <= Date.parse(result.updatedAt) ? result : task),
+        }));
+      }
+    }
     finally {
       const current = currentPlanningIdentity();
       if (identity.ownerId === current.ownerId && identity.epoch === current.epoch) await Promise.all([

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shixu-app/server/internal/api"
 	"github.com/shixu-app/server/internal/testutil"
 )
 
@@ -127,5 +128,126 @@ func TestPostgresDeleteMoodEntryReturnsRecordedAt(t *testing.T) {
 	}
 	if _, err := NewService(pool).DeleteMoodEntry(ctx, user, id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("deleting missing mood error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestConcurrentGoalEdits(t *testing.T) {
+	pool := testutil.Postgres(t)
+	ctx := context.Background()
+	user := uuid.New()
+	if _, err := pool.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash) VALUES($1,'goal@example.com','Planning','test')", user); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(pool)
+	g, err := svc.CreateGoal(ctx, user, api.CreateGoalRequest{Title: "base", Priority: "P1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for _, name := range []string{"first", "second"} {
+		go func(title string) {
+			_, e := svc.UpdateGoal(ctx, user, g.ID, api.UpdateGoalRequest{Title: &title, ExpectedUpdatedAt: &g.UpdatedAt})
+			results <- e
+		}(name)
+	}
+	a, b := <-results, <-results
+	if !(a == nil && b == ErrGoalChanged || b == nil && a == ErrGoalChanged) {
+		t.Fatal(a, b)
+	}
+	rows, err := svc.ListGoals(ctx, user)
+	if err != nil || len(rows) != 1 || rows[0].Title == "base" {
+		t.Fatal(err, rows)
+	}
+	title := "legacy"
+	if _, err := svc.UpdateGoal(ctx, user, g.ID, api.UpdateGoalRequest{Title: &title}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestGoalCreateReplay(t *testing.T) {
+	db := testutil.Postgres(t)
+	ctx := context.Background()
+	svc := NewService(db)
+	a, b := uuid.New(), uuid.New()
+	for _, id := range []uuid.UUID{a, b} {
+		if _, e := db.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash) VALUES($1,$2,'Test','test')", id, id.String()+"@example.com"); e != nil {
+			t.Fatal(e)
+		}
+	}
+	type result struct {
+		goal    api.GoalDTO
+		created bool
+		err     error
+	}
+	results := make(chan result, 8)
+	body := api.CreateGoalRequest{Title: "reading"}
+	for range 8 {
+		go func() {
+			g, created, err := svc.CreateGoalOnce(ctx, a, body, "retry")
+			results <- result{g, created, err}
+		}()
+	}
+	var id uuid.UUID
+	n := 0
+	for range 8 {
+		r := <-results
+		if r.err != nil || r.goal.UserID != a || id != uuid.Nil && r.goal.ID != id {
+			t.Fatal(r)
+		}
+		id = r.goal.ID
+		if r.created {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatal(n)
+	}
+	if other, newRow, err := svc.CreateGoalOnce(ctx, b, body, "retry"); err != nil || !newRow || other.ID == id || other.UserID != b {
+		t.Fatal(other, err)
+	}
+	if _, _, err := svc.CreateGoalOnce(ctx, a, api.CreateGoalRequest{Title: "changed"}, "retry"); err != ErrCreateConflict {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteGoal(ctx, a, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.CreateGoalOnce(ctx, a, body, "retry"); err != ErrCreateConflict {
+		t.Fatal(err)
+	}
+	if rows, err := svc.ListGoals(ctx, a); err != nil || len(rows) != 0 {
+		t.Fatal(rows, err)
+	}
+}
+
+func TestConcurrentMicrotaskEdits(t *testing.T) {
+	pool := testutil.Postgres(t)
+	ctx := context.Background()
+	user := uuid.New()
+	if _, err := pool.Exec(ctx, "INSERT INTO users(id,email,display_name,password_hash) VALUES($1,'goal@example.com','Planning','test')", user); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(pool)
+	g, err := svc.CreateMicrotask(ctx, user, api.CreateMicrotaskRequest{Title: "base", Priority: "P1", DurationMinutes: 15, CognitiveLoad: "medium"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for _, name := range []string{"first", "second"} {
+		go func(title string) {
+			_, e := svc.UpdateMicrotask(ctx, user, g.ID, api.UpdateMicrotaskRequest{Title: &title, ExpectedUpdatedAt: &g.UpdatedAt})
+			results <- e
+		}(name)
+	}
+	a, b := <-results, <-results
+	if !(a == nil && b == ErrMicrotaskChanged || b == nil && a == ErrMicrotaskChanged) {
+		t.Fatal(a, b)
+	}
+	rows, err := svc.ListMicrotasks(ctx, user, true)
+	if err != nil || len(rows) != 1 || rows[0].Title == "base" {
+		t.Fatal(err, rows)
+	}
+	title := "legacy"
+	if _, err := svc.UpdateMicrotask(ctx, user, g.ID, api.UpdateMicrotaskRequest{Title: &title}); err != nil {
+		t.Fatal(err)
 	}
 }

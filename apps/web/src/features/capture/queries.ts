@@ -53,10 +53,10 @@ export function useCreateCapturedSchedule() {
   const identity = useIdentity(), invalidate = useInvalidateSchedule();
   return useMutation({
     mutationKey: ["capture", "confirm", identity.ownerId, identity.epoch], retry: false, networkMode: "always",
-    mutationFn: async (body: components["schemas"]["CreateScheduleItemRequest"]) => {
+    mutationFn: async ({body, key}: {body: components["schemas"]["CreateScheduleItemRequest"]; key: string}) => {
       identity.assertCurrent();
       try {
-        const result = await createScheduleItem(body);
+        const result = await createScheduleItem(body, key);
         identity.assertCurrent(); return result;
       } finally {
         const state = useAuthStore.getState();

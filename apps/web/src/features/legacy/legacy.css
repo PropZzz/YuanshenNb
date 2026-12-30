@@ -90,3 +90,12 @@ html.dark .legacy-page .legacy-goal-recommendation { background: #0d2b2d; border
   .legacy-page button, .legacy-entry-steps .button-icon { min-height:44px; min-width:44px; }
   .legacy-page .legacy-date-pager > .button-icon, .legacy-gatt .legacy-section-heading .button, .legacy-page .legacy-segmented > button, .legacy-system-cards .button { min-height:44px; }
 }
+
+@media (min-width: 1360px) {
+  .legacy-page.legacy-goals { margin-inline: auto; width: 100%; }
+}
+
+.review-snapshot summary { cursor: pointer; padding: 14px 0; font-size: 14px; }
+.review-snapshot .legacy-snapshot-row { overflow-wrap: anywhere; font-size: 15px; }
+.review-snapshot .legacy-snapshot-row span { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--rc-on-surface-variant); }
+.review-snapshot .legacy-snapshot-row .snapshot-new-time { color: var(--rc-primary); font-weight: 600; }

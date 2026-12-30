@@ -104,12 +104,16 @@ describe("wearable energy insights", () => {
 
   it("shows server failures and retries instead of rendering invented samples", async () => {
     let available = false;
-    vi.stubGlobal("fetch", vi.fn(async () => available ? json(snapshot) : json({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", code: "SERVICE_UNAVAILABLE", title: "Unavailable", status: 503, detail: "精力数据暂不可用" }, 503)));
+    vi.stubGlobal("fetch", vi.fn(async (request:Request) => request.url.includes("/mood/entries") ? json({items:[]}) : available ? json(snapshot) : json({ type: "https://shixu.app/errors/SERVICE_UNAVAILABLE", code: "SERVICE_UNAVAILABLE", title: "Unavailable", status: 503, detail: "精力数据暂不可用" }, 503)));
     mount(); expect((await screen.findByRole("alert")).textContent).toContain("精力数据暂不可用");
     expect(screen.queryByRole("meter")).toBeNull(); expect(screen.queryByRole("img", { name: "24 小时精力预测曲线" })).toBeNull();
     expect((screen.getByRole("button", { name: "关怀建议" }) as HTMLButtonElement).disabled).toBe(true);
+    const note = screen.getByLabelText("添加状态笔记") as HTMLInputElement;
+    await userEvent.type(note,"心情草稿");
     available = true; await userEvent.setup().click(screen.getByRole("button", { name: "重新加载" }));
     await screen.findByRole("meter", { name: "个人精力电量" });
+    expect(screen.getByLabelText("添加状态笔记")).toBe(note);
+    expect(note.value).toBe("心情草稿");
   });
 
   it("keeps a failed replay visible in the confirmation dialog", async () => {

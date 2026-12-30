@@ -54,7 +54,7 @@ func (s *Service) register(ctx context.Context, email, name, password, zone, dev
 	if e != nil || address.Address != email || utf8.RuneCountInString(name) < 1 || utf8.RuneCountInString(name) > 64 || utf8.RuneCountInString(password) < 8 || utf8.RuneCountInString(password) > 128 {
 		return Tokens{}, ErrValidation
 	}
-	if _, e = time.LoadLocation(zone); e != nil {
+	if !validAccountZone(zone) {
 		return Tokens{}, ErrValidation
 	}
 	tx, e := s.pool.Begin(ctx)
@@ -213,6 +213,17 @@ func (s *Service) Me(ctx context.Context, id uuid.UUID) (User, error) {
 	}
 	return u, e
 }
+
+// LoadLocation accepts "" as UTC and "Local" as the server's timezone.
+// Neither is a portable user preference.
+func validAccountZone(zone string) bool {
+	if zone == "" || zone == "Local" {
+		return false
+	}
+	_, err := time.LoadLocation(zone)
+	return err == nil
+}
+
 func (s *Service) Update(ctx context.Context, id uuid.UUID, name, zone, theme *string) (User, error) {
 	if name != nil {
 		v := strings.TrimSpace(*name)
@@ -221,10 +232,8 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, name, zone, theme *s
 		}
 		name = &v
 	}
-	if zone != nil {
-		if _, e := time.LoadLocation(*zone); e != nil {
-			return User{}, ErrValidation
-		}
+	if zone != nil && !validAccountZone(*zone) {
+		return User{}, ErrValidation
 	}
 	if theme != nil && *theme != "system" && *theme != "light" && *theme != "dark" {
 		return User{}, ErrValidation
